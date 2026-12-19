@@ -1,0 +1,35 @@
+{{define "fleet_body"}}
+<section class="stats">
+  <div class="stat"><span>Kernels up</span><b>{{.V.Up}} / {{.V.Total}}</b></div>
+  <div class="stat"><span>Calls a second</span><b>{{rate .V.Calls}}</b></div>
+  <div class="stat {{if gt .V.C5 0.0}}bad{{end}}"><span>Server errors a second</span><b>{{rate .V.C5}}</b></div>
+  <div class="stat {{if .V.Firing}}bad{{end}}"><span>Alerts firing</span><b>{{.V.Firing}}</b></div>
+  <div class="stat {{if .V.Drift}}warn{{end}}"><span>Kernels that differ</span><b>{{.V.Drift}}</b></div>
+</section>
+{{if not .V.Rows}}<p class="note">No kernels are set up. Add them in the file that DASHBOARD_KERNELS_FILE names, or in DASHBOARD_KERNELS.</p>{{end}}
+<div class="scroll"><table>
+<thead><tr><th>Kernel</th><th>Status</th><th>Version</th><th>Config</th><th class="num">Calls/s</th><th class="num">5xx/s</th><th class="num">In flight</th><th class="num">Features on</th><th class="num">Alerts</th><th>Last 2 minutes</th><th>Up for</th></tr></thead>
+<tbody>
+{{range .V.Rows}}
+<tr>
+  <td><a href="/kernels/{{.S.Name}}"><b>{{.S.Name}}</b></a><div class="muted small">{{.S.Hello.Instance}}</div></td>
+  <td><span class="pill s" data-s="{{.Status}}">{{.Status}}</span>{{if ne .Status "up"}}{{if .S.LastError}}<div class="muted small">{{.S.LastError}}</div>{{end}}{{end}}</td>
+  <td>{{if .VersionDrift}}<span class="pill warn" title="Different from most kernels">{{.S.Hello.Version}}</span>{{else}}{{.S.Hello.Version}}{{end}}</td>
+  <td>{{if .ConfigDrift}}<span class="pill warn" title="A different config than most kernels">{{short .S.Hello.ConfigHash}}</span>{{else}}<code>{{short .S.Hello.ConfigHash}}</code>{{end}}</td>
+  <td class="num">{{rate .S.Total.Calls}}</td>
+  <td class="num {{if gt .S.Total.C5 0.0}}badtext{{end}}">{{rate .S.Total.C5}}</td>
+  <td class="num">{{.S.Snap.InFlight}}</td>
+  <td class="num">{{.FeaturesOn}} / {{.FeaturesTotal}}</td>
+  <td class="num {{if .S.Snap.Firing}}badtext{{end}}">{{.S.Snap.Firing}}</td>
+  <td>{{spark .Spark "calls a second"}}</td>
+  <td>{{uptime .S.Snap.UptimeSeconds}}</td>
+</tr>
+{{end}}
+</tbody></table></div>
+{{if .V.Drift}}<p class="note">Most kernels run version <b>{{.V.MajVersion}}</b> with config <code>{{short .V.MajConfig}}</code>. Kernels marked in yellow differ.</p>{{end}}
+{{end}}
+{{define "content"}}
+<h1>Fleet</h1>
+<div id="live" hx-ext="sse" sse-connect="/live/fleet" sse-swap="update">{{template "fleet_body" .}}</div>
+<p class="muted small">Updates arrive live from every kernel, once a second.</p>
+{{end}}

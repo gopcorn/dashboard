@@ -1,0 +1,18 @@
+{{define "content"}}
+<h1>Actions</h1>
+<p class="muted">Each action goes to the kernels that you tick, at the same moment. You see each kernel's answer, and each kernel records your name. The quick way to switch features is the <a href="/features">Features</a> page.</p>
+{{range .Actions}}
+<section class="card">
+  <h2>{{.Title}}</h2>
+  <p class="muted"><code>{{.Method}} {{.Path}}</code> · needs the role {{.Role}}</p>
+  {{if .Help}}<p class="note">{{.Help}}</p>{{end}}
+  <form method="post" action="/act/{{.ID}}">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    {{range .Params}}<label>{{.}} <input name="p_{{.}}" required></label>{{end}}
+    {{if .Body}}<label>Body (JSON) <textarea name="body" rows="2" placeholder="{{.Body}}"></textarea></label>{{end}}
+    <fieldset><legend>Kernels</legend>{{range $.Kernels}}<label class="check"><input type="checkbox" name="kernels" value="{{.}}"> {{.}}</label>{{end}}</fieldset>
+    <button class="primary">Send</button>
+  </form>
+</section>
+{{end}}
+{{end}}

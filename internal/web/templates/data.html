@@ -1,0 +1,14 @@
+{{define "data_body"}}
+{{range .Sections}}
+<section class="card">
+  <h2><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a> <span class="muted small">{{.Result.TookMs}} ms</span></h2>
+  {{if .Result.OK}}{{json .Result.Body}}{{else}}<p class="err">{{.Result.Error}}</p>{{end}}
+</section>
+{{end}}
+{{end}}
+{{define "content"}}
+<h1>{{.Src.Title}}</h1>
+{{if .Src.Note}}<p class="muted">The token of the dashboard {{.Src.Note}}.</p>{{end}}
+<p class="muted small">Other views:{{range .Names}} <a href="/data/{{.}}{{$.Query}}">{{.}}</a>{{end}}</p>
+<div hx-get="/fragments/data/{{.What}}{{.Query}}" hx-trigger="every 5s" hx-swap="innerHTML">{{template "data_body" .}}</div>
+{{end}}

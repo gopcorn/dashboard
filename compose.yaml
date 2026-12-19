@@ -1,0 +1,35 @@
+# A dashboard and its database on your computer, to try it out. Production needs TLS and real secrets:
+# see the README.
+#
+#   docker compose up --build
+#   open http://localhost:8090   (user: admin, password: change-me-please-0123, which you must change)
+#
+# It watches the kernels in kernels.example.yaml. Edit that file for your kernels.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: dashboard
+      POSTGRES_PASSWORD: dashboard
+      POSTGRES_DB: dashboard
+    volumes: ["dashboard-db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "dashboard"]
+      interval: 2s
+      retries: 30
+  dashboard:
+    build: .
+    depends_on:
+      postgres: { condition: service_healthy }
+    ports: ["8090:8090"]
+    environment:
+      DATABASE_URL: postgres://dashboard:dashboard@postgres:5432/dashboard
+      DASHBOARD_ADDR: ":8090"
+      DASHBOARD_DEV: "true" # plain HTTP, for a trial only
+      DASHBOARD_ORIGIN: http://localhost:8090
+      DASHBOARD_SECRET_KEY: "0000000000000000000000000000000000000000000000000000000000000000" # a trial value: make your own with openssl rand -hex 32
+      DASHBOARD_ADMIN_PASSWORD: change-me-please-0123
+      DASHBOARD_KERNELS_FILE: /etc/dashboard/kernels.yaml
+    volumes: ["./kernels.example.yaml:/etc/dashboard/kernels.yaml:ro"]
+volumes:
+  dashboard-db: {}

@@ -1,0 +1,27 @@
+{{define "features_body"}}
+<div class="scroll"><table class="matrix">
+<thead><tr><th>Feature</th>{{range .M.Kernels}}<th><a href="/kernels/{{.}}">{{.}}</a></th>{{end}}</tr></thead>
+<tbody>{{range .M.Rows}}<tr><td><b>{{.Name}}</b></td>
+{{range .Cells}}<td>{{if not .Present}}<span class="muted">–</span>{{else}}{{if .Enabled}}<span class="pill ok">on</span>{{else}}<span class="pill off">off</span>{{end}}{{if .Circuit}}{{if ne .Circuit "closed"}} <span class="pill c" data-c="{{.Circuit}}">{{.Circuit}}</span>{{end}}{{end}}<div class="muted small">{{rate .Rate}}/s{{if gt .Err5 0.0}} · <span class="badtext">{{rate .Err5}} 5xx/s</span>{{end}}</div>{{end}}</td>{{end}}
+</tr>{{end}}</tbody></table></div>
+{{end}}
+{{define "content"}}
+<h1>Features</h1>
+<div id="live" hx-ext="sse" sse-connect="/live/features" sse-swap="update">{{template "features_body" .}}</div>
+{{if ne .User.Role "viewer"}}
+<section class="card">
+  <h2>Change a feature</h2>
+  <p class="muted">The change goes to every kernel that you tick. Each kernel answers for itself and you see each answer. Each kernel records your name in its audit log.</p>
+  <form method="post" action="/act/feature-set">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Feature
+      <select name="p_name" required>{{range .M.Rows}}<option>{{.Name}}</option>{{end}}</select></label>
+    <fieldset><legend>Kernels</legend>
+      {{range .M.Kernels}}<label class="check"><input type="checkbox" name="kernels" value="{{.}}" checked> {{.}}</label>{{end}}
+    </fieldset>
+    <label>Share of callers (1 to 100, optional) <input name="b_percent" inputmode="numeric" pattern="[0-9]*" size="4"></label>
+    <div class="row"><button class="primary" name="b_enabled" value="true">Turn on</button> <button class="danger" name="b_enabled" value="false">Turn off</button></div>
+  </form>
+</section>
+{{end}}
+{{end}}

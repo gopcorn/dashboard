@@ -1,0 +1,42 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"selfRequestsOnly":true}'>
+<title>{{.Title}} · Dashboard</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/htmx.min.js"></script>
+<script src="/static/htmx-sse.js"></script>
+<script src="/static/passkey.js" defer></script>
+</head>
+<body {{if .CSRF}}data-csrf="{{.CSRF}}" hx-headers='{"X-CSRF": "{{.CSRF}}"}'{{end}}>
+{{if .User}}
+<header class="top">
+  <a class="brand" href="/">Dashboard</a>
+  {{if not .User.MustChange}}
+  <nav>
+    <a href="/" {{if eq .Path "/"}}aria-current="page"{{end}}>Fleet</a>
+    <a href="/features" {{if eq .Path "/features"}}aria-current="page"{{end}}>Features</a>
+    <a href="/failures" {{if eq .Path "/failures"}}aria-current="page"{{end}}>Failures</a>
+    <a href="/alerts" {{if eq .Path "/alerts"}}aria-current="page"{{end}}>Alerts</a>
+    <a href="/history" {{if eq .Path "/history"}}aria-current="page"{{end}}>History</a>
+    <details class="more"><summary>Kernel data</summary>
+      <div><a href="/data/info">Version and config</a><a href="/data/calls">Calls</a><a href="/data/events">Events</a><a href="/data/storage">Storage</a><a href="/data/security">Security</a><a href="/data/tokens">Tokens</a><a href="/data/keys">API keys</a><a href="/data/limits">Limits</a><a href="/data/workflows">Workflows</a><a href="/data/runners">Runners</a><a href="/data/processes">Processes</a><a href="/data/catalog">Catalog</a><a href="/data/policy">Policy</a><a href="/data/log-level">Log level</a><a href="/data/audit">Kernel audit logs</a><a href="/kernel-audit">Live kernel audit</a></div>
+    </details>
+    {{if ne .User.Role "viewer"}}<a href="/actions" {{if eq .Path "/actions"}}aria-current="page"{{end}}>Actions</a>{{end}}
+    <a href="/audit" {{if eq .Path "/audit"}}aria-current="page"{{end}}>Audit</a>
+    {{if eq .User.Role "admin"}}<a href="/users" {{if eq .Path "/users"}}aria-current="page"{{end}}>Users</a>{{end}}
+  </nav>
+  {{end}}
+  <div class="who">
+    <a href="/account">{{.User.Username}}</a> <span class="pill">{{.User.Role}}</span>
+    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form>
+  </div>
+</header>
+{{end}}
+<main>
+{{template "content" .}}
+</main>
+</body>
+</html>{{end}}

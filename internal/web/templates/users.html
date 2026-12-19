@@ -1,0 +1,28 @@
+{{define "content"}}
+<h1>Users</h1>
+{{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
+<div class="scroll"><table><thead><tr><th>User</th><th>Role</th><th>State</th><th>Last sign-in</th><th></th></tr></thead><tbody>
+{{range .Users}}<tr>
+<td><b>{{.Username}}</b>{{if .MustChange}} <span class="pill warn">must change password</span>{{end}}</td>
+<td colspan="3"><form method="post" action="/users/{{.ID}}/update" class="inline">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <select name="role"><option {{if eq .Role "viewer"}}selected{{end}}>viewer</option><option {{if eq .Role "operator"}}selected{{end}}>operator</option><option {{if eq .Role "admin"}}selected{{end}}>admin</option></select>
+  <label class="check"><input type="checkbox" name="disabled" {{if .Disabled}}checked{{end}}> disabled</label>
+  <button class="secondary">Save</button> <span class="muted small">{{if .LastLogin}}signed in {{ago (deref .LastLogin)}}{{else}}never signed in{{end}}</span></form></td>
+<td class="actions">
+  <form method="post" action="/users/{{.ID}}/reset"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link">Reset password</button></form>
+  <form method="post" action="/users/{{.ID}}/sessions/end"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link">End sessions</button></form>
+  <form method="post" action="/users/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link danger-text">Delete</button></form>
+</td></tr>{{end}}</tbody></table></div>
+<section class="card">
+  <h2>Add a user</h2>
+  <form method="post" action="/users">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>User name <input name="username" required maxlength="64" autocomplete="off"></label>
+    <label>Role <select name="role"><option>viewer</option><option>operator</option><option>admin</option></select></label>
+    <label>First password <input name="password" type="password" autocomplete="new-password" placeholder="leave empty to make one"></label>
+    <p class="muted">The person must choose a new password at the first sign in. Roles: <b>viewer</b> reads, <b>operator</b> also changes features and sends actions, <b>admin</b> also manages users, tokens, keys and limits.</p>
+    <button class="primary">Add user</button>
+  </form>
+</section>
+{{end}}

@@ -1,0 +1,13 @@
+# The kernels that the dashboard watches. Each needs an admin token with the scopes below.
+# Production: use https:// addresses, a ca_file, and a client certificate (mutual TLS).
+kernels:
+  - name: local
+    url: http://host.docker.internal:8080
+    insecure_plain_http: true # development only
+    token: change-me-please-0123 # development only: use token_file in production
+  # - name: eu-1
+  #   url: https://10.0.1.11:8443          # the kernel's admin address (KERNEL_ADMIN_ADDR)
+  #   token_file: /run/secrets/eu-1-token
+  #   ca_file: /etc/dashboard/ca.pem       # the CA that signed the kernel's certificate
+  #   client_cert: /etc/dashboard/client.pem   # shown to the kernel (KERNEL_TLS_CLIENT_CA on the kernel)
+  #   client_key: /etc/dashboard/client-key.pem

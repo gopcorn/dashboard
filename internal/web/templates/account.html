@@ -1,0 +1,25 @@
+{{define "content"}}
+<h1>Account</h1>
+{{if .Changed}}<p class="note">Your password was changed. Other browsers were signed out.</p>{{end}}
+<section class="card">
+  <h2>{{.User.Username}}</h2>
+  <p>Role: <span class="pill">{{.User.Role}}</span></p>
+  <p><a href="/account/password">Change password</a></p>
+  <form method="post" action="/account/sessions/end"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="secondary">Sign out all other browsers</button></form>
+</section>
+<section class="card">
+  <h2>Passkeys</h2>
+  <p class="muted">A passkey signs you in with your device (fingerprint, face, PIN or a security key). You can still use your password.</p>
+  {{if .Passkeys}}
+  <table><thead><tr><th>Name</th><th>Added</th><th>Last used</th><th></th></tr></thead><tbody>
+  {{range .Passkeys}}<tr><td>{{.Name}}</td><td>{{ts .CreatedAt}}</td><td>{{if .LastUsed}}{{ts .LastUsed}}{{else}}never{{end}}</td>
+  <td><form method="post" action="/account/passkeys/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link">Remove</button></form></td></tr>{{end}}
+  </tbody></table>
+  {{else}}<p>No passkeys yet.</p>{{end}}
+  <form id="passkey-form" class="inline-form" hidden>
+    <label>Name <input id="passkey-name" placeholder="Laptop" maxlength="80"></label>
+    <button id="passkey-add" class="primary" type="button">Add a passkey</button>
+  </form>
+  <p id="passkey-msg" class="err" role="alert"></p>
+</section>
+{{end}}

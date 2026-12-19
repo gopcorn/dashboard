@@ -1,0 +1,123 @@
+# Dashboard
+
+A web dashboard for a fleet of [gopcorn kernels](https://github.com/gopcorn/kernel). It shows every
+kernel in one place, live, and sends a change to several kernels at once. It is a Go service that
+renders its pages on the server. It needs kernel **v2.0.0 or later**.
+
+- **Fleet**: status, version and config of each kernel (kernels that differ from the others are marked),
+  calls and errors a second, requests in flight, alerts, and a chart of the last two minutes.
+- **Live**: the kernels send their numbers over a server-sent events stream every second, and the
+  dashboard sends HTML to your browser over a second stream. There is no page to reload.
+- **Features, actions**: switch a feature on or off, limit it to a share of callers, switch an
+  operation, change the log level, revoke a token and more, on the kernels that you tick. You see each
+  kernel's answer. Each kernel records **your name** in its audit log.
+- **History**: one second detail for an hour, one minute detail for 30 days, kept in PostgreSQL.
+- **Failed calls, alerts, kernel audit events, storage, events, security** and the other admin views of
+  every kernel, side by side.
+- **Sign-in** with a user name and password, and with passkeys. Roles: viewer, operator, admin.
+
+## Try it
+
+```sh
+docker compose up --build
+```
+
+Open http://localhost:8090 and sign in as `admin` with `change-me-please-0123`. The dashboard asks
+for a new password at once. `kernels.example.yaml` lists the kernel to watch: a kernel on this computer
+at port 8080 with the development admin token.
+
+## Set up a kernel for the dashboard
+
+1. Kernel **v2.0.0 or later**.
+2. An admin token for the dashboard. Give it a name of its own and these scopes (or `*`):
+   `read`, `metrics`, `actor:assert`, and for the actions that you want to allow: `flags:write`,
+   `policy:write`, `events:write`, `workflows:read`, `workflows:write`, `runners:read`, `limits:write`,
+   `tokens:read`, `tokens:write`, `keys:read`, `keys:write`.
+
+   `actor:assert` lets the dashboard tell the kernel which person made a change. The kernel then writes
+   `on_behalf_of` in its audit log. A token without this scope cannot name a person.
+3. Put the admin API on its own address with TLS, and ask for a client certificate:
+
+   ```sh
+   KERNEL_ADMIN_ADDR=10.0.1.11:8443
+   KERNEL_TLS_CERT=/etc/kernel/tls.pem
+   KERNEL_TLS_KEY=/etc/kernel/tls-key.pem
+   KERNEL_TLS_CLIENT_CA=/etc/kernel/dashboard-ca.pem   # the CA that signed the dashboard's certificate
+   KERNEL_ADMIN_TOKENS_FILE=/etc/kernel/admin-tokens.json
+   ```
+
+## The secure channel to the kernels
+
+The dashboard talks to each kernel over **mutual TLS plus an admin token**:
+
+- it checks the kernel's certificate against `ca_file`,
+- it shows its own certificate (`client_cert`, `client_key`), which the kernel checks against
+  `KERNEL_TLS_CLIENT_CA`. The pair is read again at each connection, so a renewed certificate needs no restart,
+- and it sends the admin token of that kernel.
+
+The tokens are stored in the dashboard's database **encrypted** (AES-256-GCM, each one bound to the
+name of its kernel) with `DASHBOARD_SECRET_KEY`, which is never stored there. An `http://` kernel address
+is refused unless the kernel says `insecure_plain_http: true`, which is for development.
+
+## Settings
+
+The dashboard is set with environment variables. Any `NAME_FILE` variable reads the value from a file.
+
+| Variable | Meaning |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL. **Required.** The dashboard creates its tables and migrates them itself. |
+| `DASHBOARD_SECRET_KEY` (`_FILE`) | 32 bytes as 64 hex characters or base64: `openssl rand -hex 32`. **Required.** Keep it. Without it the stored kernel tokens cannot be opened. |
+| `DASHBOARD_ORIGIN` | The address people open, for example `https://dashboard.example.com`. **Required** (unless `DASHBOARD_DEV=true`). Passkeys and the checks on forms use it. |
+| `DASHBOARD_RP_ID` | The host name for passkeys. The default is the host of the origin. It cannot be an IP address. |
+| `DASHBOARD_ADDR` | Where to listen. Default `:8090`. |
+| `DASHBOARD_TLS_CERT`, `DASHBOARD_TLS_KEY` | Serve HTTPS. Without them put the dashboard behind a proxy that does, with an `https://` origin. |
+| `DASHBOARD_TRUSTED_PROXIES` | Addresses or networks of your proxy. Only then is `X-Forwarded-For` read, from the right, for the address in logs and sign-in limits. |
+| `DASHBOARD_KERNELS_FILE` | A YAML file with the kernels, as in `kernels.example.yaml`. |
+| `DASHBOARD_KERNELS` | `name=https://host:port,...`. The token of a kernel is in `DASHBOARD_KERNEL_TOKEN_<NAME>` (or `_FILE`), with the name in capitals and `-` changed to `_`. |
+| `DASHBOARD_KERNEL_CA`, `DASHBOARD_CLIENT_CERT`, `DASHBOARD_CLIENT_KEY` | The CA and the client certificate for every kernel that does not set its own. |
+| `DASHBOARD_ADMIN_USER` | The first admin. Default `admin`. |
+| `DASHBOARD_ADMIN_PASSWORD` (`_FILE`) | The password of the first admin. Used only when the database has no users. It must be changed at the first sign in. |
+| `DASHBOARD_SESSION_IDLE`, `DASHBOARD_SESSION_MAX` | Sign out after this long without use (default `30m`) and at the most (default `12h`). |
+| `DASHBOARD_PASSWORD_BLOCKLIST` | A file with more passwords to refuse (for example a list of leaked passwords), one on a line. |
+| `DASHBOARD_HISTORY`, `DASHBOARD_HISTORY_DAYS` | `off` to keep no history; days of one minute detail (default 30). |
+| `DASHBOARD_DEV` | `true` for a trial on your computer: plain HTTP and cookies without the `Secure` flag. |
+
+The kernels in the file or the list are the truth: the registry in the database is made equal to them
+at each start.
+
+## People
+
+- The first admin comes from the config and **must change the password** at the first sign in.
+- An admin adds users (**Users**) with a password of their own or a generated one. Each person must
+  change it at the first sign in. An admin can reset a password, which gives a one-time password again.
+- **viewer** reads. **operator** also changes features and sends actions. **admin** also manages users,
+  and revokes tokens and keys and changes limits.
+- Passwords are hashed with argon2id, need 12 characters, and are checked against common passwords
+  (and your own list). There is no forced rotation. After 5 failed sign-ins in a row, a user name is locked,
+  for twice as long each time, up to an hour. An address is limited too.
+- **Passkeys**: add them in **Account**. A passkey signs you in with your device (user verification is
+  required), and you can still use your password.
+- Locked out of every admin account? On the machine that runs the dashboard, with the same
+  environment: `dashboard reset-admin [user]` prints a one-time password and makes the user an enabled admin.
+- Sessions live in the database, are cookies with `HttpOnly`, `Secure` and `SameSite=Strict`, and every
+  form carries a token. Changing your password ends your other sessions.
+
+Everything that people do (sign-ins, changes, user changes) goes to the **Audit** page.
+
+## What to know
+
+- **One dashboard instance** is the supported setup. The database makes it possible to run more later,
+  but each instance would keep its own streams, so history would be written by all of them.
+- Pages of the admin API data (alerts, storage, events and so on) refresh every 5 seconds. The fleet,
+  one kernel, features, failed calls and kernel audit events are live.
+- A **silence** of an alert hides the warning in the dashboard only. The kernel still fires it.
+- A kernel keeps 200 failed calls and 1,000 audit events. The dashboard shows what arrived while it was connected.
+- The dashboard stores no request bodies and no error text.
+
+## Build and test
+
+```sh
+make test          # the tests that need PostgreSQL skip themselves without DASHBOARD_TEST_DATABASE_URL
+make db            # a PostgreSQL for the tests, on port 55432
+make build
+```

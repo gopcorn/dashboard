@@ -1,0 +1,173 @@
+package web
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/gopcorn/dashboard/internal/auth"
+	"github.com/gopcorn/dashboard/internal/config"
+	"github.com/gopcorn/dashboard/internal/fleet"
+	"github.com/gopcorn/dashboard/internal/store"
+)
+
+// These tests need a PostgreSQL database that they may fill: set DASHBOARD_TEST_DATABASE_URL.
+func testServer(t *testing.T) (*httptest.Server, *store.Store) {
+	t.Helper()
+	dbURL := os.Getenv("DASHBOARD_TEST_DATABASE_URL")
+	if dbURL == "" {
+		t.Skip("DASHBOARD_TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	st, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	for _, q := range []string{"sessions", "passkeys", "login_failures", "audit", "users"} {
+		if _, err := st.Exec(ctx, "DELETE FROM "+q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	policy, _ := auth.NewPolicy("")
+	cfg := &config.Config{Dev: true, Origin: "http://localhost:1", RPID: "localhost", IdleTimeout: 30 * 60e9, MaxSession: 12 * 3600e9}
+	srv, err := New(cfg, st, fleet.NewFleet(nil), policy, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(ts.Close)
+	return ts, st
+}
+
+func client(t *testing.T) *http.Client {
+	jar, _ := cookiejar.New(nil)
+	return &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+func post(c *http.Client, base, path string, form url.Values) *http.Response {
+	req, _ := http.NewRequest("POST", base+path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "http://localhost:1")
+	res, err := c.Do(req)
+	if err != nil {
+		panic(err)
+	}
+	res.Body.Close()
+	return res
+}
+
+func get(c *http.Client, base, path string) (*http.Response, string) {
+	res, err := c.Get(base + path)
+	if err != nil {
+		panic(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res, string(b)
+}
+
+var csrfRE = regexp.MustCompile(`data-csrf="([^"]+)"`)
+
+func TestFirstSignInForcesAPasswordChange(t *testing.T) {
+	ts, st := testServer(t)
+	ctx := context.Background()
+	h, _ := auth.HashPassword("first-password-from-config")
+	if _, err := st.CreateUser(ctx, "admin", h, RoleAdmin, true); err != nil {
+		t.Fatal(err)
+	}
+	c := client(t)
+	if res, _ := get(c, ts.URL, "/"); res.StatusCode != 303 || !strings.HasSuffix(res.Header.Get("Location"), "/login") {
+		t.Fatalf("not signed in: %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	if res := post(c, ts.URL, "/login", url.Values{"username": {"admin"}, "password": {"wrong-wrong-wrong"}}); res.StatusCode != 401 {
+		t.Errorf("wrong password: %d", res.StatusCode)
+	}
+	if res := post(c, ts.URL, "/login", url.Values{"username": {"ADMIN"}, "password": {"first-password-from-config"}}); res.StatusCode != 303 {
+		t.Fatalf("sign-in: %d", res.StatusCode)
+	}
+	if res, _ := get(c, ts.URL, "/"); !strings.HasSuffix(res.Header.Get("Location"), "/account/password") {
+		t.Errorf("a one-time password must lead to the change page: %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	_, page := get(c, ts.URL, "/account/password")
+	m := csrfRE.FindStringSubmatch(page)
+	if m == nil {
+		t.Fatal("no csrf token on the page")
+	}
+	csrf := m[1]
+	change := func(token, cur, next string) int {
+		return post(c, ts.URL, "/account/password", url.Values{"csrf": {token}, "current": {cur}, "new": {next}, "again": {next}}).StatusCode
+	}
+	if code := change("wrong-token", "first-password-from-config", "purple-tractor-lamp-ninety"); code != 403 {
+		t.Errorf("without the csrf token: %d", code)
+	}
+	if code := change(csrf, "first-password-from-config", "password12345"); code != 400 {
+		t.Errorf("a common password: %d", code)
+	}
+	if code := change(csrf, "first-password-from-config", "short"); code != 400 {
+		t.Errorf("a short password: %d", code)
+	}
+	if code := change(csrf, "first-password-from-config", "first-password-from-config"); code != 400 {
+		t.Errorf("the same password: %d", code)
+	}
+	if code := change(csrf, "first-password-from-config", "purple-tractor-lamp-ninety"); code != 303 {
+		t.Fatalf("a good password: %d", code)
+	}
+	if res, body := get(c, ts.URL, "/"); res.StatusCode != 200 || !strings.Contains(body, "Fleet") {
+		t.Errorf("fleet page after the change: %d", res.StatusCode)
+	}
+	if u, _ := st.UserByName(ctx, "admin"); u.MustChange {
+		t.Error("must_change is still set")
+	}
+}
+
+func TestLockoutAndRoles(t *testing.T) {
+	ts, st := testServer(t)
+	ctx := context.Background()
+	h, _ := auth.HashPassword("viewer-password-long-enough")
+	_, _ = st.CreateUser(ctx, "vera", h, RoleViewer, false)
+	adminHash, _ := auth.HashPassword("admin-password-long-enough")
+	_, _ = st.CreateUser(ctx, "root", adminHash, RoleAdmin, false)
+
+	c := client(t)
+	if res := post(c, ts.URL, "/login", url.Values{"username": {"vera"}, "password": {"viewer-password-long-enough"}}); res.StatusCode != 303 {
+		t.Fatalf("sign-in: %d", res.StatusCode)
+	}
+	for _, p := range []string{"/users", "/actions"} {
+		if res, _ := get(c, ts.URL, p); res.StatusCode != 403 {
+			t.Errorf("viewer on %s: %d", p, res.StatusCode)
+		}
+	}
+	_, page := get(c, ts.URL, "/account")
+	csrf := csrfRE.FindStringSubmatch(page)[1]
+	if res := post(c, ts.URL, "/act/log-level", url.Values{"csrf": {csrf}, "kernels": {"x"}}); res.StatusCode != 403 {
+		t.Errorf("viewer posting an action: %d", res.StatusCode)
+	}
+	// Five wrong passwords lock the account, even for the right password.
+	c2 := client(t)
+	for i := 0; i < 5; i++ {
+		post(c2, ts.URL, "/login", url.Values{"username": {"root"}, "password": {"nope-nope-nope-nope"}})
+	}
+	res := post(c2, ts.URL, "/login", url.Values{"username": {"root"}, "password": {"admin-password-long-enough"}})
+	if res.StatusCode != 401 {
+		t.Errorf("a locked account signed in: %d", res.StatusCode)
+	}
+	// Signing out ends the session on the server.
+	if res := post(c, ts.URL, "/logout", url.Values{"csrf": {csrf}}); res.StatusCode != 303 {
+		t.Errorf("logout: %d", res.StatusCode)
+	}
+	if res, _ := get(c, ts.URL, "/"); res.StatusCode != 303 {
+		t.Errorf("after logout: %d", res.StatusCode)
+	}
+	if res, _ := get(c, ts.URL, "/healthz"); res.StatusCode != 200 {
+		t.Errorf("healthz: %d", res.StatusCode)
+	}
+}

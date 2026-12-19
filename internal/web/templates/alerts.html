@@ -1,0 +1,24 @@
+{{define "alerts_body"}}
+{{if .Rows}}<div class="scroll"><table><thead><tr><th>Kernel</th><th>Rule</th><th>State</th><th>Watches</th><th class="num">Value</th><th class="num">Limit</th><th>Since</th>{{if ne .User.Role "viewer"}}<th></th>{{end}}</tr></thead><tbody>
+{{range .Rows}}<tr>
+<td><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a></td>
+{{if eq .State "unreachable"}}<td colspan="6" class="err">{{.Err}}</td>{{if ne $.User.Role "viewer"}}<td></td>{{end}}
+{{else}}
+<td><b>{{.Rule.Name}}</b></td>
+<td><span class="pill a" data-a="{{.State}}">{{.State}}</span>{{if .Silenced}} <span class="pill">silenced</span>{{end}}</td>
+<td>{{.Rule.Metric}}{{if .Rule.Feature}} · {{.Rule.Feature}}{{end}}</td>
+<td class="num">{{if .Value}}{{printf "%.4g" (deref .Value)}}{{end}}</td><td class="num">{{printf "%.4g" .Rule.Above}}</td>
+<td>{{if .Since}}{{ts .Since}}{{end}}</td>
+{{if ne $.User.Role "viewer"}}<td>{{if and (eq .State "firing") (not .Silenced)}}
+<form method="post" action="/alerts/silence" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="kernel" value="{{.Kernel}}"><input type="hidden" name="rule" value="{{.Rule.Name}}"><select name="minutes"><option value="30">30 min</option><option value="120">2 hours</option><option value="1440">1 day</option></select> <button class="secondary">Silence</button></form>{{end}}</td>{{end}}
+{{end}}
+</tr>{{end}}</tbody></table></div>
+{{else}}<p class="muted">No kernel has alert rules. Set KERNEL_ALERTS_FILE on a kernel.</p>{{end}}
+{{if .Silences}}<h2>Silences</h2><table><thead><tr><th>Kernel</th><th>Rule</th><th>Until</th><th>By</th><th></th></tr></thead><tbody>
+{{range .Silences}}<tr><td>{{.Kernel}}</td><td>{{.Rule}}</td><td>{{ts .Until}} UTC</td><td>{{.By}}</td><td>{{if ne $.User.Role "viewer"}}<form method="post" action="/alerts/silence/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link">Remove</button></form>{{end}}</td></tr>{{end}}</tbody></table>
+<p class="muted small">A silence only hides the warning in this dashboard. The kernel still fires the alert and still calls its webhook.</p>{{end}}
+{{end}}
+{{define "content"}}
+<h1>Alerts</h1>
+<div id="live" hx-get="/fragments/alerts" hx-trigger="every 5s" hx-swap="innerHTML">{{template "alerts_body" .}}</div>
+{{end}}

@@ -1,0 +1,5 @@
+/dashboard
+/bin/
+*.test
+.env
+deploy/certs/
