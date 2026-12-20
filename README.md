@@ -4,6 +4,10 @@ A web dashboard for a fleet of [gopcorn kernels](https://github.com/gopcorn/kern
 kernel in one place, live, and sends a change to several kernels at once. It is a Go service that
 renders its pages on the server. It needs kernel **v1.7.0 or later**.
 
+**Docs:** [set up the dashboard](https://gopcorn.github.io/dashboard/install/), then
+[connect your kernels](https://gopcorn.github.io/dashboard/kernels/). The whole guide is at
+[gopcorn.github.io/dashboard](https://gopcorn.github.io/dashboard/).
+
 - **Fleet**: status, version and config of each kernel (kernels that differ from the others are marked),
   calls and errors a second, requests in flight, alerts, and a chart of the last two minutes.
 - **Live**: the kernels send their numbers over a server-sent events stream every second, and the
@@ -17,6 +21,9 @@ renders its pages on the server. It needs kernel **v1.7.0 or later**.
 - **Sign-in** with a user name and password, and with passkeys. Roles: viewer, operator, admin.
 
 ## Try it
+
+This is the quick start. The [setup guide](https://gopcorn.github.io/dashboard/install/) covers a real
+installation.
 
 ```sh
 docker compose up --build
