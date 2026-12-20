@@ -170,7 +170,8 @@ func (s *Server) secure(next http.Handler) http.Handler {
 		}
 		if r.Method == http.MethodPost {
 			if o := r.Header.Get("Origin"); o != "" && o != s.cfg.Origin {
-				http.Error(w, "cross-site request refused", http.StatusForbidden)
+				s.log.Warn("cross-site request refused", "origin", o, "expected", s.cfg.Origin, "path", r.URL.Path)
+				http.Error(w, "cross-site request refused: this page was opened at "+o+", but the dashboard expects "+s.cfg.Origin+". Open the dashboard at that address, or set DASHBOARD_ORIGIN to the address you use.", http.StatusForbidden)
 				return
 			}
 		}

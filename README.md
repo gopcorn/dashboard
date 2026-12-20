@@ -29,7 +29,8 @@ installation.
 docker compose up --build
 ```
 
-Open http://localhost:8090 and sign in as `admin` with `change-me-please-0123`. The dashboard asks
+Open http://localhost:8090 (not `127.0.0.1`: the dashboard refuses a form from any address other than
+`DASHBOARD_ORIGIN`) and sign in as `admin` with `change-me-please-0123`. The dashboard asks
 for a new password at once. `kernels.example.yaml` lists the kernel to watch: a kernel on this computer
 at port 8080 with the development admin token.
 

@@ -171,3 +171,20 @@ func TestLockoutAndRoles(t *testing.T) {
 		t.Errorf("healthz: %d", res.StatusCode)
 	}
 }
+
+// A form posted from another address is refused, and the answer says which address the dashboard expects.
+func TestWrongOriginSaysWhatIsExpected(t *testing.T) {
+	ts, _ := testServer(t)
+	req, _ := http.NewRequest("POST", ts.URL+"/login", strings.NewReader(url.Values{"username": {"admin"}, "password": {"x"}}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "http://127.0.0.1:1")
+	res, err := client(t).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 403 || !strings.Contains(string(b), "http://127.0.0.1:1") || !strings.Contains(string(b), "expects http://localhost:1") {
+		t.Fatalf("got %d %q", res.StatusCode, b)
+	}
+}
