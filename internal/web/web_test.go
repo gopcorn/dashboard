@@ -188,3 +188,13 @@ func TestWrongOriginSaysWhatIsExpected(t *testing.T) {
 		t.Fatalf("got %d %q", res.StatusCode, b)
 	}
 }
+
+// With Referrer-Policy no-referrer a browser sends "Origin: null" on a form post, so the dashboard
+// must not use that policy: the check on the origin would refuse its own forms.
+func TestReferrerPolicyKeepsTheOriginOfForms(t *testing.T) {
+	ts, _ := testServer(t)
+	res, _ := get(client(t), ts.URL, "/login")
+	if got := res.Header.Get("Referrer-Policy"); got != "same-origin" {
+		t.Fatalf("Referrer-Policy %q, want same-origin", got)
+	}
+}
