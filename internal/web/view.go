@@ -10,38 +10,6 @@ import (
 	"strings"
 )
 
-// lineChart draws a series as an SVG line with a filled area.
-func lineChart(title, unit string, vals []float64) chart {
-	c := chart{Title: title, Unit: unit}
-	if len(vals) == 0 {
-		return c
-	}
-	const w, h = 760, 150
-	for _, v := range vals {
-		c.Max = math.Max(c.Max, v)
-	}
-	c.Last = vals[len(vals)-1]
-	top := c.Max
-	if top == 0 {
-		top = 1
-	}
-	var line strings.Builder
-	for i, v := range vals {
-		x := 1.0
-		if len(vals) > 1 {
-			x = float64(i)/float64(len(vals)-1)*(w-2) + 1
-		}
-		fmt.Fprintf(&line, "%.1f,%.1f ", x, (h-4)-v/top*(h-10))
-	}
-	pts := strings.TrimSpace(line.String())
-	c.SVG = fmt.Sprintf(`<svg class="chart" viewBox="0 0 %d %d" role="img" aria-label="%s"><polygon class="area" points="1,%d %s %d,%d"/><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="%s"/></svg>`,
-		w, h, html.EscapeString(title), h-4, pts, w-1, h-4, pts)
-	return c
-}
-
-// SafeHTML marks the chart svg as html. The svg is made here from numbers and an escaped title.
-func (c chart) SafeSVG() template.HTML { return template.HTML(c.SVG) }
-
 // renderJSON shows any JSON value as nested tables and lists. Every string is escaped.
 func renderJSON(v any) template.HTML {
 	var x any

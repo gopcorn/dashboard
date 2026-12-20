@@ -594,61 +594,6 @@ func (s *Server) silenceDelete(c *Ctx) {
 	http.Redirect(c.W, c.R, "/alerts", http.StatusSeeOther)
 }
 
-// ---------- history ----------
-
-var historyRanges = []struct {
-	Key string
-	D   time.Duration
-	Res int
-}{
-	{"15m", 15 * time.Minute, 1}, {"1h", time.Hour, 1}, {"6h", 6 * time.Hour, 60}, {"24h", 24 * time.Hour, 60},
-	{"7d", 7 * 24 * time.Hour, 60}, {"30d", 30 * 24 * time.Hour, 60},
-}
-
-type chart struct {
-	Title string
-	Unit  string
-	SVG   string
-	Max   float64
-	Last  float64
-}
-
-func (s *Server) historyPage(c *Ctx) {
-	q := c.R.URL.Query()
-	rng := historyRanges[1]
-	for _, x := range historyRanges {
-		if x.Key == q.Get("range") {
-			rng = x
-		}
-	}
-	kernel, feature := q.Get("kernel"), q.Get("feature")
-	now := s.now()
-	pts, err := s.st.Series(c.R.Context(), kernel, feature, rng.Res, now.Add(-rng.D), now)
-	if err != nil {
-		c.Error(500, "Could not read the history.")
-		return
-	}
-	pick := func(f func(store.Point) float64) []float64 {
-		out := make([]float64, len(pts))
-		for i, p := range pts {
-			out[i] = f(p)
-		}
-		return out
-	}
-	charts := []chart{
-		lineChart("Calls a second", "/s", pick(func(p store.Point) float64 { return p.Calls })),
-		lineChart("Server errors a second (5xx)", "/s", pick(func(p store.Point) float64 { return p.C5 })),
-		lineChart("Client errors a second (4xx)", "/s", pick(func(p store.Point) float64 { return p.C4 })),
-		lineChart("Requests in flight", "", pick(func(p store.Point) float64 { return p.InFlight })),
-	}
-	var ranges []string
-	for _, x := range historyRanges {
-		ranges = append(ranges, x.Key)
-	}
-	c.Render("history", map[string]any{"Title": "History", "Charts": charts, "Range": rng.Key, "Ranges": ranges, "Kernel": kernel, "Feature": feature,
-		"Kernels": s.kernelNames(), "Points": len(pts), "Enabled": s.cfg.HistoryOn})
-}
-
 // ---------- the dashboard's own audit log ----------
 
 func (s *Server) auditPage(c *Ctx) {

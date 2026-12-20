@@ -39,17 +39,7 @@ func parseTemplates() (map[string]*template.Template, error) {
 }
 
 var funcs = template.FuncMap{
-	"rate": func(v float64) string {
-		switch {
-		case v == 0:
-			return "0"
-		case v < 10:
-			return fmt.Sprintf("%.2f", v)
-		case v < 1000:
-			return fmt.Sprintf("%.1f", v)
-		}
-		return fmt.Sprintf("%.0f", v)
-	},
+	"rate": fmtRate,
 	"num": func(v int64) string {
 		s := fmt.Sprintf("%d", v)
 		for i := len(s) - 3; i > 0; i -= 3 {
@@ -116,18 +106,11 @@ var funcs = template.FuncMap{
 		}
 		return out
 	},
-	"contains": func(list []string, s string) bool {
-		for _, x := range list {
-			if x == s {
-				return true
-			}
-		}
-		return false
-	},
-	"iso":   func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
-	"spark": spark,
-	"trend": trend,
-	"json":  renderJSON,
+	"contains": contains,
+	"iso":      func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+	"spark":    spark,
+	"trend":    trend,
+	"json":     renderJSON,
 }
 
 // trend draws the line of a tile: an SVG that fills the width of the tile, with a soft area under the line.

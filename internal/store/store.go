@@ -473,6 +473,32 @@ func (s *Store) ListAudit(ctx context.Context, actor, action string, limit int) 
 	return out, rows.Err()
 }
 
+// ListAuditRange returns the entries from from to to, the newest first, at most limit. An entry whose action
+// matches one of the LIKE patterns in skip is left out. When kernel is not "", an action sent to kernels
+// (act.*) counts only if it went to that kernel.
+func (s *Store) ListAuditRange(ctx context.Context, from, to time.Time, skip []string, kernel string, limit int) ([]AuditRow, error) {
+	if skip == nil {
+		skip = []string{}
+	}
+	rows, err := s.pool.Query(ctx, `SELECT id, at, actor, action, target, ip, detail FROM audit
+		WHERE at >= $1 AND at <= $2 AND NOT (action LIKE ANY($3::text[]))
+		AND ($4 = '' OR action NOT LIKE 'act.%' OR jsonb_exists(detail->'kernels', $4))
+		ORDER BY at DESC, id DESC LIMIT $5`, from, to, skip, kernel, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AuditRow
+	for rows.Next() {
+		var r AuditRow
+		if err := rows.Scan(&r.ID, &r.At, &r.Actor, &r.Action, &r.Target, &r.IP, &r.Detail); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // ---------- history of the numbers ----------
 
 // Sample is the rates of one feature of one kernel over one step.
@@ -548,6 +574,29 @@ func (s *Store) Series(ctx context.Context, kernel, feature string, res int, fro
 			return nil, err
 		}
 		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// Features returns the names of the features that have samples (kernel "" = any kernel): one-minute samples
+// of the last 24 hours, and one second samples of the last 2 minutes, so a new feature shows before its first
+// minute is over. The row with no feature (the in-flight number of a kernel) does not count.
+func (s *Store) Features(ctx context.Context, kernel string, now time.Time) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT feature FROM samples
+		WHERE feature <> '' AND ($1 = '' OR kernel = $1)
+		AND ((res = 60 AND t >= $2) OR (res = 1 AND t >= $3))
+		ORDER BY feature`, kernel, now.Add(-24*time.Hour), now.Add(-2*time.Minute))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var f string
+		if err := rows.Scan(&f); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
 	}
 	return out, rows.Err()
 }

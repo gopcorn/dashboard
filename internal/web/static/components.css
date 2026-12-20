@@ -198,8 +198,37 @@ td button.link { font-size: 14px; }
 figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 14px; }
 figcaption b { font-size: 15px; }
-.chart { display: block; width: 100%; height: 150px; color: var(--accent); }
-.chart .area { fill: currentColor; opacity: 0.12; }
+
+/* The history card: chips in the head, a row of selects, four charts, a legend and the changes of the range.
+   A chart is an SVG in pixels (no viewBox), so its labels stay 13px; the line sits in an inner SVG that stretches. */
+.history .card-head h2 { overflow-wrap: anywhere; }
+.history .charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 24px 32px; }
+.history figure { border: 0; border-radius: 0; background: none; padding: 0; gap: 6px; }
+.history figcaption .num { color: var(--ink); font-weight: 700; }
+.hchart { display: block; width: 100%; height: 172px; overflow: visible; color: var(--accent); }
+.hchart.c5 { color: var(--bad); }
+.hchart.c4 { color: var(--warn); }
+.hchart.inflight { color: var(--text-2); }
+.hchart .plot { overflow: visible; }
+.hchart .grid { stroke: var(--line); stroke-width: 1; }
+.hchart .axis { stroke: var(--control); stroke-width: 1; }
+.hchart .area { fill: currentColor; opacity: 0.12; }
+.hchart .line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.hchart .last { fill: currentColor; stroke: var(--surface); stroke-width: 2; }
+.hchart .mark-line { stroke: var(--faint); stroke-width: 1; stroke-dasharray: 3 3; }
+.hchart .mark polygon, .legend-key.mark polygon { fill: var(--ink); }
+.hchart text { font-family: var(--sans); font-size: 13px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.hchart .ylab { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.chart-note { display: flex; align-items: center; min-height: 172px; padding: 0 16px; border: 1px dashed var(--control); border-radius: var(--radius-sm); color: var(--text-2); font-size: 14px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
+.legend li { display: inline-flex; align-items: center; gap: 6px; }
+.legend-key { flex: none; color: var(--accent); }
+.legend-key circle { fill: currentColor; }
+.history-changes { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.change-list { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.change-list li { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 6px 0; border-top: 1px solid var(--line-soft); overflow-wrap: anywhere; }
+.change-list li:first-child { border-top: 0; }
+.change-list time { flex: none; min-width: 19ch; color: var(--muted); }
 
 /* Odds and ends from the pages. */
 .crumb { font-size: 14px; color: var(--muted); }
