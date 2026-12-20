@@ -1,11 +1,6 @@
 {{define "content"}}
-<h1>{{.Title}}</h1>
-<p><code>{{.Def.Method}} {{.KPath}}</code>{{if .Body}} with <code>{{.Body}}</code>{{end}}</p>
-<div class="banner {{if eq .OK .Total}}ok{{else}}bad{{end}}" role="status">{{if eq .OK .Total}}{{template "icon" "check"}}{{else}}{{template "icon" "alert"}}{{end}}<p><b>{{.OK}} of {{.Total}}</b> kernels accepted the change.</p></div>
-<div class="scroll"><table><thead><tr><th>Kernel</th><th>Result</th><th>Answer</th><th class="num">Took</th></tr></thead><tbody>
-{{range .Rows}}<tr><td><a href="/kernels/{{.Result.Kernel}}">{{.Result.Kernel}}</a></td>
-<td>{{if .Result.OK}}<span class="pill ok">done</span>{{else}}<span class="pill bad">failed</span>{{end}}</td>
-<td>{{if .Result.Error}}<span class="badtext">{{.Result.Error}}</span>{{else}}{{json .Result.Body}}{{end}}</td><td class="num">{{.Result.TookMs}} ms</td></tr>{{end}}</tbody></table></div>
-<p>A kernel that failed did not change. Fix the cause, then send the change again to that kernel only.</p>
-<p class="row"><a class="btn" href="/features">Features</a> <a class="btn" href="/actions">Actions</a> <a class="btn" href="/">Fleet</a></p>
+<p class="crumb"><a href="/actions">Actions</a> ›</p>
+<h1>Result</h1>
+{{template "act_results" .V}}
+<p class="row"><a class="btn" href="/actions">Back to the actions</a> <a class="btn" href="/features">Features</a> <a class="btn ghost" href="/">Fleet</a></p>
 {{end}}

@@ -44,6 +44,7 @@
 .card .scroll { border: 0; border-radius: 0; background: none; margin: 0 -20px; }
 table, .table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 th a { text-transform: none; letter-spacing: 0; font-size: 14px; }
+th .pill { text-transform: none; letter-spacing: 0; vertical-align: baseline; }
 th { text-align: left; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; padding: 12px; white-space: nowrap; vertical-align: bottom; }
 td { padding: 12px; border-top: 1px solid var(--line-soft); text-align: left; vertical-align: middle; }
 thead + tbody tr:first-child td { border-top-color: var(--line); }
@@ -59,7 +60,7 @@ td.actions { white-space: nowrap; }
 td.actions form { display: inline; }
 td.actions form + form { margin-left: 8px; }
 td form.inline { flex-wrap: nowrap; }
-table.matrix td { min-width: 120px; }
+table.matrix td { min-width: 140px; }
 /* Nested tables, made from kernel JSON. No frame of their own. */
 table.grid { width: auto; min-width: 100%; font-size: 14px; }
 table.grid th { font-size: 13px; padding: 8px 10px; }
@@ -154,6 +155,86 @@ td.link-cell { white-space: nowrap; text-align: right; }
 @media (max-width: 899px) {
   .kernel-lower .card > .scroll:last-child { margin-bottom: -16px; }
 }
+/* The features page: the live table, and the panel of the chosen feature on its right. Under 1200px the panel
+   comes first, above the table, so the person sees it after the choice. */
+.intro { max-width: 80ch; margin-top: -8px; }
+.features-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.features-layout.with-panel { grid-template-columns: minmax(0, 1fr) 400px; }
+.features-table > .card-head + .scroll { margin-top: -12px; }
+.features-table > .scroll:last-child { margin-bottom: -20px; }
+table.matrix td { vertical-align: top; }
+tr.selected td, tbody tr.selected:hover td { background: var(--accent-soft); }
+tr.selected td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.feature-link { font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+.feature-link[aria-current="true"] { color: var(--accent-ink); }
+.fcell { display: flex; flex-direction: column; gap: 4px; }
+.fcell-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.rollout { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.bar { flex: none; display: block; }
+.bar-track { fill: var(--line); }
+.bar-fill { fill: var(--accent); }
+/* The panel: one form, in sections divided by a line. */
+.feature-panel { position: sticky; top: 84px; gap: 16px; }
+.panel-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.panel-title h2 { overflow-wrap: anywhere; }
+.card form.panel-form, .panel-form { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.panel-form > .hint { margin-bottom: 12px; }
+.panel-sec { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px 0; border-top: 1px solid var(--line); }
+.panel-form > fieldset + .panel-sec { margin-top: 16px; }
+.panel-sec:last-child { padding-bottom: 0; }
+.panel-sec > label { align-self: stretch; max-width: 520px; }
+.card form.panel-form:not(.inline) input:not([type="checkbox"]):not([type="hidden"]) { width: 100%; } /* the label or the grid cell sets the width */
+.kernel-pick .hint { margin: 0 0 4px; }
+.pick-list { display: flex; flex-wrap: wrap; }
+.pick-list label.check { margin: 2px 20px 2px 0; }
+.feature-panel .pick-list { flex-direction: column; }
+.feature-panel .pick-list label.check { display: flex; margin: 0; min-height: 36px; }
+.kname { font-weight: 600; overflow-wrap: anywhere; }
+.kstate { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 6px; margin-left: auto; font-weight: 500; }
+.pick-links { display: flex; gap: 16px; margin: 4px 0 2px; }
+.plain-list { list-style: none; margin: 0; padding: 0; align-self: stretch; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.plain-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.plain-list > li > .kstate { margin-left: auto; }
+.plain-list.limits > li { flex-direction: column; align-items: flex-start; gap: 2px; }
+.seg { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; align-self: stretch; max-width: 520px; }
+.seg .btn { padding: 0 8px; }
+.seg .btn.current { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--accent); }
+.share-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; align-self: stretch; max-width: 520px; }
+.panel-sec .row { align-items: flex-start; }
+.tenant-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-self: stretch; max-width: 520px; }
+.tenant-actions .btn { padding: 0 10px; white-space: normal; text-align: center; }
+.tenant-actions .wide { grid-column: 1 / -1; }
+/* Turn off asks first: the summary looks like a button, and the box under it has the real one. No script. */
+details.confirm > summary { list-style: none; }
+details.confirm > summary::-webkit-details-marker { display: none; }
+details.confirm[open] { flex: 1 1 100%; }
+details.confirm[open] > summary { background: var(--bg); }
+.confirm-box { margin-top: 10px; padding: 12px 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; border: 1px solid var(--bad-bg); border-left: 4px solid var(--bad); border-radius: var(--radius-sm); background: var(--bad-bg); font-size: 14px; }
+@media (max-width: 1199px) {
+  .features-layout.with-panel { grid-template-columns: minmax(0, 1fr); }
+  .feature-panel { order: -1; position: static; }
+}
+@media (max-width: 899px) {
+  .features-table > .scroll:last-child { margin-bottom: -16px; }
+}
+
+/* The answer of each kernel to a change: a card for each kernel, with an icon and a word. */
+.result-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.result-card { min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--ok-dot); border-radius: var(--radius-sm); }
+.result-card.bad { border-left-color: var(--bad); }
+.result-head { display: flex; align-items: center; gap: 8px; }
+.result-head .icon { flex: none; color: var(--ok); }
+.result-card.bad .result-head .icon { color: var(--bad); }
+.result-head a { color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
+.result-head .pill { margin-left: auto; }
+.result-err { font-size: 14px; font-weight: 600; color: var(--bad); overflow-wrap: anywhere; }
+.result-body > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--accent); }
+.result-body > :not(summary) { margin-top: 8px; }
+
+/* The actions page: a card for each action. */
+.actions-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 20px; align-items: start; }
+.action-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+
 /* An error block: a round "!" mark, then the text. passkey.js writes its messages into an empty one. */
 p.err { display: flex; align-items: flex-start; gap: 10px; padding: 12px 16px; border-radius: var(--radius-sm); border-left: 4px solid var(--bad); background: var(--bad-bg); color: var(--bad); font-weight: 600; }
 p.err::before { content: "!"; flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; background: var(--bad); color: var(--bad-bg); font-size: 14px; font-weight: 800; line-height: 20px; text-align: center; }

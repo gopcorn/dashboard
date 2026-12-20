@@ -398,68 +398,6 @@ func (s *Server) liveKernel(c *Ctx) {
 	})
 }
 
-// ---------- features across kernels ----------
-
-type matrixRow struct {
-	Name  string
-	Cells []matrixCell
-}
-
-type matrixCell struct {
-	Kernel  string
-	Present bool
-	Enabled bool
-	Circuit string
-	Rate    float64
-	Err5    float64
-}
-
-type matrixView struct {
-	Kernels []string
-	Rows    []matrixRow
-}
-
-func buildMatrix(states []fleet.State) matrixView {
-	var v matrixView
-	names := map[string]bool{}
-	for _, st := range states {
-		v.Kernels = append(v.Kernels, st.Name)
-		for _, f := range st.Snap.Features {
-			names[f.Name] = true
-		}
-	}
-	var list []string
-	for n := range names {
-		list = append(list, n)
-	}
-	sort.Strings(list)
-	for _, name := range list {
-		row := matrixRow{Name: name}
-		for _, st := range states {
-			cell := matrixCell{Kernel: st.Name}
-			for _, f := range st.Snap.Features {
-				if f.Name == name {
-					r := st.Rates[name]
-					cell = matrixCell{Kernel: st.Name, Present: true, Enabled: f.Enabled, Circuit: f.Circuit, Rate: r.Calls, Err5: r.C5}
-				}
-			}
-			row.Cells = append(row.Cells, cell)
-		}
-		v.Rows = append(v.Rows, row)
-	}
-	return v
-}
-
-func (s *Server) featuresPage(c *Ctx) {
-	c.Render("features", map[string]any{"Title": "Features", "M": buildMatrix(s.fleet.States())})
-}
-
-func (s *Server) liveFeatures(c *Ctx) {
-	c.live(func() string {
-		return c.fragmentHTML("features", "features_body", map[string]any{"M": buildMatrix(s.fleet.States())})
-	})
-}
-
 // ---------- failures and the kernels' audit events, merged ----------
 
 func (s *Server) mergedFailures(kernel, feature string) []fleet.Failure {
@@ -815,11 +753,6 @@ func buildBody(r *http.Request) ([]byte, error) {
 	return json.Marshal(obj)
 }
 
-type actResult struct {
-	Result fleet.Result
-	Pretty string
-}
-
 func (s *Server) act(c *Ctx) {
 	r := c.R
 	def, ok := findAction(r.PathValue("id"))
@@ -861,18 +794,22 @@ func (s *Server) act(c *Ctx) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
 	defer cancel()
 	results := s.fleet.FanOut(ctx, names, def.Method, path, body, c.User.Username)
-	okN := 0
+	v := &actView{Title: changeTitle(def, params, body), Method: def.Method, Path: path, Body: string(body), Total: len(results)}
 	summary := map[string]string{}
-	rows := make([]actResult, len(results))
-	for i, res := range results {
+	for _, res := range results {
 		if res.OK() {
-			okN++
+			v.OK++
 			summary[res.Kernel] = "ok"
 		} else {
 			summary[res.Kernel] = res.Error
 		}
-		rows[i] = actResult{Result: res, Pretty: string(res.Body)}
+		v.Rows = append(v.Rows, actResult{Result: res, Pretty: string(res.Body)})
 	}
 	c.audit("act."+def.ID, path, map[string]any{"kernels": summary, "params": params, "body": string(body)})
-	c.Render("act_result", map[string]any{"Title": def.Title, "Def": def, "KPath": path, "Body": string(body), "Rows": rows, "OK": okN, "Total": len(results)})
+	// A change from the panel of the features page shows its result on that page, under the same panel.
+	if r.PostFormValue("from") == "features" && (def.ID == "feature-set" || def.ID == "tenant-set") {
+		s.featureResult(c, params["name"], names, v)
+		return
+	}
+	c.Render("act_result", map[string]any{"Title": v.Title, "V": v})
 }

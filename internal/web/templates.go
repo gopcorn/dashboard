@@ -99,6 +99,7 @@ var funcs = template.FuncMap{
 	"list":  func(s ...string) []string { return s },
 	"add":   func(a, b int) int { return a + b },
 	"minus": func(a, b int) int { return a - b },
+	"part":  func(pct, of int) float64 { return float64(min(max(pct, 0), 100)) * float64(of) / 100 }, // pct percent of a length
 	"seq": func(n int) []int {
 		out := make([]int, n)
 		for i := range out {

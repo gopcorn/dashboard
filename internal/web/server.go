@@ -65,6 +65,7 @@ type Server struct {
 	pages  map[string]*template.Template
 	now    func() time.Time
 	mux    *http.ServeMux
+	finfo  featureInfoCache // the rollouts and tenant switches of the features, as the kernels told them last
 }
 
 // New builds the server.
@@ -352,7 +353,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ss *store.Sessio
 		}
 	}
 	data["Theme"], data["Density"] = prefs(r)
-	data["Path"] = r.URL.Path
+	if _, ok := data["Path"]; !ok { // a page may name its path: the result of a change shows the features page
+		data["Path"] = r.URL.Path
+	}
 	data["Dev"] = s.cfg.Dev
 	var buf bytes.Buffer
 	if err := t.ExecuteTemplate(&buf, "layout", data); err != nil {
