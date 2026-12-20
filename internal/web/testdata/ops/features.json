@@ -1,0 +1,1 @@
+[{"name":"orders","enabled":true,"ops":3,"version":"0.9.1","circuit":"closed","generation":1},{"name":"shop","enabled":true,"ops":4,"version":"1.2.0","circuit":"closed","generation":1},{"name":"wallet","enabled":true,"ops":3,"circuit":"closed","generation":1}]

@@ -1,0 +1,61 @@
+{{/* ops_table is the table of the operations of one kernel. It asks for /fragments/operations every 10 seconds, with the
+     same kernel, sort, filter and search, and htmx puts the answer in its place. */}}
+{{define "ops_table"}}{{$l := .L}}
+<section class="card ops-table" id="ops-table" aria-labelledby="ops-title" hx-get="{{$l.FragmentURL}}" hx-trigger="every 10s" hx-swap="outerHTML">
+  <div class="card-head"><h2 id="ops-title">Operations of <a href="/kernels/{{$l.Kernel}}">{{$l.Kernel}}</a>{{if ne $l.Status "up"}} <span class="pill s" data-s="{{$l.Status}}">{{$l.Status}}</span>{{end}}</h2>{{if not $l.CatalogErr}}<span class="muted small">{{if eq (len $l.Rows) $l.Total}}{{len $l.Rows}} {{if eq $l.Total 1}}operation{{else}}operations{{end}}{{else}}{{len $l.Rows}} of {{$l.Total}} operations{{end}}</span>{{end}}</div>
+{{if $l.CatalogErr}}<p class="empty">The dashboard cannot read the operations of <b>{{$l.Kernel}}</b>: {{$l.CatalogErr}}. The dashboard tries again in 10 seconds.</p>
+{{else}}{{if $l.MetricsErr}}<p class="err">The kernel did not send its numbers: {{$l.MetricsErr}}</p>{{end}}
+{{if not $l.Rows}}<p class="empty">{{if $l.Total}}No operation matches the filter. <a href="{{$l.ClearURL}}">Show all operations</a>{{else}}This kernel has no operations yet.{{end}}</p>
+{{else}}<div class="scroll"><table class="ops">
+<thead><tr>
+  <th aria-sort="{{$l.AriaSort "name"}}"><a class="sort" href="{{$l.SortURL "name"}}">Operation{{with $l.Mark "name"}}<span aria-hidden="true"> {{.}}</span>{{end}}</a></th>
+  <th>Access</th>
+  <th>State</th>
+  <th class="num" aria-sort="{{$l.AriaSort "calls"}}"><a class="sort" href="{{$l.SortURL "calls"}}">Calls{{with $l.Mark "calls"}}<span aria-hidden="true"> {{.}}</span>{{end}}</a></th>
+  <th class="num" aria-sort="{{$l.AriaSort "errors"}}"><a class="sort" href="{{$l.SortURL "errors"}}">Error rate{{with $l.Mark "errors"}}<span aria-hidden="true"> {{.}}</span>{{end}}</a></th>
+  <th class="num">p50</th>
+  <th class="num" aria-sort="{{$l.AriaSort "p95"}}"><a class="sort" href="{{$l.SortURL "p95"}}">p95{{with $l.Mark "p95"}}<span aria-hidden="true"> {{.}}</span>{{end}}</a></th>
+  <th class="num" aria-sort="{{$l.AriaSort "slowest"}}"><a class="sort" href="{{$l.SortURL "slowest"}}">Slowest{{with $l.Mark "slowest"}}<span aria-hidden="true"> {{.}}</span>{{end}}</a></th>
+  <th class="num">Mean</th>
+</tr></thead>
+<tbody>{{range $l.Rows}}
+<tr>
+  <td><a class="op-link mono" href="/operations/{{.Feature}}/{{.Op}}?kernel={{$l.Kernel}}"><span class="op-feature">{{.Feature}}.</span>{{.Op}}</a></td>
+  <td><span class="pill">{{.Access}}</span>{{if .ByPolicy}} <span class="small muted">by policy</span>{{end}}</td>
+  <td><span class="cell-pills">{{if .Enabled}}<span class="pill ok">on</span>{{else}}<span class="pill off">off</span>{{end}}{{if not .FeatureOn}}<span class="pill off">feature off</span>{{end}}</span></td>
+{{if $l.MetricsErr}}  <td class="num">{{template "none" "not known"}}</td><td class="num">{{template "none" "not known"}}</td><td class="num">{{template "none" "not known"}}</td><td class="num">{{template "none" "not known"}}</td><td class="num">{{template "none" "not known"}}</td><td class="num">{{template "none" "not known"}}</td>
+{{else if not .N.Calls}}  <td class="num">0</td><td class="num">{{template "none" "no calls yet"}}</td><td class="num">{{template "none" "no calls yet"}}</td><td class="num">{{template "none" "no calls yet"}}</td><td class="num">{{template "none" "no calls yet"}}</td><td class="num">{{template "none" "no calls yet"}}</td>
+{{else}}  <td class="num">{{num .N.Calls}}</td>
+  <td class="num"><span class="erate">{{template "ebar" .N.ErrBar}}<span>{{share .N.ErrRate}}</span></span></td>
+  <td class="num">{{template "le" .N.P50}}</td>
+  <td class="num">{{template "le" .N.P95}}</td>
+  <td class="num">{{dur .N.Slowest}}</td>
+  <td class="num">{{dur .N.Mean}}</td>
+{{end}}</tr>{{end}}
+</tbody></table></div>{{end}}
+<div class="card-foot ops-notes">
+  <p>All numbers are totals since the kernel started{{if not $l.Started.IsZero}} ({{ts $l.Started}} UTC){{end}}. The error rate is the share of calls with status 400 or more.</p>
+  <p>p50 and p95 are upper bounds. The kernel puts each call in a time bucket (1, 5, 10, 25, 50, 100, 250, 500 ms, 1, 2.5, 5, 10 s) and gives the top of the bucket: “≤&nbsp;50&nbsp;ms” means up to 50&nbsp;ms. Slowest is the longest call since the start. The times include the checks of the kernel and the calls to other features.</p>
+  {{if $l.Unmatched}}<p>{{num $l.Unmatched}} {{if eq $l.Unmatched 1}}call named{{else}}calls named{{end}} no operation of this kernel, for example an unknown feature. The table does not show them.</p>{{end}}
+</div>
+{{end}}
+</section>
+{{end}}
+
+{{define "content"}}{{$l := .L}}
+<h1>Operations</h1>
+<p class="muted intro">Every operation of one kernel: who may call it, whether it is on, and how its calls went. Choose an operation to see its checks, its callers and its failures.</p>
+{{if not $l.Kernels}}<p class="empty">No kernels are set up. Add the kernels to the kernels file of the dashboard.</p>
+{{else}}
+<form method="get" action="/operations" class="filters ops-filters">
+  <label>Kernel <select name="kernel">{{range $l.Kernels}}<option value="{{.Name}}"{{if .Selected}} selected{{end}}>{{.Name}}{{if ne .Status "up"}} ({{.Status}}){{end}}</option>{{end}}</select></label>
+  <label>Feature <select name="feature"><option value="">All features</option>{{range $l.Features}}<option value="{{.}}"{{if eq . $l.Feature}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Search <input type="search" name="q" value="{{$l.Q}}" placeholder="Name, access or scope" autocomplete="off" spellcheck="false"></label>
+  <input type="hidden" name="sort" value="{{$l.Sort}}"><input type="hidden" name="dir" value="{{$l.Dir}}">
+  <button class="btn">Show</button>
+  {{if or $l.Feature $l.Q}}<a class="clear-link" href="{{$l.ClearURL}}">Clear the filter</a>{{end}}
+</form>
+{{if $l.NoKernel}}<p class="err">There is no kernel with the name {{$l.NoKernel}}. Choose a kernel in the list.</p>
+{{else}}{{template "ops_table" .}}{{end}}
+{{end}}
+{{end}}

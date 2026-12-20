@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"math"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -112,6 +113,19 @@ var funcs = template.FuncMap{
 	"spark":    spark,
 	"trend":    trend,
 	"json":     renderJSON,
+	"dur":      fmtDur,                                                                // a time in seconds, in words
+	"upto":     upTo,                                                                  // a percentile, which is the upper bound of a latency bucket
+	"share":    fmtShare,                                                              // a share of 0 to 1, in percent
+	"bound":    fmtBound,                                                              // a bucket bound in seconds, in words
+	"fnum":     func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }, // a number as it is: 20, 0.5
+	// scale is a bar length of 0 to 100 on a bar that is of units long. A length that is not 0 stays at least 1 unit.
+	"scale": func(v float64, of int) float64 {
+		if v <= 0 {
+			return 0
+		}
+		return math.Max(1, math.Round(math.Min(v, 100)*float64(of))/100)
+	},
+	"joined": func(s []string) string { return strings.Join(s, ", ") },
 }
 
 // trend draws the line of a tile: an SVG that fills the width of the tile, with a soft area under the line.

@@ -811,5 +811,10 @@ func (s *Server) act(c *Ctx) {
 		s.featureResult(c, params["name"], names, v)
 		return
 	}
+	// A change from the page of an operation shows its result on that page.
+	if r.PostFormValue("from") == "operation" && def.ID == "operation-set" {
+		s.operationResult(c, params["feature"], params["op"], names, v)
+		return
+	}
 	c.Render("act_result", map[string]any{"Title": v.Title, "V": v})
 }

@@ -244,6 +244,22 @@ func (n *Node) Call(ctx context.Context, method, path string, body []byte, actor
 	return res
 }
 
+// GetJSON sends GET path to the admin API and decodes the JSON answer into into. The error says in words
+// why there is no value: no answer, a status that is not 2xx, or a body that does not decode.
+func (n *Node) GetJSON(ctx context.Context, path string, into any) error {
+	r := n.Call(ctx, "GET", path, nil, "")
+	if !r.OK() {
+		if r.Error == "" {
+			r.Error = fmt.Sprintf("the kernel answered %d", r.Status)
+		}
+		return errors.New(r.Error)
+	}
+	if err := json.Unmarshal(r.Body, into); err != nil {
+		return fmt.Errorf("the kernel sent an answer that the dashboard cannot read: %w", err)
+	}
+	return nil
+}
+
 func (n *Node) setHeaders(req *http.Request, actor string) {
 	req.Header.Set("Authorization", "Bearer "+n.token)
 	req.Header.Set("User-Agent", "gopcorn-dashboard")

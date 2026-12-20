@@ -66,6 +66,7 @@ type Server struct {
 	now    func() time.Time
 	mux    *http.ServeMux
 	finfo  featureInfoCache // the rollouts and tenant switches of the features, as the kernels told them last
+	kcache kernelCache      // short-lived GET answers of the kernels, for the operations pages
 }
 
 // New builds the server.
@@ -114,6 +115,10 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /live/kernels/{name}", s.page(RoleViewer, true, s.liveKernel))
 	m.HandleFunc("GET /features", s.page(RoleViewer, true, s.featuresPage))
 	m.HandleFunc("GET /live/features", s.page(RoleViewer, true, s.liveFeatures))
+	m.HandleFunc("GET /operations", s.page(RoleViewer, true, s.operationsPage))
+	m.HandleFunc("GET /operations/{feature}/{op}", s.page(RoleViewer, true, s.operationPage))
+	m.HandleFunc("GET /fragments/operations", s.page(RoleViewer, false, s.operationsFragment))               // like the rail fragment: it refuses a one-time password itself
+	m.HandleFunc("GET /fragments/operations/{feature}/{op}", s.page(RoleViewer, false, s.operationFragment)) // the same
 	m.HandleFunc("GET /failures", s.page(RoleViewer, true, s.failuresPage))
 	m.HandleFunc("GET /live/failures", s.page(RoleViewer, true, s.liveFailures))
 	m.HandleFunc("GET /kernel-audit", s.page(RoleViewer, true, s.kernelAuditPage))

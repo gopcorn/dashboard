@@ -390,6 +390,14 @@ func changeTitle(def actionDef, params map[string]string, body []byte) string {
 		case b.Percent != nil:
 			return "Set the share of " + name + " to " + share
 		}
+	case "operation-set":
+		op := params["feature"] + "." + params["op"]
+		switch {
+		case b.Enabled != nil && *b.Enabled:
+			return "Turn on " + op
+		case b.Enabled != nil:
+			return "Turn off " + op
+		}
 	case "tenant-set":
 		tenant := params["tenant"]
 		v, ok := raw["enabled"]

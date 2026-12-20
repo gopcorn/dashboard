@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -149,5 +150,54 @@ func TestStreamReconnectsAfterAnError(t *testing.T) {
 	}
 	if !n.State().Connected {
 		t.Fatalf("never reconnected: %+v", n.State())
+	}
+}
+
+// GetJSON decodes a 2xx answer, and says in words why there is no value otherwise. It sends no actor.
+func TestGetJSON(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.Header.Get("Authorization") != "Bearer tok" || r.Header.Get("X-Admin-Actor") != "" {
+			http.Error(w, `{"error":"bad request"}`, 400)
+			return
+		}
+		switch r.URL.Path {
+		case "/admin/limits":
+			fmt.Fprint(w, `{"timeout_ms":2000}`)
+		case "/admin/metrics":
+			w.WriteHeader(403)
+			fmt.Fprint(w, `{"error":"forbidden"}`)
+		case "/admin/text":
+			fmt.Fprint(w, "not json")
+		case "/admin/moved":
+			w.WriteHeader(304)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ts.Close()
+	n, err := New(Options{Name: "k", URL: ts.URL, Token: "tok", Insecure: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	var lim struct {
+		TimeoutMs int `json:"timeout_ms"`
+	}
+	if err := n.GetJSON(ctx, "/admin/limits", &lim); err != nil || lim.TimeoutMs != 2000 {
+		t.Errorf("limits: %v %+v", err, lim)
+	}
+	var m map[string]any
+	if err := n.GetJSON(ctx, "/admin/metrics", &m); err == nil || err.Error() != "the kernel answered 403: forbidden" {
+		t.Errorf("403: %v", err)
+	}
+	if err := n.GetJSON(ctx, "/admin/text", &m); err == nil || !strings.Contains(err.Error(), "cannot read") {
+		t.Errorf("text: %v", err)
+	}
+	if err := n.GetJSON(ctx, "/admin/moved", &m); err == nil || err.Error() != "the kernel answered 304" {
+		t.Errorf("304: %v", err)
+	}
+	ts.Close()
+	if err := n.GetJSON(ctx, "/admin/limits", &lim); err == nil {
+		t.Error("no error from a kernel that is gone")
 	}
 }

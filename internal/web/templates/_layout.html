@@ -32,6 +32,7 @@
     </div>
     <div class="nav-group"><span class="nav-title">Run</span>
       <a href="/data/info"{{if eq .Path "/data/info"}} aria-current="page"{{end}}>{{template "icon" "info"}}<span>Version and config</span></a>
+      <a href="/operations"{{if eq .Path "/operations"}} aria-current="page"{{end}}>{{template "icon" "operations"}}<span>Operations</span></a>
       <a href="/data/calls"{{if eq .Path "/data/calls"}} aria-current="page"{{end}}>{{template "icon" "calls"}}<span>Calls</span></a>
       <a href="/data/events"{{if eq .Path "/data/events"}} aria-current="page"{{end}}>{{template "icon" "events"}}<span>Events</span></a>
       <a href="/data/storage"{{if eq .Path "/data/storage"}} aria-current="page"{{end}}>{{template "icon" "storage"}}<span>Storage</span></a>
@@ -108,7 +109,7 @@
 {{/* crumb-group names the rail group of a page, for the breadcrumb in the top bar. */}}
 {{define "crumb-group"}}
 {{- if eq . "/" "/features" "/failures" "/alerts" "/history"}}<span>Monitor</span><span aria-hidden="true">›</span>
-{{- else if eq . "/data/info" "/data/calls" "/data/events" "/data/storage" "/data/workflows" "/data/runners" "/data/processes" "/data/catalog" "/data/features" "/data/metrics"}}<span>Run</span><span aria-hidden="true">›</span>
+{{- else if eq . "/operations" "/data/info" "/data/calls" "/data/events" "/data/storage" "/data/workflows" "/data/runners" "/data/processes" "/data/catalog" "/data/features" "/data/metrics"}}<span>Run</span><span aria-hidden="true">›</span>
 {{- else if eq . "/actions" "/data/policy" "/data/limits" "/data/log-level" "/data/tokens" "/data/keys" "/data/security"}}<span>Control</span><span aria-hidden="true">›</span>
 {{- else if eq . "/audit" "/data/audit" "/kernel-audit" "/users"}}<span>Record</span><span aria-hidden="true">›</span>
 {{- end}}
