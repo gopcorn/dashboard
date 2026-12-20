@@ -6,8 +6,8 @@
   <div class="stat {{if .V.Firing}}bad{{end}}"><span>Alerts firing</span><b>{{.V.Firing}}</b></div>
   <div class="stat {{if .V.Drift}}warn{{end}}"><span>Kernels that differ</span><b>{{.V.Drift}}</b></div>
 </section>
-{{if not .V.Rows}}<p class="note">No kernels are set up. Add them in the file that DASHBOARD_KERNELS_FILE names, or in DASHBOARD_KERNELS.</p>{{end}}
-<div class="scroll"><table>
+{{if not .V.Rows}}<p class="empty">No kernels are set up. Add them in the file that DASHBOARD_KERNELS_FILE names, or in DASHBOARD_KERNELS.</p>
+{{else}}<div class="scroll"><table>
 <thead><tr><th>Kernel</th><th>Status</th><th>Version</th><th>Config</th><th class="num">Calls/s</th><th class="num">5xx/s</th><th class="num">In flight</th><th class="num">Features on</th><th class="num">Alerts</th><th>Last 2 minutes</th><th>Up for</th></tr></thead>
 <tbody>
 {{range .V.Rows}}
@@ -25,8 +25,8 @@
   <td>{{uptime .S.Snap.UptimeSeconds}}</td>
 </tr>
 {{end}}
-</tbody></table></div>
-{{if .V.Drift}}<p class="note">Most kernels run version <b>{{.V.MajVersion}}</b> with config <code>{{short .V.MajConfig}}</code>. Kernels marked in yellow differ.</p>{{end}}
+</tbody></table></div>{{end}}
+{{if .V.Drift}}<p class="note warn">Most kernels run version <b>{{.V.MajVersion}}</b> with config <code>{{short .V.MajConfig}}</code>. Kernels marked in yellow differ.</p>{{end}}
 {{end}}
 {{define "content"}}
 <h1>Fleet</h1>

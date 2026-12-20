@@ -1,7 +1,7 @@
 {{define "failures_body"}}
 {{if .Failures}}<div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Kernel</th><th>Operation</th><th class="num">Status</th><th>Code</th><th class="num">Took</th><th>Caller</th><th>Tenant</th><th>Request</th></tr></thead><tbody>
 {{range .Failures}}<tr><td>{{ts .Time}}</td><td><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a></td><td>{{.Feature}}.{{.Op}}</td><td class="num badtext">{{.Status}}</td><td>{{.Code}}</td><td class="num">{{ms .DurationMs}}</td><td>{{.Caller}}</td><td>{{.Tenant}}</td><td><code>{{.RequestID}}</code></td></tr>{{end}}</tbody></table></div>
-{{else}}<p class="muted">No failed calls (status 500 or more) since the dashboard connected.</p>{{end}}
+{{else}}<p class="empty">No failed calls (status 500 or more) since the dashboard connected.</p>{{end}}
 {{end}}
 {{define "content"}}
 <h1>Failed calls</h1>

@@ -121,8 +121,15 @@ func TestFirstSignInForcesAPasswordChange(t *testing.T) {
 	if code := change(csrf, "first-password-from-config", "purple-tractor-lamp-ninety"); code != 303 {
 		t.Fatalf("a good password: %d", code)
 	}
-	if res, body := get(c, ts.URL, "/"); res.StatusCode != 200 || !strings.Contains(body, "Fleet") {
+	res, body := get(c, ts.URL, "/")
+	if res.StatusCode != 200 || !strings.Contains(body, "Fleet") {
 		t.Errorf("fleet page after the change: %d", res.StatusCode)
+	}
+	// An admin sees every item of the rail, and the current page is marked.
+	for _, want := range []string{`href="/actions"`, `href="/users"`, `href="/data/policy"`, `<a href="/" aria-current="page">`, `action="/logout"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the admin's fleet page has no %s", want)
+		}
 	}
 	if u, _ := st.UserByName(ctx, "admin"); u.MustChange {
 		t.Error("must_change is still set")
@@ -148,6 +155,17 @@ func TestLockoutAndRoles(t *testing.T) {
 	}
 	_, page := get(c, ts.URL, "/account")
 	csrf := csrfRE.FindStringSubmatch(page)[1]
+	// A viewer's rail has no Actions and no Users, but keeps the kernel data views.
+	for _, no := range []string{`href="/actions"`, `href="/users"`} {
+		if strings.Contains(page, no) {
+			t.Errorf("a viewer's page links to %s", no)
+		}
+	}
+	for _, want := range []string{`href="/data/policy"`, `href="/data/tokens"`, `href="/kernel-audit"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("a viewer's page has no %s", want)
+		}
+	}
 	if res := post(c, ts.URL, "/act/log-level", url.Values{"csrf": {csrf}, "kernels": {"x"}}); res.StatusCode != 403 {
 		t.Errorf("viewer posting an action: %d", res.StatusCode)
 	}

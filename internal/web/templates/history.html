@@ -7,7 +7,7 @@
   <label>Feature <input name="feature" value="{{.Feature}}" size="14" placeholder="all"></label>
   <button class="secondary">Show</button>
 </form>
-{{if not .Points}}<p class="muted">No samples in this range yet.</p>{{end}}
+{{if not .Points}}<p class="empty">No samples in this range yet.</p>{{end}}
 <div class="charts">{{range .Charts}}
 <figure><figcaption><b>{{.Title}}</b> <span class="muted">now {{printf "%.3g" .Last}}{{.Unit}} · highest {{printf "%.3g" .Max}}{{.Unit}}</span></figcaption>{{.SafeSVG}}</figure>
 {{end}}</div>

@@ -11,10 +11,10 @@
   <h2>Passkeys</h2>
   <p class="muted">A passkey signs you in with your device (fingerprint, face, PIN or a security key). You can still use your password.</p>
   {{if .Passkeys}}
-  <table><thead><tr><th>Name</th><th>Added</th><th>Last used</th><th></th></tr></thead><tbody>
+  <div class="scroll"><table><thead><tr><th>Name</th><th>Added</th><th>Last used</th><th></th></tr></thead><tbody>
   {{range .Passkeys}}<tr><td>{{.Name}}</td><td>{{ts .CreatedAt}}</td><td>{{if .LastUsed}}{{ts .LastUsed}}{{else}}never{{end}}</td>
   <td><form method="post" action="/account/passkeys/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link">Remove</button></form></td></tr>{{end}}
-  </tbody></table>
+  </tbody></table></div>
   {{else}}<p>No passkeys yet.</p>{{end}}
   <form id="passkey-form" class="inline-form" hidden>
     <label>Name <input id="passkey-name" placeholder="Laptop" maxlength="80"></label>

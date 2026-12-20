@@ -1,0 +1,98 @@
+/* shell.css: the left rail, the top bar, the page frame, and the small-screen drawer. */
+
+/* The rail: fixed at the left, 240px. */
+.rail { position: fixed; inset: 0 auto 0 0; width: 240px; z-index: 6; display: flex; flex-direction: column; background: var(--surface); border-right: 1px solid var(--line); overflow-y: auto; overscroll-behavior: contain; }
+.rail-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 16px 12px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; color: var(--ink); font-size: 17px; font-weight: 700; }
+.brand:hover { color: var(--ink); text-decoration: none; }
+.logo { width: 28px; height: 28px; flex: none; border-radius: 7px; background: var(--accent); color: var(--on-accent); display: inline-flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 800; }
+.rail-body { display: flex; flex-direction: column; flex: 1 0 auto; }
+
+/* The fleet status line under the brand. */
+.fleet-line { display: flex; align-items: center; gap: 8px; margin: 0 16px 4px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); color: var(--ink); font-size: 14px; font-weight: 600; }
+.fleet-line .sub { margin-left: auto; color: var(--muted); font-size: 13px; font-weight: 500; }
+
+.dot { width: 8px; height: 8px; flex: none; border-radius: 50%; display: inline-block; background: var(--faint); }
+.dot.ok { background: var(--ok-dot); }
+.dot.warn { background: var(--warn-bar); }
+.dot.bad { background: var(--bad); }
+
+/* Groups and items. */
+.nav { display: flex; flex-direction: column; padding: 4px 0 12px; }
+.nav-group { display: flex; flex-direction: column; }
+.nav-title { padding: 14px 20px 4px; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.nav a { position: relative; display: flex; align-items: center; gap: 10px; min-height: 36px; margin: 1px 8px; padding: 6px 12px; border-radius: var(--radius-sm); color: var(--text-2); font-size: 15px; font-weight: 500; line-height: 1.25; }
+.nav a:hover { background: var(--bg); color: var(--ink); text-decoration: none; }
+.nav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
+.nav a[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+.nav a > span { min-width: 0; }
+.icon { flex: none; width: 20px; height: 20px; }
+.badge { margin-left: auto; min-width: 22px; padding: 0 7px; border-radius: 999px; font-size: 13px; font-weight: 700; line-height: 20px; text-align: center; color: var(--warn); background: var(--warn-bg); font-variant-numeric: tabular-nums; }
+.badge.bad { color: var(--bad); background: var(--bad-bg); }
+
+/* The person and sign out, at the bottom of the rail. */
+.rail-bottom { margin-top: auto; padding: 12px 16px 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; position: sticky; bottom: 0; background: var(--surface); }
+.who { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.who-line { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--ink); font-weight: 600; }
+.who-line:hover { color: var(--accent-ink); }
+.who-line[aria-current="page"] .name { color: var(--accent-ink); }
+.who-line .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who form { margin: 0; }
+.who button.link { padding: 4px 0; color: var(--text-2); font-weight: 500; }
+.who button.link:hover { color: var(--ink); }
+
+/* The drawer button and its checkbox: only on small screens. */
+.nav-toggle { display: none; }
+.menu-btn { display: none; }
+
+/* The main column and the top bar. */
+.main { margin-left: 240px; min-width: 0; min-height: 100vh; display: flex; flex-direction: column; }
+.topbar { position: sticky; top: 0; z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line); }
+.topbar-in { max-width: 1320px; margin: 0 auto; padding: 10px 24px; display: flex; align-items: center; gap: 16px; min-height: 60px; }
+.crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; color: var(--muted); flex: 0 1 auto; }
+.crumbs a { color: var(--muted); font-weight: 500; }
+.crumbs a:hover { color: var(--ink); }
+.crumbs [aria-current="page"] { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grow { flex: 1 1 0; }
+.search-btn { display: inline-flex; align-items: center; gap: 10px; flex: 0 1 320px; min-width: 0; min-height: 40px; padding: 0 10px 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--muted); font: inherit; font-size: 14px; text-align: left; cursor: not-allowed; }
+.search-btn > span { flex: 1; }
+.search-btn:hover { background: var(--surface); }
+.live { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 14px; font-weight: 700; color: var(--ok); }
+.live .dot { background: var(--ok-dot); }
+
+/* The page frame. */
+.view { width: 100%; max-width: 1320px; margin: 0 auto; padding: 24px 24px 56px; display: flex; flex-direction: column; gap: 20px; }
+.view > h1 { margin-top: 4px; }
+/* The parts that htmx and the live stream fill keep the same rhythm as the page. */
+#live, .view > [hx-get] { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.view > .crumb + h1 { margin-top: -12px; }
+
+/* Signed out: one card in the middle. */
+.plain { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 48px 16px; }
+.plain > .card.narrow, .plain > .view { width: 100%; }
+
+/* Under 900px the rail becomes a bar at the top. Its button opens the sections as a drawer. No script. */
+@media (max-width: 899px) {
+  .rail { position: sticky; top: 0; inset: auto; width: auto; max-height: 100vh; border-right: 0; border-bottom: 1px solid var(--line); }
+  .rail-top { padding: 10px 16px; min-height: 56px; }
+  .nav-toggle { display: block; position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; opacity: 0; }
+  .menu-btn { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid var(--control); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font-size: 15px; font-weight: 600; cursor: pointer; }
+  .menu-btn:hover { background: var(--bg); }
+  .menu-btn .when-open { display: none; }
+  .nav-toggle:focus-visible + .rail-top .menu-btn { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .nav-toggle:checked + .rail-top .menu-btn .when-open { display: inline; }
+  .nav-toggle:checked + .rail-top .menu-btn .when-closed { display: none; }
+  .rail-body { display: none; padding-top: 4px; }
+  .rail-bottom { position: static; }
+  .nav-toggle:checked ~ .rail-body { display: flex; }
+  .main { margin-left: 0; min-height: 0; }
+  .topbar { position: static; }
+  .topbar-in { padding: 8px 16px; min-height: 52px; flex-wrap: wrap; }
+  .search-btn kbd { display: none; }
+  .view { padding: 20px 16px 48px; gap: 16px; }
+  h1 { font-size: 24px; }
+}
+@media (max-width: 560px) {
+  .crumbs { display: none; }
+  .search-btn { flex: 1 1 auto; }
+}

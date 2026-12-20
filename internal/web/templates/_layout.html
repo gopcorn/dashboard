@@ -5,38 +5,89 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"selfRequestsOnly":true}'>
 <title>{{.Title}} · Dashboard</title>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/base.css">
+<link rel="stylesheet" href="/static/shell.css">
+<link rel="stylesheet" href="/static/components.css">
 <script src="/static/htmx.min.js"></script>
 <script src="/static/htmx-sse.js"></script>
 <script src="/static/passkey.js" defer></script>
 </head>
 <body {{if .CSRF}}data-csrf="{{.CSRF}}" hx-headers='{"X-CSRF": "{{.CSRF}}"}'{{end}}>
 {{if .User}}
-<header class="top">
-  <a class="brand" href="/">Dashboard</a>
+<aside class="rail" aria-label="Dashboard">
+  <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-controls="rail-body">
+  <div class="rail-top">
+    <a class="brand" href="/"><span class="logo" aria-hidden="true">D</span>Dashboard</a>
+    <label for="nav-toggle" class="menu-btn"><span class="when-closed">{{template "icon" "menu"}}</span><span class="when-open">{{template "icon" "close"}}</span>Menu</label>
+  </div>
+  <div class="rail-body" id="rail-body">
   {{if not .User.MustChange}}
-  <nav>
-    <a href="/" {{if eq .Path "/"}}aria-current="page"{{end}}>Fleet</a>
-    <a href="/features" {{if eq .Path "/features"}}aria-current="page"{{end}}>Features</a>
-    <a href="/failures" {{if eq .Path "/failures"}}aria-current="page"{{end}}>Failures</a>
-    <a href="/alerts" {{if eq .Path "/alerts"}}aria-current="page"{{end}}>Alerts</a>
-    <a href="/history" {{if eq .Path "/history"}}aria-current="page"{{end}}>History</a>
-    <details class="more"><summary>Kernel data</summary>
-      <div><a href="/data/info">Version and config</a><a href="/data/calls">Calls</a><a href="/data/events">Events</a><a href="/data/storage">Storage</a><a href="/data/security">Security</a><a href="/data/tokens">Tokens</a><a href="/data/keys">API keys</a><a href="/data/limits">Limits</a><a href="/data/workflows">Workflows</a><a href="/data/runners">Runners</a><a href="/data/processes">Processes</a><a href="/data/catalog">Catalog</a><a href="/data/policy">Policy</a><a href="/data/log-level">Log level</a><a href="/data/audit">Kernel audit logs</a><a href="/kernel-audit">Live kernel audit</a></div>
-    </details>
-    {{if ne .User.Role "viewer"}}<a href="/actions" {{if eq .Path "/actions"}}aria-current="page"{{end}}>Actions</a>{{end}}
-    <a href="/audit" {{if eq .Path "/audit"}}aria-current="page"{{end}}>Audit</a>
-    {{if eq .User.Role "admin"}}<a href="/users" {{if eq .Path "/users"}}aria-current="page"{{end}}>Users</a>{{end}}
+  <div class="fleet-line"><span class="dot" aria-hidden="true"></span>Fleet</div>
+  <nav class="nav" aria-label="Sections">
+    <div class="nav-group"><span class="nav-title">Monitor</span>
+      <a href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>{{template "icon" "fleet"}}<span>Fleet</span></a>
+      <a href="/features"{{if eq .Path "/features"}} aria-current="page"{{end}}>{{template "icon" "features"}}<span>Features</span></a>
+      <a href="/failures"{{if eq .Path "/failures"}} aria-current="page"{{end}}>{{template "icon" "failures"}}<span>Failures</span></a>
+      <a href="/alerts"{{if eq .Path "/alerts"}} aria-current="page"{{end}}>{{template "icon" "alerts"}}<span>Alerts</span></a>
+      <a href="/history"{{if eq .Path "/history"}} aria-current="page"{{end}}>{{template "icon" "history"}}<span>History</span></a>
+    </div>
+    <div class="nav-group"><span class="nav-title">Run</span>
+      <a href="/data/info"{{if eq .Path "/data/info"}} aria-current="page"{{end}}>{{template "icon" "info"}}<span>Version and config</span></a>
+      <a href="/data/calls"{{if eq .Path "/data/calls"}} aria-current="page"{{end}}>{{template "icon" "calls"}}<span>Calls</span></a>
+      <a href="/data/events"{{if eq .Path "/data/events"}} aria-current="page"{{end}}>{{template "icon" "events"}}<span>Events</span></a>
+      <a href="/data/storage"{{if eq .Path "/data/storage"}} aria-current="page"{{end}}>{{template "icon" "storage"}}<span>Storage</span></a>
+      <a href="/data/workflows"{{if eq .Path "/data/workflows"}} aria-current="page"{{end}}>{{template "icon" "workflows"}}<span>Workflows</span></a>
+      <a href="/data/runners"{{if eq .Path "/data/runners"}} aria-current="page"{{end}}>{{template "icon" "runners"}}<span>Runners</span></a>
+      <a href="/data/processes"{{if eq .Path "/data/processes"}} aria-current="page"{{end}}>{{template "icon" "processes"}}<span>Processes</span></a>
+      <a href="/data/catalog"{{if eq .Path "/data/catalog"}} aria-current="page"{{end}}>{{template "icon" "catalog"}}<span>Catalog</span></a>
+    </div>
+    <div class="nav-group"><span class="nav-title">Control</span>
+      {{if ne .User.Role "viewer"}}<a href="/actions"{{if eq .Path "/actions"}} aria-current="page"{{end}}>{{template "icon" "actions"}}<span>Actions</span></a>{{end}}
+      <a href="/data/policy"{{if eq .Path "/data/policy"}} aria-current="page"{{end}}>{{template "icon" "policy"}}<span>Policy</span></a>
+      <a href="/data/limits"{{if eq .Path "/data/limits"}} aria-current="page"{{end}}>{{template "icon" "limits"}}<span>Limits</span></a>
+      <a href="/data/log-level"{{if eq .Path "/data/log-level"}} aria-current="page"{{end}}>{{template "icon" "log-level"}}<span>Log level</span></a>
+      <a href="/data/tokens"{{if eq .Path "/data/tokens"}} aria-current="page"{{end}}>{{template "icon" "tokens"}}<span>Tokens</span></a>
+      <a href="/data/keys"{{if eq .Path "/data/keys"}} aria-current="page"{{end}}>{{template "icon" "keys"}}<span>API keys</span></a>
+      <a href="/data/security"{{if eq .Path "/data/security"}} aria-current="page"{{end}}>{{template "icon" "security"}}<span>Security</span></a>
+    </div>
+    <div class="nav-group"><span class="nav-title">Record</span>
+      <a href="/audit"{{if eq .Path "/audit"}} aria-current="page"{{end}}>{{template "icon" "audit"}}<span>Audit</span></a>
+      <a href="/data/audit"{{if eq .Path "/data/audit"}} aria-current="page"{{end}}>{{template "icon" "kernel-audit"}}<span>Kernel audit</span></a>
+      <a href="/kernel-audit"{{if eq .Path "/kernel-audit"}} aria-current="page"{{end}}>{{template "icon" "live-audit"}}<span>Live kernel audit</span></a>
+      {{if eq .User.Role "admin"}}<a href="/users"{{if eq .Path "/users"}} aria-current="page"{{end}}>{{template "icon" "users"}}<span>Users</span></a>{{end}}
+    </div>
   </nav>
   {{end}}
-  <div class="who">
-    <a href="/account">{{.User.Username}}</a> <span class="pill">{{.User.Role}}</span>
+  <div class="rail-bottom who">
+    <a class="who-line" href="/account"{{if eq .Path "/account"}} aria-current="page"{{end}}><span class="name">{{.User.Username}}</span> <span class="pill">{{.User.Role}}</span></a>
     <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form>
   </div>
-</header>
-{{end}}
-<main>
+  </div>
+</aside>
+<div class="main">
+  <header class="topbar"><div class="topbar-in">
+    <nav class="crumbs" aria-label="Breadcrumb">{{template "crumb-group" .Path}}<span aria-current="page">{{.Title}}</span></nav>
+    <span class="grow"></span>
+    {{if not .User.MustChange}}<button type="button" class="search-btn" aria-disabled="true">{{template "icon" "search"}}<span>Search</span><kbd>Ctrl K</kbd></button>
+    <span class="live"><span class="dot" aria-hidden="true"></span>Live</span>{{end}}
+  </div></header>
+  <main class="view">
+{{template "content" .}}
+  </main>
+</div>
+{{else}}
+<main class="plain">
 {{template "content" .}}
 </main>
+{{end}}
 </body>
 </html>{{end}}
+
+{{/* crumb-group names the rail group of a page, for the breadcrumb in the top bar. */}}
+{{define "crumb-group"}}
+{{- if eq . "/" "/features" "/failures" "/alerts" "/history"}}<span>Monitor</span><span aria-hidden="true">›</span>
+{{- else if eq . "/data/info" "/data/calls" "/data/events" "/data/storage" "/data/workflows" "/data/runners" "/data/processes" "/data/catalog" "/data/features" "/data/metrics"}}<span>Run</span><span aria-hidden="true">›</span>
+{{- else if eq . "/actions" "/data/policy" "/data/limits" "/data/log-level" "/data/tokens" "/data/keys" "/data/security"}}<span>Control</span><span aria-hidden="true">›</span>
+{{- else if eq . "/audit" "/data/audit" "/kernel-audit" "/users"}}<span>Record</span><span aria-hidden="true">›</span>
+{{- end}}
+{{- end}}

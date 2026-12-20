@@ -4,6 +4,7 @@
   <h2><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a> <span class="muted small">{{.Result.TookMs}} ms</span></h2>
   {{if .Result.OK}}{{json .Result.Body}}{{else}}<p class="err">{{.Result.Error}}</p>{{end}}
 </section>
+{{else}}<p class="empty">No kernels are set up.</p>
 {{end}}
 {{end}}
 {{define "content"}}

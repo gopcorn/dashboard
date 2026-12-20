@@ -1,7 +1,7 @@
 {{define "kernel_audit_body"}}
 {{if .Events}}<div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Kernel</th><th>Who</th><th>Action</th><th>Feature</th><th>Result</th><th>From</th></tr></thead><tbody>
 {{range .Events}}<tr><td>{{ts .Time}}</td><td><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a></td><td>{{.Actor}}{{if .OnBehalf}} <span class="muted">for</span> <b>{{.OnBehalf}}</b>{{end}}</td><td>{{.Action}}</td><td>{{.Feature}}</td><td>{{.Outcome}}</td><td>{{.Remote}}</td></tr>{{end}}</tbody></table></div>
-{{else}}<p class="muted">No audit events since the dashboard connected.</p>{{end}}
+{{else}}<p class="empty">No audit events since the dashboard connected.</p>{{end}}
 {{end}}
 {{define "content"}}
 <h1>Kernel audit events, live</h1>

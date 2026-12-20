@@ -1,0 +1,159 @@
+/* components.css: cards, tiles, tables, pills, banners, forms, buttons, switches, charts. */
+
+/* Cards */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; min-width: 0; overflow-x: auto; display: flex; flex-direction: column; gap: 12px; }
+.card > h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.card > h2 .small { font-weight: 500; }
+.card form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.card form.inline, .card form.inline-form { flex-direction: row; flex-wrap: wrap; align-items: flex-end; }
+.card td form { display: inline; }
+.card form:not(.inline) input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { width: min(100%, 360px); }
+.card.narrow { width: 100%; max-width: 440px; margin: 0 auto; padding: 28px; gap: 16px; border-radius: 14px; }
+.card.narrow form { align-items: stretch; }
+.card.narrow form:not(.inline) input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { width: 100%; }
+.card-head { margin: -20px -20px 0; padding: 16px 20px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.card-foot { margin: 0 -20px -20px; padding: 14px 20px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+
+/* Tiles: a label, a value, an optional line under it. The old names (.stats, .stat) give the same look. */
+.tiles, .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; margin: 0; }
+.tile, .stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tile .label, .stat > span { font-size: 14px; color: var(--muted); }
+.tile .value, .stat > b { font-size: 28px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.stat > b code { font-size: 20px; padding: 0; background: none; }
+.stat > b .pill { font-size: 16px; padding: 4px 10px; vertical-align: middle; }
+.tile .sub { font-size: 13px; color: var(--muted); }
+.tile.bad, .stat.bad { border-color: var(--bad); }
+.tile.bad .value, .stat.bad > b { color: var(--bad); }
+.tile.warn, .stat.warn { border-color: var(--warn-bar); }
+.tile.warn .value, .stat.warn > b { color: var(--warn); }
+
+/* Tables. A table sits in .scroll, which gives the frame and scrolls sideways when it is too wide. */
+.scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.card .scroll { border: 0; border-radius: 0; background: none; margin: 0 -20px; }
+table, .table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th a { text-transform: none; letter-spacing: 0; font-size: 14px; }
+th { text-align: left; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; padding: 12px; white-space: nowrap; vertical-align: bottom; }
+td { padding: 12px; border-top: 1px solid var(--line-soft); text-align: left; vertical-align: middle; }
+thead + tbody tr:first-child td { border-top-color: var(--line); }
+th:first-child, td:first-child { padding-left: 20px; }
+th:last-child, td:last-child { padding-right: 20px; }
+td.num, th.num, .table .num { text-align: right; }
+tbody tr:hover td { background: color-mix(in srgb, var(--bg) 60%, transparent); }
+td.muted { color: var(--muted); }
+td code { white-space: nowrap; overflow-wrap: normal; }
+td.small code { white-space: normal; overflow-wrap: anywhere; }
+td .small { margin-top: 2px; }
+td.actions { white-space: nowrap; }
+td.actions form { display: inline; }
+table.matrix td { min-width: 120px; }
+/* Nested tables, made from kernel JSON. No frame of their own. */
+table.grid { width: auto; min-width: 100%; font-size: 14px; }
+table.grid th { font-size: 13px; padding: 8px 10px; }
+table.grid td { padding: 8px 10px; }
+table.grid th:first-child, table.grid td:first-child { padding-left: 0; }
+table.grid th:last-child, table.grid td:last-child { padding-right: 0; }
+table.grid table.grid th:first-child, table.grid table.grid td:first-child { padding-left: 10px; }
+
+/* Key and value lists, made from kernel JSON. */
+dl.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 14px; }
+dl.kv dt { color: var(--muted); }
+dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+/* Pills: a status word on a soft ground. The word carries the meaning, the colour helps. */
+.pill { display: inline-block; font-size: 13px; font-weight: 700; line-height: 1.4; padding: 2px 8px; border-radius: 6px; white-space: nowrap; color: var(--accent-ink); background: var(--accent-soft); }
+.pill.ok, .pill.s[data-s="up"], .pill.a[data-a="ok"], .pill.c[data-c="closed"] { color: var(--ok); background: var(--ok-bg); }
+.pill.warn, .pill.s[data-s="stale"], .pill.s[data-s="draining"], .pill.c[data-c="half-open"] { color: var(--warn); background: var(--warn-bg); }
+.pill.bad, .pill.s[data-s="down"], .pill.s[data-s="not ready"], .pill.a[data-a="firing"], .pill.c[data-c="open"] { color: var(--bad); background: var(--bad-bg); }
+.pill.off { color: var(--off); background: var(--off-bg); }
+
+/* Banners and notes. */
+.banner, .note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 12px 16px 12px 18px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); }
+.banner.ok, .note.ok { border-left-color: var(--ok-dot); }
+.banner.warn, .note.warn { border-left-color: var(--warn-bar); background: var(--warn-bg); border-color: var(--warn-bg); border-left-color: var(--warn-bar); }
+.banner.bad, .note.bad { border-left-color: var(--bad); background: var(--bad-bg); border-color: var(--bad-bg); border-left-color: var(--bad); }
+p.err { padding: 12px 16px; border-radius: var(--radius-sm); background: var(--bad-bg); color: var(--bad); font-weight: 500; }
+p.err:empty { display: none; }
+.card p.err { font-size: 14px; }
+
+/* Empty states: one sentence, and what to do. */
+.empty { padding: 32px 24px; text-align: center; color: var(--text-2); background: var(--surface); border: 1px dashed var(--control); border-radius: var(--radius); }
+.empty b, .empty strong { color: var(--ink); }
+.card .empty, .scroll .empty { border: 0; padding: 20px; }
+
+/* Forms */
+label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; color: var(--ink); }
+input, select, textarea { font: inherit; font-size: 15px; font-weight: 400; color: var(--ink); background: var(--surface); border: 1px solid var(--control); border-radius: var(--radius-sm); min-height: 40px; padding: 7px 12px; max-width: 100%; }
+.card form label:has(textarea) { align-self: stretch; }
+textarea { width: 100%; max-width: 720px; line-height: 1.4; font-family: var(--mono); font-size: 14px; }
+select { padding-right: 32px; }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+input[type="checkbox"], input[type="radio"] { min-height: 0; width: 18px; height: 18px; padding: 0; margin: 0; accent-color: var(--accent); }
+label.check { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; margin: 4px 16px 4px 0; font-weight: 500; min-height: 32px; }
+fieldset { border: 1px solid var(--line); border-radius: var(--radius-sm); margin: 0; padding: 8px 16px 10px; min-width: 0; align-self: stretch; }
+legend { padding: 0 6px; color: var(--muted); font-size: 14px; font-weight: 600; }
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0; }
+.filters label { font-weight: 600; }
+form.inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+form.inline label.check { margin: 0 4px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* Buttons. A plain button is the quiet kind. */
+button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; font-size: 15px; font-weight: 600; min-height: 40px; padding: 0 16px; border-radius: var(--radius-sm); border: 1px solid var(--control); background: var(--surface); color: var(--ink); cursor: pointer; text-decoration: none; white-space: nowrap; }
+button:hover, .btn:hover { background: var(--bg); color: var(--ink); text-decoration: none; }
+button.primary, .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.primary:hover, .btn.primary:hover { background: var(--accent-ink); border-color: var(--accent-ink); color: var(--on-accent); }
+button.danger, .btn.danger { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
+button.danger:hover, .btn.danger:hover { filter: brightness(0.92); background: var(--bad); color: var(--on-accent); }
+button.ghost, .btn.ghost { border-color: transparent; background: none; }
+button:disabled, .btn:disabled, [aria-disabled="true"].btn { color: var(--faint); background: var(--bg); border-color: var(--line); cursor: not-allowed; filter: none; }
+button.link { min-height: 0; padding: 2px 4px; border: 0; background: none; color: var(--accent); font-weight: 600; font-size: inherit; }
+button.link:hover { background: none; color: var(--accent-ink); text-decoration: underline; }
+td button.link { font-size: 14px; }
+
+/* Switch: a real checkbox with a visible label. */
+.switch { display: inline-flex; flex-direction: row; align-items: center; gap: 10px; font-weight: 500; cursor: pointer; }
+.switch input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 0; border: 0; border-radius: 999px; background: var(--switch-off); cursor: pointer; transition: background 0.15s; }
+.switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--knob); box-shadow: 0 1px 2px var(--shadow); transition: left 0.15s; }
+.switch input:checked { background: var(--accent); }
+.switch input:checked::after { left: 21px; }
+.switch input:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Range chips */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips a, .chips button { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--control); background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; }
+.chips a:hover, .chips button:hover { background: var(--bg); text-decoration: none; }
+.chips [aria-current="true"], .chips [aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+
+/* Toast */
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 10; max-width: calc(100% - 32px); background: var(--ink); color: var(--surface); font-size: 14px; padding: 10px 16px; border-radius: 10px; box-shadow: 0 8px 24px var(--shadow); }
+.toast.bad { background: var(--bad); color: var(--on-accent); }
+
+/* Charts and sparklines: inline SVG, drawn on the server. */
+.spark { color: var(--accent); vertical-align: middle; display: block; max-width: 100%; height: auto; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 14px; }
+figcaption b { font-size: 15px; }
+.chart { display: block; width: 100%; height: 150px; color: var(--accent); }
+.chart .area { fill: currentColor; opacity: 0.12; }
+
+/* Odds and ends from the pages. */
+.crumb { font-size: 14px; color: var(--muted); }
+.secret code { display: inline-block; font-size: 20px; padding: 8px 14px; user-select: all; }
+.view > p.muted.small:last-child { margin-top: -4px; }
+
+/* Compact rows, for long tables (data-density="compact" on the html element). */
+:root[data-density="compact"] td { padding-top: 6px; padding-bottom: 6px; }
+:root[data-density="compact"] th { padding-top: 8px; padding-bottom: 8px; }
+:root[data-density="compact"] .nav a { min-height: 32px; padding-top: 4px; padding-bottom: 4px; }
+
+@media (max-width: 899px) {
+  .tiles, .stats { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .tile, .stat { padding: 12px 14px; }
+  .tile .value, .stat > b { font-size: 24px; }
+  .charts { grid-template-columns: minmax(0, 1fr); }
+  .card { padding: 16px; }
+  .card .scroll { margin: 0 -16px; }
+  .card-head { margin: -16px -16px 0; padding: 14px 16px; }
+}
