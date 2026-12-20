@@ -131,6 +131,7 @@ var funcs = template.FuncMap{
 	"tone":    toneOf,
 	"div1000": func(v float64) float64 { return v / 1000 }, // milliseconds to seconds
 	"joined":  func(s []string) string { return strings.Join(s, ", ") },
+	"plural":  plural,
 }
 
 // trend draws the line of a tile: an SVG that fills the width of the tile, with a soft area under the line.

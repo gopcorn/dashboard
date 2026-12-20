@@ -101,6 +101,18 @@ func (c *kernelCache) run(ctx context.Context, n *fleet.Node, ask func(context.C
 	return v, err
 }
 
+// peek returns the last good answer of the kernel to path, of any age, and whether it is still fresh (younger
+// than ttl). It never asks the kernel and never waits for an ask.
+func (c *kernelCache) peek(kernel, path string, ttl time.Duration, now time.Time) (v any, ok, fresh bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e := c.m[cacheKey{kernel, path}]
+	if e == nil || e.val == nil || e.err != nil {
+		return nil, false, false
+	}
+	return e.val, true, !e.at.IsZero() && now.Sub(e.at) < ttl
+}
+
 // forget makes the next get of these paths ask the kernel again. A path that ends with "*" forgets every path
 // that starts with the part before it.
 func (c *kernelCache) forget(kernel string, paths ...string) {

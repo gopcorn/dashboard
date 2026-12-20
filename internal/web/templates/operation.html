@@ -123,7 +123,7 @@
 {{else if not $p.Failures}}<p class="empty">No failed calls of this operation in the list of the kernel. A failed call has status 500 or more.</p>
 {{else}}<div class="scroll"><table>
 <thead><tr><th>Time (UTC)</th><th>Status</th><th>Code</th><th class="num">Took</th><th>Caller</th><th>Tenant</th><th>Request</th></tr></thead>
-<tbody>{{range $p.Failures}}<tr><td>{{ts .Time}}</td><td class="mono">{{.Status}}</td><td class="mono">{{.Code}}</td><td class="num">{{ms .DurationMs}}</td><td>{{.Caller}}{{with .CallerFeature}} <span class="mono">{{.}}</span>{{end}}</td><td>{{if .Tenant}}{{.Tenant}}{{else}}{{template "none" "none"}}{{end}}</td><td><span class="mono">{{.RequestID}}</span></td></tr>{{end}}</tbody></table></div>{{end}}
+<tbody>{{range $p.Failures}}<tr><td class="nowrap">{{ts .Time}}</td><td class="mono">{{.Status}}</td><td class="mono">{{.Code}}</td><td class="num">{{ms .DurationMs}}</td><td>{{.Caller}}{{with .CallerFeature}} <span class="mono">{{.}}</span>{{end}}</td><td>{{if .Tenant}}{{.Tenant}}{{else}}{{template "none" "none"}}{{end}}</td><td><span class="mono">{{.RequestID}}</span></td></tr>{{end}}</tbody></table></div>{{end}}
   <p class="hint">Only calls with status 500 or more. The kernel keeps the last {{if $p.Keep}}{{$p.Keep}}{{else}}200{{end}} failures of all its operations, so a busy operation can push out the failures of this one. A failed call and the calls that it made share the request id.</p>
 </section>
 </div>

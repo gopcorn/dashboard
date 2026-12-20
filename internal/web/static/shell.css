@@ -62,9 +62,13 @@
 .crumbs a:hover { color: var(--ink); }
 .crumbs [aria-current="page"] { color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .grow { flex: 1 1 0; }
-.search-btn { display: inline-flex; align-items: center; gap: 10px; flex: 0 1 320px; min-width: 0; min-height: 40px; padding: 0 10px 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--muted); font: inherit; font-size: 14px; text-align: left; cursor: not-allowed; }
-.search-btn > span { flex: 1; }
-.search-btn:hover { background: var(--surface); }
+/* The search box: a real form (GET /search). palette.js opens the palette from it. */
+.search-box { display: flex; align-items: center; gap: 10px; flex: 0 1 320px; min-width: 0; min-height: 40px; margin: 0; padding: 0 10px 0 12px; border: 1px solid var(--control); border-radius: 9px; background: var(--surface); color: var(--muted); cursor: text; }
+.search-box:focus-within { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+.search-box input { flex: 1 1 auto; min-width: 0; min-height: 38px; padding: 0; border: 0; background: none; font-size: 14px; color: var(--ink); }
+.search-box input:focus-visible { outline: none; }
+.search-box input::-webkit-search-cancel-button { display: none; }
+.search-box kbd { flex: none; }
 .live { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 14px; font-weight: 700; color: var(--ok); }
 .live .dot { background: var(--ok-dot); }
 .live.warn { color: var(--warn); }
@@ -108,11 +112,19 @@
   .main { margin-left: 0; min-height: 0; }
   .topbar { position: static; }
   .topbar-in { padding: 8px 16px; min-height: 52px; flex-wrap: wrap; }
-  .search-btn kbd { display: none; }
+  .search-box kbd { display: none; }
+  /* Tap targets: 40px at least. */
+  .nav a { min-height: 44px; }
+  :root[data-density="compact"] .nav a { min-height: 40px; }
+  .prefs .chips button { min-height: 40px; }
+  .who button.link { min-height: 40px; }
+  .who-line { min-height: 40px; }
+  .brand { min-height: 40px; }
+  .search-box input { min-height: 40px; }
   .view { padding: 20px 16px 48px; gap: 16px; }
   h1 { font-size: 24px; }
 }
 @media (max-width: 560px) {
-  .crumbs { display: none; }
-  .search-btn { flex: 1 1 auto; }
+  .crumbs, .grow { display: none; }
+  .search-box { flex: 1 1 auto; }
 }

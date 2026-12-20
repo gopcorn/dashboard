@@ -8,6 +8,7 @@
 .card form.inline, .card form.inline-form { flex-direction: row; flex-wrap: wrap; align-items: flex-end; }
 .card td form { display: inline; }
 .card form:not(.inline) input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { width: 360px; max-width: 100%; }
+.card form label { max-width: 100%; }
 .card.narrow { width: 100%; max-width: 440px; margin: 0 auto; padding: 28px; gap: 16px; border-radius: 14px; }
 .card.narrow form { align-items: stretch; }
 .card.narrow form:not(.inline) input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { width: 100%; }
@@ -40,7 +41,8 @@
 .trend .area { fill: currentColor; opacity: 0.12; }
 
 /* Tables. A table sits in .scroll, which gives the frame and scrolls sideways when it is too wide. */
-.scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+/* position: relative keeps the text for screen readers (.sr-only, absolute) in the frame, so it never widens the page. */
+.scroll { position: relative; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
 .card .scroll { border: 0; border-radius: 0; background: none; margin: 0 -20px; }
 table, .table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 th a { text-transform: none; letter-spacing: 0; font-size: 14px; }
@@ -155,8 +157,8 @@ td.link-cell { white-space: nowrap; text-align: right; }
 @media (max-width: 899px) {
   .kernel-lower .card > .scroll:last-child { margin-bottom: -16px; }
 }
-/* The features page: the live table, and the panel of the chosen feature on its right. Under 1200px the panel
-   comes first, above the table, so the person sees it after the choice. */
+/* The features page: the live table, and the panel of the chosen feature on its right. From 900px to 1199px the
+   panel comes first, above the table, so the person sees it after the choice. Under 900px it goes under the table. */
 .intro { max-width: 80ch; margin-top: -8px; }
 .features-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .features-layout.with-panel { grid-template-columns: minmax(0, 1fr) 400px; }
@@ -216,6 +218,7 @@ details.confirm[open] > summary { background: var(--bg); }
 }
 @media (max-width: 899px) {
   .features-table > .scroll:last-child { margin-bottom: -16px; }
+  .feature-panel { order: 1; } /* small screens: the panel goes under the table */
 }
 
 /* The answer of each kernel to a change: a card for each kernel, with an icon and a word. */
@@ -333,6 +336,13 @@ td.nowrap { white-space: nowrap; }
 .action-card { scroll-margin-top: 80px; }
 .action-card:target { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 td.wrap { white-space: normal; overflow-wrap: anywhere; min-width: 16ch; }
+/* The users table: the three actions of a row stand one under the other, so the table fits at 800px. */
+.users-table { min-width: 740px; } /* narrower than that, it scrolls in its card */
+.users-table td.actions, .users-table th { white-space: normal; }
+.card .users-table td.actions form { display: block; }
+.users-table td.actions form + form { margin: 2px 0 0; }
+.users-table td.actions button.link { min-height: 32px; white-space: nowrap; }
+@media (max-width: 899px) { .users-table td.actions button.link { min-height: 40px; } }
 /* The alerts page: a card for each rule that fires now. */
 .alert-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; }
 .alert-card { border-left: 4px solid var(--bad); gap: 10px; }
@@ -408,9 +418,57 @@ td button.link { font-size: 14px; }
 .chips a:hover, .chips button:hover { background: var(--bg); text-decoration: none; }
 .chips [aria-current="true"], .chips [aria-pressed="true"], .chips [aria-current="true"]:hover, .chips [aria-pressed="true"]:hover { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 
-/* Toast */
-.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 10; max-width: calc(100% - 32px); background: var(--ink); color: var(--surface); font-size: 14px; padding: 10px 16px; border-radius: 10px; box-shadow: 0 8px 24px var(--shadow); }
+/* Toasts: the message of the last change (flash.go, toast.js). An icon and a word say the state, not the colour alone. */
+.toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 20; width: max-content; max-width: calc(100% - 32px); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.toasts:empty { display: none; }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 10px; max-width: 560px; min-height: 44px; padding: 8px 8px 8px 14px; background: var(--ink); color: var(--surface); font-size: 15px; line-height: 1.4; border-radius: 10px; box-shadow: 0 8px 24px var(--shadow); }
+.toast > p { flex: 1 1 auto; min-width: 0; padding: 4px 0; overflow-wrap: anywhere; }
+.toast .toast-word { font-weight: 700; }
+.toast > .icon { flex: none; align-self: flex-start; margin-top: 5px; color: var(--ok-bg); }
+.toast a { color: inherit; font-weight: 700; text-decoration: underline; }
 .toast.bad { background: var(--bad); color: var(--on-accent); }
+.toast.bad > .icon { color: inherit; }
+.toast-close { flex: none; align-self: flex-start; min-height: 40px; width: 40px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; }
+.toast-close:hover { background: color-mix(in srgb, currentColor 16%, transparent); color: inherit; }
+.toast-close:focus-visible { outline-color: currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  .toast { animation: toast-in 0.2s ease-out; }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+}
+
+/* The command palette (palette.js): a modal dialog with a field, a list of results and a line of keys. */
+.palette { width: min(640px, calc(100% - 32px)); max-height: min(560px, calc(100vh - 96px)); margin: 12vh auto auto; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); box-shadow: 0 16px 48px var(--shadow); overflow: hidden; }
+.palette[open] { display: flex; flex-direction: column; }
+.palette::backdrop { background: rgba(14, 17, 23, 0.45); }
+.palette-field { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 16px; border-bottom: 1px solid var(--line); color: var(--muted); }
+.palette-field input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; font-size: 17px; }
+.palette-field input:focus-visible { outline: none; }
+.palette-close { flex: none; min-height: 36px; padding: 0 10px; font-family: var(--mono); font-size: 13px; color: var(--text-2); }
+.palette-list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+.palette-list:empty { display: none; }
+.palette-list [role="option"] { display: flex; align-items: center; gap: 4px 12px; min-height: 44px; padding: 8px 12px; border-radius: var(--radius-sm); cursor: pointer; }
+.palette-list [aria-selected="true"] { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 3px 0 0 var(--accent); }
+.palette-label { font-weight: 600; overflow-wrap: anywhere; }
+.palette-hint { flex: 1 1 auto; min-width: 0; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-group { margin-left: auto; flex: none; }
+.palette-empty { padding: 20px 16px; color: var(--text-2); }
+.palette-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.palette-foot a { margin-left: auto; font-size: 14px; }
+@media (max-width: 559px) {
+  .palette { margin-top: 16px; max-height: calc(100vh - 32px); }
+  .palette-hint { display: none; }
+  .palette-foot > span { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .palette[open] { animation: palette-in 0.12s ease-out; }
+  @keyframes palette-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+}
+
+/* The search page. */
+.card form.search-form { align-items: flex-end; }
+.card form.search-form label { flex: 1 1 320px; }
+.card form.search-form input { width: 100%; }
+.search-results .pill { min-width: 96px; text-align: center; }
 
 /* Charts and sparklines: inline SVG, drawn on the server. */
 .spark { color: var(--accent); vertical-align: middle; display: block; max-width: 100%; height: auto; }
@@ -462,6 +520,9 @@ figcaption b { font-size: 15px; }
 :root[data-density="compact"] .tile, :root[data-density="compact"] .stat { padding: 10px 14px; gap: 2px; }
 
 @media (max-width: 899px) {
+  /* Tap targets: 40px at least for the controls that stand alone. */
+  .chips a, .chips button { min-height: 40px; }
+  .card-head > a, .card-head > .list-link, th a.sort { display: inline-flex; align-items: center; min-height: 40px; }
   .tiles, .stats { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
   .tile, .stat { padding: 12px 14px; }
   .tile .value, .stat > b { font-size: 24px; }

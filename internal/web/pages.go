@@ -665,14 +665,31 @@ func (s *Server) silenceAdd(c *Ctx) {
 		detail["reason"] = reason
 	}
 	c.audit("alert.silence", kernel+"/"+rule, detail)
+	c.done("Silenced the rule " + rule + " on " + kernel + " for " + minutesText(mins) + ".")
 	http.Redirect(c.W, r, "/alerts", http.StatusSeeOther)
 }
 
 func (s *Server) silenceDelete(c *Ctx) {
 	id, _ := strconv.ParseInt(c.R.PathValue("id"), 10, 64)
-	_ = s.st.DeleteSilence(c.R.Context(), id)
+	if err := s.st.DeleteSilence(c.R.Context(), id); err != nil {
+		c.failed("Could not remove the silence.")
+		http.Redirect(c.W, c.R, "/alerts", http.StatusSeeOther)
+		return
+	}
 	c.audit("alert.unsilence", strconv.FormatInt(id, 10), nil)
+	c.done("Removed the silence. The rule can alert again.")
 	http.Redirect(c.W, c.R, "/alerts", http.StatusSeeOther)
+}
+
+// minutesText says a time of whole minutes in the largest unit that fits: "30 minutes", "2 hours", "1 day".
+func minutesText(m int) string {
+	switch {
+	case m%1440 == 0:
+		return plural(m/1440, "day", "days")
+	case m%60 == 0:
+		return plural(m/60, "hour", "hours")
+	}
+	return plural(m, "minute", "minutes")
 }
 
 // ---------- the dashboard's own audit log ----------

@@ -62,6 +62,43 @@ func TestStylesheetsAndFontsAreServed(t *testing.T) {
 	}
 }
 
+// The scripts of the palette, the toasts and the preferences are files of the dashboard, served as JavaScript,
+// loaded with defer, and use no eval, no inline HTML and no dialog boxes of the browser.
+func TestScriptsAreFilesWithNoEval(t *testing.T) {
+	h := bareServer(t)
+	for _, name := range []string{"palette.js", "toast.js", "prefs.js"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", "/static/"+name, nil))
+		if rec.Code != 200 || !strings.Contains(rec.Header().Get("Content-Type"), "javascript") || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s: %d %q", name, rec.Code, rec.Header().Get("Content-Type"))
+		}
+		body := rec.Body.String()
+		for _, bad := range []string{"eval(", "new Function", "innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "alert(", "confirm(", "prompt(", "setTimeout(\"", "style.", "setAttribute(\"style\"", "http://", "https://"} {
+			if strings.Contains(body, bad) {
+				t.Errorf("%s uses %s", name, bad)
+			}
+		}
+	}
+	b, _ := fs.ReadFile(templateFS, "templates/_layout.html")
+	for _, want := range []string{`<script src="/static/toast.js" defer></script>`, `<script src="/static/palette.js" defer></script>`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("the layout does not load %s", want)
+		}
+	}
+	if lines := strings.Count(mustRead(t, "static/palette.js"), "\n"); lines > 260 {
+		t.Errorf("palette.js has %d lines: keep it small", lines)
+	}
+}
+
+func mustRead(t *testing.T, name string) string {
+	t.Helper()
+	b, err := fs.ReadFile(staticFS, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
 var scriptTag = regexp.MustCompile(`(?i)<script[^>]*>`)
 
 // The policy refuses inline styles, inline scripts and event handlers, so the templates must not have them.

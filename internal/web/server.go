@@ -56,17 +56,18 @@ func roleRank(r string) int {
 
 // Server is the dashboard's web server.
 type Server struct {
-	cfg    *config.Config
-	st     *store.Store
-	fleet  *fleet.Fleet
-	policy *auth.Policy
-	wa     *webauthn.WebAuthn
-	log    *slog.Logger
-	pages  map[string]*template.Template
-	now    func() time.Time
-	mux    *http.ServeMux
-	finfo  featureInfoCache // the rollouts and tenant switches of the features, as the kernels told them last
-	kcache kernelCache      // short-lived GET answers of the kernels, for the operations pages
+	cfg      *config.Config
+	st       *store.Store
+	fleet    *fleet.Fleet
+	policy   *auth.Policy
+	wa       *webauthn.WebAuthn
+	log      *slog.Logger
+	pages    map[string]*template.Template
+	now      func() time.Time
+	mux      *http.ServeMux
+	finfo    featureInfoCache // the rollouts and tenant switches of the features, as the kernels told them last
+	kcache   kernelCache      // short-lived GET answers of the kernels, for the operations pages
+	flashKey []byte           // signs the flash cookie (flash.go)
 }
 
 // New builds the server.
@@ -75,7 +76,7 @@ func New(cfg *config.Config, st *store.Store, fl *fleet.Fleet, policy *auth.Poli
 	if err != nil {
 		return nil, fmt.Errorf("passkeys: %w", err)
 	}
-	s := &Server{cfg: cfg, st: st, fleet: fl, policy: policy, wa: wa, log: log, now: time.Now}
+	s := &Server{cfg: cfg, st: st, fleet: fl, policy: policy, wa: wa, log: log, now: time.Now, flashKey: flashKeyFrom(cfg.SecretKey)}
 	if s.pages, err = parseTemplates(); err != nil {
 		return nil, err
 	}
@@ -133,6 +134,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /audit", s.page(RoleViewer, true, s.auditPage))
 	m.HandleFunc("GET /data/{what}", s.page(RoleViewer, true, s.dataPage))
 	m.HandleFunc("GET /fragments/data/{what}", s.page(RoleViewer, true, s.dataFragment))
+	m.HandleFunc("GET /palette.json", s.page(RoleViewer, true, s.paletteJSON))
+	m.HandleFunc("GET /search", s.page(RoleViewer, true, s.searchPage))
 	m.HandleFunc("GET /actions", s.page(RoleOperator, true, s.actionsPage))
 	m.HandleFunc("POST /act/{id}", s.page(RoleOperator, true, s.act))
 
@@ -358,6 +361,9 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ss *store.Sessio
 		}
 	}
 	data["Theme"], data["Density"] = prefs(r)
+	if f := s.takeFlash(w, r); f != nil {
+		data["Flash"] = f
+	}
 	if _, ok := data["Path"]; !ok { // a page may name its path: the result of a change shows the features page
 		data["Path"] = r.URL.Path
 	}

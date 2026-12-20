@@ -1,0 +1,28 @@
+{{define "content"}}
+<h1>Search</h1>
+<section class="card search-card" aria-labelledby="search-form-title">
+  <h2 id="search-form-title" class="sr-only">Search the dashboard</h2>
+  <form method="get" action="/search" class="inline search-form" role="search">
+    <label>Find a page, a kernel, a feature, an operation or an action
+      <input type="search" name="q" value="{{.Q}}" maxlength="100" autocomplete="off"></label>
+    <button class="btn primary">{{template "icon" "search"}}Search</button>
+  </form>
+  <p class="hint">Tip: press <kbd>Ctrl</kbd> <kbd>K</kbd> or <kbd>/</kbd> on any page to search without leaving it. A row with an action opens its form. It does not send a change.</p>
+</section>
+{{if .Q}}
+<section class="card table-card" aria-labelledby="search-results-title">
+  <div class="card-head"><h2 id="search-results-title">{{if .Results}}{{plural (len .Results) "result" "results"}}{{else}}No results{{end}} for “{{.Q}}”</h2></div>
+  {{if .Results}}<ul class="list search-results">
+  {{range .Results}}<li><span class="pill">{{.Group}}</span><span class="list-main"><a href="{{.Href}}">{{.Label}}</a>{{with .Hint}}<span class="small muted">{{.}}</span>{{end}}</span></li>
+  {{end}}</ul>
+  {{else}}<p class="empty">Nothing matches “{{.Q}}”. Check the spelling, or type fewer letters.</p>{{end}}
+</section>
+{{else}}
+<section class="card table-card" aria-labelledby="search-pages-title">
+  <div class="card-head"><h2 id="search-pages-title">All pages</h2></div>
+  <ul class="list search-results">
+  {{range .Pages}}<li><span class="pill">{{.Hint}}</span><span class="list-main"><a href="{{.Href}}">{{.Label}}</a></span></li>
+  {{end}}</ul>
+</section>
+{{end}}
+{{end}}

@@ -133,19 +133,21 @@ func (s *Server) passwordSubmit(c *Ctx) {
 	_ = s.st.DeleteUserSessions(r.Context(), c.User.ID, c.SessID) // other browsers must sign in again
 	_ = s.st.ClearFailures(r.Context(), key)
 	c.audit("password.change", c.User.Username, nil)
-	http.Redirect(c.W, r, "/account?changed=1", http.StatusSeeOther)
+	c.done("You changed your password. Other browsers are now signed out.")
+	http.Redirect(c.W, r, "/account", http.StatusSeeOther)
 }
 
 // ---------- the account page ----------
 
 func (s *Server) accountPage(c *Ctx) {
 	keys, _ := s.st.ListPasskeys(c.R.Context(), c.User.ID)
-	c.Render("account", map[string]any{"Title": "Account", "Passkeys": keys, "Changed": c.R.URL.Query().Get("changed") == "1"})
+	c.Render("account", map[string]any{"Title": "Account", "Passkeys": keys})
 }
 
 func (s *Server) endOtherSessions(c *Ctx) {
 	_ = s.st.DeleteUserSessions(c.R.Context(), c.User.ID, c.SessID)
 	c.audit("sessions.end_others", c.User.Username, nil)
+	c.done("Signed out all other browsers and devices.")
 	http.Redirect(c.W, c.R, "/account", http.StatusSeeOther)
 }
 
@@ -264,6 +266,7 @@ func (s *Server) passkeyDelete(c *Ctx) {
 	}
 	_ = s.st.DeletePasskey(c.R.Context(), c.User.ID, id)
 	c.audit("passkey.delete", c.User.Username, map[string]int64{"id": id})
+	c.done("Removed the passkey.")
 	http.Redirect(c.W, c.R, "/account", http.StatusSeeOther)
 }
 

@@ -29,7 +29,7 @@ func (s *Server) usersPage(c *Ctx) {
 		c.Error(500, "Could not read the users.")
 		return
 	}
-	c.Render("users", map[string]any{"Title": "Users", "Users": users, "Error": c.R.URL.Query().Get("error")})
+	c.Render("users", map[string]any{"Title": "Users", "Users": users})
 }
 
 // secretPage shows a one-time password once. It is not kept anywhere.
@@ -41,14 +41,16 @@ func (s *Server) userCreate(c *Ctx) {
 	r := c.R
 	name, role, pw := strings.TrimSpace(r.PostFormValue("username")), r.PostFormValue("role"), r.PostFormValue("password")
 	if !validUsername(name) || !validRole(role) {
-		http.Redirect(c.W, r, "/users?error=Use+2+to+64+letters,+digits+or+._-@+for+the+name+and+choose+a+role", http.StatusSeeOther)
+		c.failed("Use 2 to 64 letters, digits or ._-@ for the name, and choose a role.")
+		http.Redirect(c.W, r, "/users", http.StatusSeeOther)
 		return
 	}
 	generated := false
 	if pw == "" {
 		pw, generated = auth.GeneratePassword(), true
 	} else if err := s.policy.Check(name, pw); err != nil {
-		http.Redirect(c.W, r, "/users?error="+strings.ReplaceAll(err.Error(), " ", "+"), http.StatusSeeOther)
+		c.failed(err.Error())
+		http.Redirect(c.W, r, "/users", http.StatusSeeOther)
 		return
 	}
 	h, err := auth.HashPassword(pw)
@@ -58,7 +60,8 @@ func (s *Server) userCreate(c *Ctx) {
 	}
 	u, err := s.st.CreateUser(r.Context(), name, h, role, true) // the person must choose a password at the first sign in
 	if err != nil {
-		http.Redirect(c.W, r, "/users?error="+strings.ReplaceAll(err.Error(), " ", "+"), http.StatusSeeOther)
+		c.failed(err.Error())
+		http.Redirect(c.W, r, "/users", http.StatusSeeOther)
 		return
 	}
 	c.audit("user.create", u.Username, map[string]string{"role": role})
@@ -66,6 +69,7 @@ func (s *Server) userCreate(c *Ctx) {
 		c.secretPage("User created", u.Username, pw)
 		return
 	}
+	c.done("Added the user " + u.Username + " with the role " + role + ".")
 	http.Redirect(c.W, r, "/users", http.StatusSeeOther)
 }
 
@@ -90,6 +94,11 @@ func (s *Server) userUpdate(c *Ctx) {
 		return
 	}
 	c.audit("user.update", u.Username, map[string]any{"role": role, "disabled": disabled})
+	state := "active"
+	if disabled {
+		state = "disabled"
+	}
+	c.done("Saved " + u.Username + ": role " + role + ", " + state + ".")
 	http.Redirect(c.W, r, "/users", http.StatusSeeOther)
 }
 
@@ -126,6 +135,7 @@ func (s *Server) userDelete(c *Ctx) {
 		return
 	}
 	c.audit("user.delete", u.Username, nil)
+	c.done("Deleted the user " + u.Username + ".")
 	http.Redirect(c.W, c.R, "/users", http.StatusSeeOther)
 }
 
@@ -141,5 +151,6 @@ func (s *Server) userEndSessions(c *Ctx) {
 	}
 	_ = s.st.DeleteUserSessions(c.R.Context(), u.ID, keep)
 	c.audit("user.end_sessions", u.Username, nil)
+	c.done("Ended the sessions of " + u.Username + ".")
 	http.Redirect(c.W, c.R, "/users", http.StatusSeeOther)
 }
