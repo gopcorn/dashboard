@@ -19,6 +19,7 @@ import (
 	"github.com/gopcorn/dashboard/internal/auth"
 	"github.com/gopcorn/dashboard/internal/config"
 	"github.com/gopcorn/dashboard/internal/fleet"
+	"github.com/gopcorn/dashboard/internal/opstats"
 	"github.com/gopcorn/dashboard/internal/secrets"
 	"github.com/gopcorn/dashboard/internal/store"
 	"github.com/gopcorn/dashboard/internal/web"
@@ -92,7 +93,7 @@ func serve(log *slog.Logger) error {
 		if err != nil {
 			return fmt.Errorf("kernel %s: the stored token cannot be opened: is DASHBOARD_SECRET_KEY the key that was used before? (%w)", r.Name, err)
 		}
-		n, err := fleet.New(fleet.Options{Name: r.Name, URL: r.URL, Token: string(tok), CAFile: r.CAFile, Cert: r.Cert, Key: r.Key, Insecure: r.Insecure})
+		n, err := fleet.New(fleet.Options{Name: r.Name, URL: r.URL, Token: string(tok), CAFile: r.CAFile, Cert: r.Cert, Key: r.Key, Insecure: r.Insecure, MetricsPath: r.MetricsPath})
 		if err != nil {
 			return err
 		}
@@ -112,8 +113,16 @@ func serve(log *slog.Logger) error {
 		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
 	go fl.Run(ctx)
+	pollDone := make(chan struct{})
 	if cfg.HistoryOn {
 		go hist.run(ctx)
+		// Once a minute: the latency and the errors of each operation (from /metrics), and the state of each kernel.
+		go func() {
+			defer close(pollDone)
+			opstats.New(fl, st, log).Run(ctx)
+		}()
+	} else {
+		close(pollDone)
 	}
 	errc := make(chan error, 1)
 	go func() {
@@ -137,6 +146,10 @@ func serve(log *slog.Logger) error {
 	err = httpSrv.Shutdown(sctx)
 	if errors.Is(err, context.DeadlineExceeded) { // live streams do not end by themselves
 		err = httpSrv.Close()
+	}
+	select { // the poller stops its reads at once, and may finish a write
+	case <-pollDone:
+	case <-time.After(10 * time.Second):
 	}
 	return err
 }
@@ -174,6 +187,7 @@ func syncKernels(ctx context.Context, st *store.Store, box *secrets.Box, cfg *co
 		rows = append(rows, store.KernelRow{
 			Name: k.Name, URL: k.URL, TokenEnc: box.Seal([]byte(k.Token), "kernel:"+k.Name),
 			CAFile: orDefault(k.CAFile, cfg.DefaultCA), Cert: orDefault(k.ClientCert, cfg.DefaultCert), Key: orDefault(k.ClientKey, cfg.DefaultKey), Insecure: k.Insecure,
+			MetricsPath: k.MetricsPath,
 		})
 	}
 	return st.SyncKernels(ctx, rows)

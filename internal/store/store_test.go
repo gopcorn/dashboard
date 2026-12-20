@@ -23,7 +23,7 @@ func testStore(t *testing.T) *Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
-	for _, tbl := range []string{"sessions", "passkeys", "ceremonies", "login_failures", "kernels", "audit", "samples", "silences", "users"} {
+	for _, tbl := range []string{"sessions", "passkeys", "ceremonies", "login_failures", "kernels", "audit", "samples", "silences", "users", "op_samples", "op_bounds", "kernel_samples"} {
 		if _, err := s.pool.Exec(ctx, "DELETE FROM "+tbl); err != nil {
 			t.Fatal(err)
 		}
@@ -120,11 +120,15 @@ func TestKernelsSamplesAndCeremonies(t *testing.T) {
 	if err := s.SyncKernels(ctx, []KernelRow{{Name: "a", URL: "https://a", TokenEnc: []byte("x")}, {Name: "b", URL: "https://b", TokenEnc: []byte("y")}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SyncKernels(ctx, []KernelRow{{Name: "b", URL: "https://b2", TokenEnc: []byte("z")}}); err != nil {
+	rows, _ := s.ListKernels(ctx)
+	if len(rows) != 2 || rows[0].MetricsPath != "/metrics" {
+		t.Errorf("the default metrics path: %+v", rows)
+	}
+	if err := s.SyncKernels(ctx, []KernelRow{{Name: "b", URL: "https://b2", TokenEnc: []byte("z"), MetricsPath: "/internal/metrics"}}); err != nil {
 		t.Fatal(err)
 	}
-	rows, _ := s.ListKernels(ctx)
-	if len(rows) != 1 || rows[0].Name != "b" || rows[0].URL != "https://b2" || string(rows[0].TokenEnc) != "z" {
+	rows, _ = s.ListKernels(ctx)
+	if len(rows) != 1 || rows[0].Name != "b" || rows[0].URL != "https://b2" || string(rows[0].TokenEnc) != "z" || rows[0].MetricsPath != "/internal/metrics" {
 		t.Errorf("kernels = %+v", rows)
 	}
 

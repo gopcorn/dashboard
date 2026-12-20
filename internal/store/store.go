@@ -398,6 +398,7 @@ type KernelRow struct {
 	TokenEnc          []byte
 	CAFile, Cert, Key string
 	Insecure          bool
+	MetricsPath       string // where the kernel serves its Prometheus text; "" means /metrics
 }
 
 // SyncKernels makes the registry equal to rows: rows are added or updated, and kernels that are no longer listed are removed.
@@ -406,9 +407,12 @@ func (s *Store) SyncKernels(ctx context.Context, rows []KernelRow) error {
 		names := make([]string, 0, len(rows))
 		for _, r := range rows {
 			names = append(names, r.Name)
-			if _, err := tx.Exec(ctx, `INSERT INTO kernels (name, url, token_enc, ca_file, client_cert, client_key, insecure) VALUES ($1,$2,$3,$4,$5,$6,$7)
-				ON CONFLICT (name) DO UPDATE SET url=$2, token_enc=$3, ca_file=$4, client_cert=$5, client_key=$6, insecure=$7, updated_at=now()`,
-				r.Name, r.URL, r.TokenEnc, r.CAFile, r.Cert, r.Key, r.Insecure); err != nil {
+			if r.MetricsPath == "" {
+				r.MetricsPath = "/metrics"
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO kernels (name, url, token_enc, ca_file, client_cert, client_key, insecure, metrics_path) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+				ON CONFLICT (name) DO UPDATE SET url=$2, token_enc=$3, ca_file=$4, client_cert=$5, client_key=$6, insecure=$7, metrics_path=$8, updated_at=now()`,
+				r.Name, r.URL, r.TokenEnc, r.CAFile, r.Cert, r.Key, r.Insecure, r.MetricsPath); err != nil {
 				return err
 			}
 		}
@@ -418,7 +422,7 @@ func (s *Store) SyncKernels(ctx context.Context, rows []KernelRow) error {
 }
 
 func (s *Store) ListKernels(ctx context.Context) ([]KernelRow, error) {
-	rows, err := s.pool.Query(ctx, `SELECT name, url, token_enc, ca_file, client_cert, client_key, insecure FROM kernels ORDER BY name`)
+	rows, err := s.pool.Query(ctx, `SELECT name, url, token_enc, ca_file, client_cert, client_key, insecure, metrics_path FROM kernels ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -426,7 +430,7 @@ func (s *Store) ListKernels(ctx context.Context) ([]KernelRow, error) {
 	var out []KernelRow
 	for rows.Next() {
 		var r KernelRow
-		if err := rows.Scan(&r.Name, &r.URL, &r.TokenEnc, &r.CAFile, &r.Cert, &r.Key, &r.Insecure); err != nil {
+		if err := rows.Scan(&r.Name, &r.URL, &r.TokenEnc, &r.CAFile, &r.Cert, &r.Key, &r.Insecure, &r.MetricsPath); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -540,12 +544,20 @@ func (s *Store) RollUp(ctx context.Context, upTo time.Time) error {
 	return err
 }
 
-// Prune deletes 1 second samples older than an hour and 1 minute samples older than days.
+// Prune deletes 1 second samples older than an hour, and 1 minute samples (the rates, the operation
+// samples and the kernel samples) older than days.
 func (s *Store) Prune(ctx context.Context, now time.Time, days int) error {
 	if _, err := s.pool.Exec(ctx, `DELETE FROM samples WHERE res = 1 AND t < $1`, now.Add(-time.Hour)); err != nil {
 		return err
 	}
-	if _, err := s.pool.Exec(ctx, `DELETE FROM samples WHERE res = 60 AND t < $1`, now.Add(-time.Duration(days)*24*time.Hour)); err != nil {
+	keep := now.Add(-time.Duration(days) * 24 * time.Hour)
+	if _, err := s.pool.Exec(ctx, `DELETE FROM samples WHERE res = 60 AND t < $1`, keep); err != nil {
+		return err
+	}
+	if _, err := s.pool.Exec(ctx, `DELETE FROM op_samples WHERE minute < $1`, keep); err != nil {
+		return err
+	}
+	if _, err := s.pool.Exec(ctx, `DELETE FROM kernel_samples WHERE minute < $1`, keep); err != nil {
 		return err
 	}
 	_, err := s.pool.Exec(ctx, `DELETE FROM silences WHERE until < $1`, now)

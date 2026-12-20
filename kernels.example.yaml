@@ -11,3 +11,4 @@ kernels:
   #   ca_file: /etc/dashboard/ca.pem       # the CA that signed the kernel's certificate
   #   client_cert: /etc/dashboard/client.pem   # shown to the kernel (KERNEL_TLS_CLIENT_CA on the kernel)
   #   client_key: /etc/dashboard/client-key.pem
+  #   metrics_path: /metrics               # where the kernel serves its Prometheus text (WithMetricsPath); default /metrics

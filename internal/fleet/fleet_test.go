@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -199,5 +200,71 @@ func TestGetJSON(t *testing.T) {
 	ts.Close()
 	if err := n.GetJSON(ctx, "/admin/limits", &lim); err == nil {
 		t.Error("no error from a kernel that is gone")
+	}
+}
+
+// The poller of latency reads the Prometheus text as it is, and needs the dropped events and the restarts.
+func TestFetchDroppedAndRestarts(t *testing.T) {
+	t0 := time.Now().Truncate(time.Second)
+	drop := func(t time.Time, n int) string {
+		return fmt.Sprintf(`{"time":%q,"ready":true,"uptime_seconds":5,"dropped":%d,"features":[]}`, t.Format(time.RFC3339Nano), n)
+	}
+	var mu sync.Mutex
+	conn := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Header.Get("Authorization") != "Bearer tok":
+			http.Error(w, `{"error":"forbidden"}`, 403)
+		case r.URL.Path == "/internal/metrics":
+			fmt.Fprint(w, "kernel_in_flight 0\n")
+		case r.URL.Path == "/admin/stream":
+			mu.Lock()
+			conn++
+			c := conn
+			mu.Unlock()
+			w.Header().Set("Content-Type", "text/event-stream")
+			f := w.(http.Flusher)
+			if c == 1 {
+				send(w, f, "hello", `{"instance_id":"k1","started_at":"2026-12-20T10:00:00Z"}`)
+				send(w, f, "snapshot", drop(t0, 2))
+				send(w, f, "snapshot", drop(t0.Add(time.Second), 3))
+				return // the stream ends: the kernel restarted
+			}
+			send(w, f, "hello", `{"instance_id":"k1","started_at":"2026-12-20T10:05:00Z"}`)
+			send(w, f, "snapshot", drop(t0.Add(2*time.Second), 1))
+			<-r.Context().Done()
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	n, _ := New(Options{Name: "k1", URL: srv.URL, Token: "tok", Insecure: true, MetricsPath: "/internal/metrics"})
+	if n.MetricsPath != "/internal/metrics" {
+		t.Errorf("metrics path = %q", n.MetricsPath)
+	}
+	if d, _ := New(Options{Name: "d", URL: srv.URL, Insecure: true}); d.MetricsPath != "/metrics" {
+		t.Errorf("default metrics path = %q", d.MetricsPath)
+	}
+	b, err := n.Fetch(context.Background(), n.MetricsPath)
+	if err != nil || string(b) != "kernel_in_flight 0\n" {
+		t.Errorf("fetch = %q %v", b, err)
+	}
+	bad, _ := New(Options{Name: "k2", URL: srv.URL, Token: "wrong", Insecure: true})
+	var se *StatusError
+	if _, err := bad.Fetch(context.Background(), "/metrics"); !errors.As(err, &se) || se.Status != 403 || err.Error() != "the kernel answered 403: forbidden" {
+		t.Errorf("fetch with a wrong token: %v", err)
+	}
+
+	fl := NewFleet(nil)
+	fl.Add(n)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go fl.Run(ctx)
+	deadline := time.Now().Add(6 * time.Second)
+	for time.Now().Before(deadline) && n.State().Dropped < 6 {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if st := n.State(); st.Dropped != 6 || st.Restarts != 1 {
+		t.Errorf("dropped %d restarts %d, want 6 and 1", st.Dropped, st.Restarts)
 	}
 }
