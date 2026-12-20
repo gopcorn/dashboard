@@ -65,7 +65,10 @@ var funcs = template.FuncMap{
 		}
 		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
 	},
-	"ts": func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04:05") },
+	"ts":    func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04:05") },
+	"clock": func(t time.Time) string { return t.UTC().Format("15:04:05") }, // the time of day in UTC
+	"msdur": fmtMs,                                                          // a time in milliseconds, in words
+	"hash":  func(s string) string { return s[:min(len(s), 12)] },           // the start of a hash
 	"uptime": func(sec float64) string {
 		d := time.Duration(sec) * time.Second
 		if d >= 24*time.Hour {
@@ -125,7 +128,9 @@ var funcs = template.FuncMap{
 		}
 		return math.Max(1, math.Round(math.Min(v, 100)*float64(of))/100)
 	},
-	"joined": func(s []string) string { return strings.Join(s, ", ") },
+	"tone":    toneOf,
+	"div1000": func(v float64) float64 { return v / 1000 }, // milliseconds to seconds
+	"joined":  func(s []string) string { return strings.Join(s, ", ") },
 }
 
 // trend draws the line of a tile: an SVG that fills the width of the tile, with a soft area under the line.

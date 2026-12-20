@@ -1,15 +1,229 @@
-{{define "data_body"}}
-{{range .Sections}}
-<section class="card">
-  <h2><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a> <span class="muted small">{{.Result.TookMs}} ms</span></h2>
-  {{if .Result.OK}}{{json .Result.Body}}{{else}}<p class="err">{{.Result.Error}}</p>{{end}}
+{{/* The /data/{what} pages: a card for each kernel. data_body asks for /fragments/data/WHAT every 5 seconds
+     (see "content"); a card shows a layout for the shapes that the dashboard knows, and the JSON as nested
+     tables for the others. */}}
+{{define "data_body"}}{{$what := .What}}
+{{if .Cards}}
+<div class="data-grid{{if .Wide}} wide{{end}}">
+{{range .Cards}}
+<section class="card data-card" aria-labelledby="dk-{{.Kernel}}">
+  <div class="card-head">
+    <h2 id="dk-{{.Kernel}}"><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a>{{if and .Status (ne .Status "up")}} <span class="pill s" data-s="{{.Status}}">{{.Status}}</span>{{end}}</h2>
+    <span class="muted small">Read at <time datetime="{{iso .At}}">{{clock .At}}</time> UTC</span>
+  </div>
+{{if .Err}}  <div class="note {{.ErrCls}}" role="status">{{if eq .ErrCls "warn"}}{{template "icon" "info"}}<p><b>Not available on {{.Kernel}}.</b> {{.Err}}</p>{{else}}{{template "icon" "alert"}}<p><b>No data from {{.Kernel}}.</b> {{.Err}} The dashboard asks again in 5 seconds.</p>{{end}}</div>
+{{else if not .View}}  <div class="raw-json">{{json .Result.Body}}</div>
+{{else if eq $what "info"}}{{template "d_info" .View}}
+{{else if eq $what "calls"}}{{template "d_calls" .View}}
+{{else if eq $what "events"}}{{template "d_events" .View}}
+{{else if eq $what "storage"}}{{template "d_storage" .View}}
+{{else if eq $what "processes"}}{{template "d_processes" .View}}
+{{else if eq $what "runners"}}{{template "d_runners" .View}}
+{{else if eq $what "workflows"}}{{template "d_workflows" .View}}
+{{else if eq $what "catalog"}}{{template "d_catalog" .View}}
+{{else if eq $what "security"}}{{template "d_security" .View}}
+{{else if eq $what "tokens"}}{{template "d_tokens" .View}}
+{{else if eq $what "keys"}}{{template "d_keys" .View}}
+{{else if eq $what "limits"}}{{template "d_limits" .View}}
+{{else if eq $what "policy"}}{{template "d_policy" .View}}
+{{else if eq $what "log-level"}}{{template "d_loglevel" .View}}
+{{else if eq $what "audit"}}{{template "d_audit" .View}}
+{{end}}
 </section>
-{{else}}<p class="empty">No kernels are set up. <a href="/">Go to the fleet</a></p>
+{{end}}
+</div>
+{{else}}<p class="empty">No kernels are set up. Add the kernels to the kernels file of the dashboard. <a href="/">Go to the fleet</a></p>
 {{end}}
 {{end}}
+
+{{define "yesno"}}{{if .}}<span class="pill ok">yes</span>{{else}}<span class="pill off">no</span>{{end}}{{end}}
+{{define "tags"}}{{if .}}<span class="tags">{{range .}}<span class="tag">{{if eq . "*"}}* all scopes{{else}}{{.}}{{end}}</span>{{end}}</span>{{else}}{{template "none" "none"}}{{end}}{{end}}
+{{define "raw"}}<details class="raw"><summary>Raw data</summary><div class="raw-json">{{json .}}</div></details>{{end}}
+
+{{define "d_info"}}
+  <dl class="kv facts">
+    <dt>Version</dt><dd><span class="mono">{{or .Version "not known"}}</span>{{if .VersionDiffer}} <span class="pill warn">differs</span> <span class="small muted">Most kernels run <span class="mono">{{.MajVersion}}</span>.</span>{{end}}</dd>
+    <dt>Config hash</dt><dd><span class="mono">{{or .ConfigHash "not known"}}</span>{{if .ConfigDiffer}} <span class="pill warn">differs</span> <span class="small muted">Most kernels run <span class="mono">{{.MajConfig}}</span>.</span>{{end}}</dd>
+    <dt>Instance</dt><dd class="mono">{{.Instance}}</dd>
+    <dt>Host</dt><dd class="mono">{{.Host}}</dd>
+    <dt>Started</dt><dd>{{if .Started.IsZero}}<span class="muted">not known</span>{{else}}{{ts .Started}} UTC <span class="muted">(up for {{uptime .Uptime}})</span>{{end}}</dd>
+    <dt>Go version</dt><dd class="mono">{{.GoVersion}}</dd>
+    {{if .Sources}}<dt>Config from</dt><dd>{{template "tags" .Sources}}</dd>{{end}}
+  </dl>
+{{end}}
+
+{{define "d_calls"}}{{$k := .Kernel}}
+{{if .Edges}}  <div class="scroll"><table>
+    <thead><tr><th>From feature</th><th>To operation</th><th class="num">Calls</th><th class="num">Client errors (4xx)</th><th class="num">Server errors (5xx)</th><th class="num">Mean time</th></tr></thead>
+    <tbody>{{range .Edges}}<tr><td class="mono">{{.From}}</td><td><a class="op-link mono" href="/operations/{{.Feature}}/{{.Op}}?kernel={{$k}}"><span class="op-feature">{{.Feature}}.</span>{{.Op}}</a></td><td class="num">{{num .Calls}}</td><td class="num">{{num .C4}}</td><td class="num">{{if .C5}}<span class="badtext">{{num .C5}}</span>{{else}}0{{end}}</td><td class="num">{{dur .Mean}}</td></tr>{{end}}</tbody>
+  </table></div>
+  <p class="card-foot">Totals since the kernel started, most calls first. The kernel keeps at most {{.MaxEdges}} pairs.</p>
+{{else}}  <p class="empty">No feature called another feature yet.</p>{{end}}
+{{end}}
+
+{{define "d_events"}}
+  <dl class="kv facts">
+    <dt>Outbox</dt><dd>{{if .Durable}}<span class="pill ok">durable</span> The events are in the database.{{else}}<span class="pill off">in memory</span> A restart loses waiting events.{{end}}</dd>
+    <dt>Waiting</dt><dd>{{num .Waiting}}</dd>
+    <dt>Oldest waiting</dt><dd>{{if .OldestAgeMs}}{{msdur .OldestAgeMs}}{{else}}<span class="muted">none</span>{{end}}</dd>
+    <dt>Retries</dt><dd>{{num .Retries}} <span class="small muted">since the kernel started</span></dd>
+    <dt>Dead letters</dt><dd>{{num .DeadLetters}}{{if .DeadLetters}} <span class="pill warn">needs attention</span>{{end}}</dd>
+  </dl>
+{{if .Topics}}  <h3 class="data-sub">Topics</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Topic</th><th class="num">Waiting</th><th class="num">Retries</th><th class="num">Dead letters</th><th>Subscribers</th></tr></thead>
+    <tbody>{{range .Topics}}<tr><td class="mono">{{.Topic}}</td><td class="num">{{num .Waiting}}</td><td class="num">{{num .Retries}}</td><td class="num">{{if .DeadLetters}}<span class="badtext">{{num .DeadLetters}}</span>{{else}}0{{end}}</td><td>{{template "tags" .Subscribers}}</td></tr>{{end}}</tbody>
+  </table></div>
+{{else}}  <p class="empty">No topics yet. A topic shows here after its first event.</p>{{end}}
+{{end}}
+
+{{define "d_storage"}}
+{{if .Note}}  <p class="hint">The kernel says: {{.Note}}.</p>{{end}}
+  <h3 class="data-sub">Backends</h3>
+{{if .Backends}}  <div class="scroll"><table>
+    <thead><tr><th>Kind</th><th>Address</th><th>State</th><th class="num">Check took</th><th class="num">Connections</th><th class="num">Consumer lag</th><th>Problem</th></tr></thead>
+    <tbody>{{range .Backends}}<tr><td><b>{{.Kind}}</b></td><td class="mono">{{.Address}}</td><td>{{if .Healthy}}<span class="pill ok">healthy</span>{{else}}<span class="pill bad">not healthy</span>{{end}}</td><td class="num">{{if .LatencyMs}}{{dur (div1000 .LatencyMs)}}{{else}}{{template "none" "not known"}}{{end}}</td><td class="num">{{if .Max}}{{.Open}} of {{.Max}}{{else if .Open}}{{.Open}}{{else}}{{template "none" "not known"}}{{end}}</td><td class="num">{{with .Lag}}{{num .}}{{else}}{{template "none" "not known"}}{{end}}</td><td>{{with .Error}}<span class="err-text">{{.}}</span>{{end}}{{with .Detail}} <span class="small muted">{{.}}</span>{{end}}</td></tr>{{end}}</tbody>
+  </table></div>
+{{else}}  <p class="empty">This kernel has no backend to check.</p>{{end}}
+  <h3 class="data-sub">Migrations</h3>
+{{if .Migrations}}  <div class="scroll"><table>
+    <thead><tr><th>Feature</th><th>File</th><th>Checksum</th><th>Applied (UTC)</th></tr></thead>
+    <tbody>{{range .Migrations}}<tr><td><b>{{.Feature}}</b></td><td class="mono">{{.File}}</td><td><span class="mono" title="{{.Checksum}}">{{hash .Checksum}}</span></td><td>{{if .AppliedAt.IsZero}}<span class="pill warn">waiting</span>{{else}}{{ts .AppliedAt}}{{end}}</td></tr>{{end}}</tbody>
+  </table></div>
+{{else}}  <p class="empty">No migration ran on this kernel.</p>{{end}}
+{{end}}
+
+{{define "d_processes"}}
+{{if .Rows}}  <div class="scroll"><table>
+    <thead><tr><th>Process</th><th>Since (UTC)</th><th>Features</th></tr></thead>
+    <tbody>{{range .Rows}}<tr><td class="mono"><b>{{.Name}}</b></td><td>{{if .Since.IsZero}}{{template "none" "not known"}}{{else}}{{ts .Since}}{{end}}</td><td>{{template "tags" .Features}}</td></tr>{{end}}</tbody>
+  </table></div>
+{{else}}  <p class="empty">This kernel runs all its features in its own process.</p>{{end}}
+  {{template "raw" .Raw}}
+{{end}}
+
+{{define "d_runners"}}
+{{if .Rows}}  <div class="scroll"><table>
+    <thead><tr><th>Runner</th><th>State</th><th>Ready</th><th class="num">Restarts</th><th>Last start (UTC)</th><th>Last error</th></tr></thead>
+    <tbody>{{range .Rows}}<tr><td><span class="mono"><span class="muted">{{.Feature}}.</span><b>{{.Name}}</b></span>{{if .Process}} <span class="small muted">in {{.Process}}</span>{{end}}</td>
+    <td><span class="cell-pills"><span class="pill {{tone .State}}">{{.State}}</span>{{if .Off}}<span class="pill off">switched off</span>{{end}}{{if .Exclusive}}<span class="pill">exclusive</span>{{end}}</span></td>
+    <td>{{template "yesno" .Ready}}{{if .Required}} <span class="small muted">needed for ready</span>{{end}}</td>
+    <td class="num">{{num .Restarts}}</td><td>{{if .LastStart.IsZero}}{{template "none" "never"}}{{else}}{{ts .LastStart}}{{end}}</td><td>{{with .LastError}}<span class="err-text">{{.}}</span>{{else}}{{template "none" "none"}}{{end}}</td></tr>{{end}}</tbody>
+  </table></div>
+{{else}}  <p class="empty">This kernel has no runners.</p>{{end}}
+  {{template "raw" .Raw}}
+{{end}}
+
+{{define "d_workflows"}}
+{{if .Rows}}  <div class="scroll"><table>
+    <thead><tr><th>Workflow</th><th>Name</th><th>Status</th><th>Started (UTC)</th><th>Ended (UTC)</th><th>Error</th></tr></thead>
+    <tbody>{{range .Rows}}<tr><td class="mono">{{.ID}}</td><td><b>{{.Name}}</b></td><td><span class="pill {{tone .Status}}">{{.Status}}</span></td><td>{{if .Start.IsZero}}{{template "none" "not known"}}{{else}}{{ts .Start}}{{end}}</td><td>{{if .End.IsZero}}{{template "none" "not ended"}}{{else}}{{ts .End}}{{end}}</td><td>{{with .Error}}<span class="err-text">{{.}}</span>{{else}}{{template "none" "none"}}{{end}}</td></tr>{{end}}</tbody>
+  </table></div>
+{{else}}  <p class="empty">This kernel has no workflows now.</p>{{end}}
+  {{template "raw" .Raw}}
+{{end}}
+
+{{define "d_catalog"}}
+{{if .Rows}}  <div class="scroll"><table>
+    <thead><tr><th>Feature</th><th>Version</th><th>State</th><th>Operations</th><th class="num">Key spaces</th></tr></thead>
+    <tbody>{{range .Rows}}<tr><td><b>{{.Name}}</b></td><td class="mono">{{or .Version "–"}}</td><td>{{if .Enabled}}<span class="pill ok">on</span>{{else}}<span class="pill off">off</span>{{end}}</td>
+    <td><span class="tags">{{range .Ops}}<span class="tag">{{.Name}}{{if not .Enabled}} (off){{end}}</span>{{end}}</span></td><td class="num">{{len .KeySpaces}}</td></tr>{{end}}</tbody>
+  </table></div>
+{{else}}  <p class="empty">This kernel has no features.</p>{{end}}
+  {{template "raw" .Raw}}
+{{end}}
+
+{{define "d_security"}}
+  <dl class="kv facts">
+    <dt>Default admin token</dt><dd>{{if .DefaultToken}}<span class="pill bad">in use</span> Anyone can read the default token. Replace it.{{else}}<span class="pill ok">not in use</span>{{end}}</dd>
+    <dt>Admin tokens</dt><dd>{{.Tokens}}</dd>
+    <dt>Tokens with all scopes</dt><dd>{{.AllScopes}}</dd>
+    <dt>Tokens with an end date</dt><dd>{{.WithExpiry}}</dd>
+    <dt>Failed admin sign-ins</dt><dd>{{.FailedSignIns}} <span class="small muted">in the last hour</span></dd>
+    <dt>Lockout</dt><dd>{{if .LockoutOn}}<span class="pill ok">on</span>{{else}}<span class="pill warn">off</span> The kernel does not block an address after failed sign-ins.{{end}}</dd>
+    <dt>Blocked addresses</dt><dd>{{if .Blocked}}{{template "tags" .Blocked}}{{else}}<span class="muted">none</span>{{end}}</dd>
+  </dl>
+{{with .Facts}}  <h3 class="data-sub">Set-up</h3>
+  <dl class="kv facts">
+    <dt>TLS</dt><dd>{{template "yesno" .TLS}}</dd>
+    <dt>Own admin address</dt><dd>{{template "yesno" .AdminSeparate}}</dd>
+    <dt>Client certificate</dt><dd>{{template "yesno" .ClientCert}}</dd>
+    <dt>Private process socket</dt><dd>{{template "yesno" .SocketPrivate}}</dd>
+    <dt>Sign-in config</dt><dd>{{template "yesno" .SignIn}}</dd>
+    <dt>Storage isolation</dt><dd>{{or .StorageIsolation "none"}}</dd>
+  </dl>{{end}}
+{{end}}
+
+{{define "d_tokens"}}
+{{if .Rows}}  <div class="scroll"><table>
+    <thead><tr><th>Token</th><th>Scopes</th><th>Last used (UTC)</th><th>Ends (UTC)</th><th>State</th></tr></thead>
+    <tbody>{{range .Rows}}<tr><td><b>{{.Name}}</b></td><td>{{template "tags" .Scopes}}</td>
+    <td>{{with .LastUsed}}{{ts .}}{{else}}<span class="muted">never</span>{{end}}{{with .LastFrom}} <span class="small muted">from {{.}}</span>{{end}}</td>
+    <td>{{with .Expires}}{{ts .}}{{else}}<span class="muted">no end date</span>{{end}}</td>
+    <td>{{if .Revoked}}<span class="pill bad">revoked</span>{{else if .Expired}}<span class="pill warn">ended</span>{{else}}<span class="pill ok">active</span>{{end}}</td></tr>{{end}}</tbody>
+  </table></div>
+  <p class="card-foot">The kernel never sends the value of a token. This page shows only the names.</p>
+{{else}}  <p class="empty">This kernel has no admin tokens.</p>{{end}}
+{{end}}
+
+{{define "d_keys"}}
+{{if .Rows}}  <div class="scroll"><table>
+    <thead><tr><th>Key</th><th>Provider</th><th>Subject</th><th>Tenant</th><th>Scopes</th><th class="num">Requests</th><th>Last used (UTC)</th><th>State</th></tr></thead>
+    <tbody>{{range .Rows}}<tr><td><b>{{.Name}}</b></td><td>{{.Provider}}</td><td class="mono">{{.Subject}}</td><td>{{or .Tenant "–"}}</td><td><span class="cell-pills">{{template "tags" .Scopes}}{{if .Operator}}<span class="pill">operator</span>{{end}}</span></td>
+    <td class="num">{{num .Requests}}</td><td>{{with .LastUsed}}{{ts .}}{{else}}<span class="muted">never</span>{{end}}</td>
+    <td>{{if .Revoked}}<span class="pill bad">revoked</span>{{else}}<span class="pill ok">active</span>{{end}}</td></tr>{{end}}</tbody>
+  </table></div>
+  <p class="card-foot">The kernel never sends a key. This page shows only the names.</p>
+{{else}}  <p class="empty">This kernel has no API keys.</p>{{end}}
+{{end}}
+
+{{define "d_limits"}}
+  <dl class="kv facts">
+    <dt>Time limit of a call</dt><dd>{{if .TimeoutMs}}{{msdur .TimeoutMs}}{{else}}<span class="muted">no limit</span>{{end}}</dd>
+    <dt>Calls at the same time</dt><dd>{{if .MaxInFlight}}at most {{.MaxInFlight}}{{else}}<span class="muted">no limit</span>{{end}}</dd>
+    <dt>Calls now</dt><dd>{{.InFlight}}</dd>
+    <dt>Rate limit</dt><dd>{{with .RateLimit}}{{if .PerSecond}}{{fnum .PerSecond}} calls a second, bursts of {{.Burst}}{{else}}<span class="pill off">off</span> for the whole kernel{{end}}{{else}}<span class="pill off">off</span>{{end}}</dd>
+  </dl>
+{{if .OpRates}}  <h3 class="data-sub">Rate limits of operations</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>Operation</th><th class="num">Calls a second</th><th class="num">Burst</th></tr></thead>
+    <tbody>{{range .OpRates}}<tr><td class="mono">{{.Op}}</td><td class="num">{{fnum .PerSecond}}</td><td class="num">{{.Burst}}</td></tr>{{end}}</tbody>
+  </table></div>
+{{else}}  <p class="hint">No operation has a rate limit of its own.</p>{{end}}
+{{end}}
+
+{{define "d_policy"}}
+  <dl class="kv facts">
+    <dt>File</dt><dd class="mono">{{or .File "none"}}</dd>
+    <dt>Loaded</dt><dd>{{with .LoadedAt}}{{ts .}} UTC{{else}}<span class="muted">never</span>{{end}}</dd>
+    <dt>Checksum</dt><dd class="mono">{{or .SHA "–"}}</dd>
+  </dl>
+{{if .Rules}}  <div class="scroll"><table>
+    <thead><tr><th>Operation</th><th>Access</th><th>Scopes needed</th></tr></thead>
+    <tbody>{{range .Rules}}<tr><td class="mono">{{.Op}}</td><td>{{with .Access}}<span class="pill">{{.}}</span>{{else}}{{template "none" "not changed"}}{{end}}</td><td>{{template "tags" .Requires}}</td></tr>{{end}}</tbody>
+  </table></div>
+{{else}}  <p class="empty">The policy changes no operation.</p>{{end}}
+{{end}}
+
+{{define "d_loglevel"}}
+  <dl class="kv facts"><dt>Log level</dt><dd><span class="pill">{{.Level}}</span></dd></dl>
+{{end}}
+
+{{define "d_audit"}}
+{{if .Rows}}  <div class="scroll tall"><table>
+    <thead><tr><th>Time (UTC)</th><th>Who</th><th>Action</th><th>Feature</th><th>Result</th><th>From</th><th>Request</th><th>Detail</th></tr></thead>
+    <tbody>{{range .Rows}}<tr><td class="nowrap">{{ts .Time}}</td><td>{{.Actor}}{{with .OnBehalf}} <span class="muted">for</span> <b>{{.}}</b>{{end}}</td><td class="mono">{{.Action}}</td><td>{{or .Feature "–"}}</td><td><span class="pill {{if eq .Outcome "ok"}}ok{{else if eq .Outcome "denied" "error"}}bad{{else}}off{{end}}">{{.Outcome}}</span></td><td class="mono">{{or .Remote "–"}}</td><td class="mono">{{or .RequestID "–"}}</td><td class="small wrap">{{range $k, $v := .Detail}}<span class="kvpair"><span class="muted">{{$k}}</span> {{$v}}</span> {{else}}–{{end}}</td></tr>{{end}}</tbody>
+  </table></div>
+  <p class="card-foot">{{if eq (len .Rows) 1}}1 event{{else}}The newest {{len .Rows}} events, newest first{{end}}.</p>
+{{else}}  <p class="empty">This kernel has no audit events yet.</p>{{end}}
+{{end}}
+
 {{define "content"}}
-<h1>{{.Src.Title}}</h1>
-{{if .Src.Note}}<p class="muted">The token of the dashboard {{.Src.Note}}.</p>{{end}}
-<div class="linkrow"><span class="muted small" id="views">Other views</span><nav class="chips" aria-labelledby="views">{{range .Names}}<a href="/data/{{.}}{{$.Query}}"{{if eq . $.What}} aria-current="true"{{end}}>{{.}}</a>{{end}}</nav></div>
-<div hx-get="/fragments/data/{{.What}}{{.Query}}" hx-trigger="every 5s" hx-swap="innerHTML">{{template "data_body" .}}</div>
+<div class="page-head">
+  <h1>{{.Src.Title}}</h1>
+  {{with .Change}}<a class="btn" href="{{.Href}}">{{template "icon" "actions"}}{{.Text}}</a>{{end}}
+</div>
+{{if .Src.Note}}<p class="muted intro">The token of the dashboard {{.Src.Note}}.</p>{{end}}
+{{if gt (len .Choices) 2}}<nav class="chips" aria-label="Kernels">{{range .Choices}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
+<div id="data-live" hx-get="/fragments/data/{{.What}}{{.Query}}" hx-trigger="every 5s" hx-swap="innerHTML">{{template "data_body" .}}</div>
+<nav class="other-views" aria-labelledby="views"><span class="muted" id="views">All admin data:</span>{{range .Names}} <a href="/data/{{.}}{{$.Query}}"{{if eq . $.What}} aria-current="page"{{end}}>{{.}}</a>{{end}}</nav>
 {{end}}

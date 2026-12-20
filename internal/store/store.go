@@ -610,15 +610,16 @@ type Silence struct {
 	Rule   string
 	Until  time.Time
 	By     string
+	Reason string
 }
 
-func (s *Store) AddSilence(ctx context.Context, kernel, rule, by string, until time.Time) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO silences (kernel, rule, until, by_user) VALUES ($1,$2,$3,$4)`, kernel, rule, until, by)
+func (s *Store) AddSilence(ctx context.Context, kernel, rule, by, reason string, until time.Time) error {
+	_, err := s.pool.Exec(ctx, `INSERT INTO silences (kernel, rule, until, by_user, reason) VALUES ($1,$2,$3,$4,$5)`, kernel, rule, until, by, reason)
 	return err
 }
 
 func (s *Store) ActiveSilences(ctx context.Context) ([]Silence, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, kernel, rule, until, by_user FROM silences WHERE until > now() ORDER BY until`)
+	rows, err := s.pool.Query(ctx, `SELECT id, kernel, rule, until, by_user, reason FROM silences WHERE until > now() ORDER BY until`)
 	if err != nil {
 		return nil, err
 	}
@@ -626,7 +627,7 @@ func (s *Store) ActiveSilences(ctx context.Context) ([]Silence, error) {
 	var out []Silence
 	for rows.Next() {
 		var x Silence
-		if err := rows.Scan(&x.ID, &x.Kernel, &x.Rule, &x.Until, &x.By); err != nil {
+		if err := rows.Scan(&x.ID, &x.Kernel, &x.Rule, &x.Until, &x.By, &x.Reason); err != nil {
 			return nil, err
 		}
 		out = append(out, x)

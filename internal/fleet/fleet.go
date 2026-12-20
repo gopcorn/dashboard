@@ -75,6 +75,7 @@ type AuditEvent struct {
 	Feature  string            `json:"feature,omitempty"`
 	Outcome  string            `json:"outcome"`
 	Remote   string            `json:"remote,omitempty"`
+	Request  string            `json:"request_id,omitempty"`
 	Detail   map[string]string `json:"detail,omitempty"`
 }
 

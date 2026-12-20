@@ -400,14 +400,14 @@ func (s *Server) liveKernel(c *Ctx) {
 
 // ---------- failures and the kernels' audit events, merged ----------
 
-func (s *Server) mergedFailures(kernel, feature string) []fleet.Failure {
+func (s *Server) mergedFailures(kernel, feature, op string) []fleet.Failure {
 	var all []fleet.Failure
 	for _, st := range s.fleet.States() {
 		if kernel != "" && st.Name != kernel {
 			continue
 		}
 		for _, f := range st.Failures {
-			if feature == "" || f.Feature == feature {
+			if (feature == "" || f.Feature == feature) && (op == "" || f.Op == op) {
 				all = append(all, f)
 			}
 		}
@@ -416,35 +416,63 @@ func (s *Server) mergedFailures(kernel, feature string) []fleet.Failure {
 	return head(all, 200)
 }
 
+// filterQuery is the query of a page filter, for the URL of its live stream.
+func filterQuery(q url.Values, keys ...string) string {
+	v := url.Values{}
+	for _, k := range keys {
+		if x := q.Get(k); x != "" {
+			v.Set(k, x)
+		}
+	}
+	return v.Encode()
+}
+
 func (s *Server) failuresPage(c *Ctx) {
 	q := c.R.URL.Query()
-	c.Render("failures", map[string]any{"Title": "Failed calls", "Failures": s.mergedFailures(q.Get("kernel"), q.Get("feature")),
-		"Kernels": s.kernelNames(), "Kernel": q.Get("kernel"), "Feature": q.Get("feature")})
+	c.Render("failures", map[string]any{"Title": "Failed calls", "Failures": s.mergedFailures(q.Get("kernel"), q.Get("feature"), q.Get("op")),
+		"Kernels": s.kernelNames(), "Kernel": q.Get("kernel"), "Feature": q.Get("feature"), "Op": q.Get("op"),
+		"LiveQuery": filterQuery(q, "kernel", "feature", "op"), "Filtered": q.Get("kernel") != "" || q.Get("feature") != "" || q.Get("op") != ""})
 }
 
 func (s *Server) liveFailures(c *Ctx) {
 	q := c.R.URL.Query()
+	filtered := q.Get("kernel") != "" || q.Get("feature") != "" || q.Get("op") != ""
 	c.live(func() string {
-		return c.fragmentHTML("failures", "failures_body", map[string]any{"Failures": s.mergedFailures(q.Get("kernel"), q.Get("feature"))})
+		return c.fragmentHTML("failures", "failures_body", map[string]any{"Failures": s.mergedFailures(q.Get("kernel"), q.Get("feature"), q.Get("op")), "Filtered": filtered})
 	})
 }
 
-func (s *Server) mergedAudit() []fleet.AuditEvent {
+// mergedAudit gives the newest audit events of the kernels. kernel keeps one kernel; action keeps the
+// actions that start with it, in any case.
+func (s *Server) mergedAudit(kernel, action string) []fleet.AuditEvent {
 	var all []fleet.AuditEvent
+	action = strings.ToLower(strings.TrimSpace(action))
 	for _, st := range s.fleet.States() {
-		all = append(all, st.Audit...)
+		if kernel != "" && st.Name != kernel {
+			continue
+		}
+		for _, e := range st.Audit {
+			if action == "" || strings.HasPrefix(strings.ToLower(e.Action), action) {
+				all = append(all, e)
+			}
+		}
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].Time.After(all[j].Time) })
 	return head(all, 200)
 }
 
 func (s *Server) kernelAuditPage(c *Ctx) {
-	c.Render("kernel_audit", map[string]any{"Title": "Kernel audit events", "Events": s.mergedAudit()})
+	q := c.R.URL.Query()
+	c.Render("kernel_audit", map[string]any{"Title": "Kernel audit events", "Events": s.mergedAudit(q.Get("kernel"), q.Get("action")),
+		"Kernels": s.kernelNames(), "Kernel": q.Get("kernel"), "Action": q.Get("action"),
+		"LiveQuery": filterQuery(q, "kernel", "action"), "Filtered": q.Get("kernel") != "" || q.Get("action") != ""})
 }
 
 func (s *Server) liveKernelAudit(c *Ctx) {
+	q := c.R.URL.Query()
+	filtered := q.Get("kernel") != "" || q.Get("action") != ""
 	c.live(func() string {
-		return c.fragmentHTML("kernel_audit", "kernel_audit_body", map[string]any{"Events": s.mergedAudit()})
+		return c.fragmentHTML("kernel_audit", "kernel_audit_body", map[string]any{"Events": s.mergedAudit(q.Get("kernel"), q.Get("action")), "Filtered": filtered})
 	})
 }
 
@@ -527,30 +555,116 @@ func (s *Server) alertRows(ctx context.Context) ([]alertRow, []store.Silence) {
 	return rows, silences
 }
 
+// alertHistory is one change of an alert rule, from the audit events of the kernels: it fired or it ended.
+type alertHistory struct {
+	Kernel, Rule, Metric, Value, State string
+	Time                               time.Time
+}
+
+// alertHistoryOf takes the alert events (alert.firing, alert.resolved) from the audit events of the kernels,
+// newest first. events holds the audit events of each kernel.
+func alertHistoryOf(events map[string][]fleet.AuditEvent, n int) []alertHistory {
+	var out []alertHistory
+	for kernel, list := range events {
+		for _, e := range list {
+			state, ok := strings.CutPrefix(e.Action, "alert.")
+			if !ok {
+				continue
+			}
+			val := e.Detail["value"]
+			if f, err := strconv.ParseFloat(val, 64); err == nil {
+				val = strconv.FormatFloat(f, 'g', 4, 64)
+			}
+			out = append(out, alertHistory{Kernel: kernel, Rule: e.Detail["rule"], Metric: e.Detail["metric"], Value: val, State: state, Time: e.Time})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if !out[i].Time.Equal(out[j].Time) {
+			return out[i].Time.After(out[j].Time)
+		}
+		return out[i].Kernel < out[j].Kernel
+	})
+	return head(out, n)
+}
+
+// alertEvents asks each kernel for its newest alert events. A kernel keeps its last 1,000 audit events.
+func (s *Server) alertEvents(ctx context.Context) map[string][]fleet.AuditEvent {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	out := map[string][]fleet.AuditEvent{}
+	for _, r := range s.fleet.FanOut(ctx, s.kernelNames(), "GET", "/admin/audit?action=alert.&limit=30", nil, "") {
+		var list []fleet.AuditEvent
+		if r.OK() && json.Unmarshal(r.Body, &list) == nil {
+			out[r.Kernel] = list
+		}
+	}
+	return out
+}
+
+// alertsData is the data of the alerts page and its fragment.
+func (s *Server) alertsData(ctx context.Context) map[string]any {
+	rows, sil := s.alertRows(ctx)
+	var firing, unreachable []alertRow
+	rules := map[string]bool{}
+	var ruleNames []string
+	for _, r := range rows {
+		switch {
+		case r.State == "unreachable":
+			unreachable = append(unreachable, r)
+			continue
+		case r.State == "firing":
+			firing = append(firing, r)
+		}
+		if !rules[r.Rule.Name] {
+			rules[r.Rule.Name] = true
+			ruleNames = append(ruleNames, r.Rule.Name)
+		}
+	}
+	sort.Strings(ruleNames)
+	until := map[string]time.Time{}
+	for _, x := range sil {
+		k := x.Kernel + "/" + x.Rule
+		if x.Until.After(until[k]) {
+			until[k] = x.Until
+		}
+	}
+	return map[string]any{"Rows": rows, "Silences": sil, "Firing": firing, "Unreachable": unreachable, "RuleNames": ruleNames,
+		"SilencedUntil": until, "History": alertHistoryOf(s.alertEvents(ctx), 30), "Kernels": s.kernelNames(), "Now": s.now()}
+}
+
 func (s *Server) alertsPage(c *Ctx) {
-	rows, sil := s.alertRows(c.R.Context())
-	c.Render("alerts", map[string]any{"Title": "Alerts", "Rows": rows, "Silences": sil})
+	data := s.alertsData(c.R.Context())
+	data["Title"] = "Alerts"
+	c.Render("alerts", data)
 }
 
 func (s *Server) alertsFragment(c *Ctx) {
-	rows, sil := s.alertRows(c.R.Context())
-	c.Fragment("alerts", "alerts_body", map[string]any{"Rows": rows, "Silences": sil})
+	c.Fragment("alerts", "alerts_body", s.alertsData(c.R.Context()))
 }
 
 func (s *Server) silenceAdd(c *Ctx) {
 	r := c.R
-	kernel, rule := r.PostFormValue("kernel"), r.PostFormValue("rule")
+	kernel, rule := r.PostFormValue("kernel"), strings.TrimSpace(r.PostFormValue("rule"))
+	reason := strings.TrimSpace(r.PostFormValue("reason"))
 	mins, _ := strconv.Atoi(r.PostFormValue("minutes"))
-	if s.fleet.Node(kernel) == nil || rule == "" || mins < 1 || mins > 7*24*60 {
+	if s.fleet.Node(kernel) == nil || rule == "" || len(rule) > 200 || mins < 1 || mins > 7*24*60 {
 		c.Error(400, "Choose a kernel, a rule and 1 minute to 7 days.")
 		return
 	}
+	if len(reason) > 300 {
+		c.Error(400, "Write a shorter reason: 300 characters at most.")
+		return
+	}
 	until := s.now().Add(time.Duration(mins) * time.Minute)
-	if err := s.st.AddSilence(r.Context(), kernel, rule, c.User.Username, until); err != nil {
+	if err := s.st.AddSilence(r.Context(), kernel, rule, c.User.Username, reason, until); err != nil {
 		c.Error(500, "Could not save the silence.")
 		return
 	}
-	c.audit("alert.silence", kernel+"/"+rule, map[string]any{"minutes": mins})
+	detail := map[string]any{"minutes": mins}
+	if reason != "" {
+		detail["reason"] = reason
+	}
+	c.audit("alert.silence", kernel+"/"+rule, detail)
 	http.Redirect(c.W, r, "/alerts", http.StatusSeeOther)
 }
 
@@ -576,7 +690,11 @@ func (s *Server) auditPage(c *Ctx) {
 	}
 	out := make([]row, len(rows))
 	for i, r := range rows {
-		out[i] = row{r, string(r.Detail)}
+		d := string(r.Detail)
+		if d == "null" || d == "{}" {
+			d = ""
+		}
+		out[i] = row{r, d}
 	}
 	c.Render("audit", map[string]any{"Title": "Dashboard audit log", "Rows": out, "Actor": q.Get("actor"), "Action": q.Get("action")})
 }
@@ -618,26 +736,6 @@ func (s *Server) dataNames() []string {
 	return out
 }
 
-type dataSection struct {
-	Kernel string
-	Result fleet.Result
-}
-
-func (s *Server) dataSections(ctx context.Context, what string, kernels []string) []dataSection {
-	src := dataSources[what]
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if len(kernels) == 0 {
-		kernels = s.kernelNames()
-	}
-	res := s.fleet.FanOut(ctx, kernels, "GET", src.Path, nil, "")
-	out := make([]dataSection, len(res))
-	for i, r := range res {
-		out[i] = dataSection{r.Kernel, r}
-	}
-	return out
-}
-
 func (s *Server) dataPage(c *Ctx) {
 	what := c.R.PathValue("what")
 	src, ok := dataSources[what]
@@ -646,8 +744,10 @@ func (s *Server) dataPage(c *Ctx) {
 		return
 	}
 	kernels := c.R.URL.Query()["kernel"]
-	c.Render("data", map[string]any{"Title": src.Title, "What": what, "Src": src, "Sections": s.dataSections(c.R.Context(), what, kernels),
-		"Query": dataQuery(kernels), "Names": s.dataNames(), "Sources": dataSources})
+	data := s.dataBody(c, what, kernels)
+	data["Title"], data["Query"], data["Names"], data["Sources"] = src.Title, dataQuery(kernels), s.dataNames(), dataSources
+	data["Choices"] = kernelChoices(what, s.kernelNames(), kernels)
+	c.Render("data", data)
 }
 
 func (s *Server) dataFragment(c *Ctx) {
@@ -656,7 +756,7 @@ func (s *Server) dataFragment(c *Ctx) {
 		http.NotFound(c.W, c.R)
 		return
 	}
-	c.Fragment("data", "data_body", map[string]any{"Sections": s.dataSections(c.R.Context(), what, c.R.URL.Query()["kernel"])})
+	c.Fragment("data", "data_body", s.dataBody(c, what, c.R.URL.Query()["kernel"]))
 }
 
 func dataQuery(kernels []string) string {

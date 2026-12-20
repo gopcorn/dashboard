@@ -291,6 +291,60 @@ dl.checks dd { line-height: 1.5; }
 .actions-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 20px; align-items: start; }
 .action-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 
+/* A column of cards with the gap of the page: for a live part that holds several cards. */
+.stack { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+@media (max-width: 899px) { .stack { gap: 16px; } }
+
+/* The data pages: a card for each kernel, side by side; one card a row when the tables are wide. */
+.page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.data-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 20px; align-items: start; }
+.data-grid.wide { grid-template-columns: minmax(0, 1fr); }
+.data-card > .card-head + .scroll { margin-top: -12px; }
+.data-card > .scroll:last-child { margin-bottom: -20px; }
+.data-card > .card-head + .note { margin-top: 4px; }
+.data-sub { font-size: 15px; margin-top: 4px; }
+dl.facts { grid-template-columns: minmax(0, 13em) minmax(0, 1fr); gap: 10px 24px; }
+.kvpair { white-space: nowrap; margin-right: 8px; }
+dl.facts dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+dl.facts dd.mono { display: block; }
+.tags { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.tag { display: inline-block; font-family: var(--mono); font-size: 13px; line-height: 1.4; padding: 1px 8px; border: 1px solid var(--control); border-radius: 999px; color: var(--ink); white-space: nowrap; }
+details.raw { border-top: 1px solid var(--line); margin: 0 -20px -8px; padding: 12px 20px 0; }
+details.raw > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--accent); }
+details.raw[open] > summary { margin-bottom: 10px; }
+.raw-json { min-width: 0; overflow-x: auto; }
+.other-views { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-top: 4px; font-size: 14px; }
+.other-views a[aria-current="page"] { color: var(--ink); font-weight: 700; }
+/* A long table keeps its head in view: the frame scrolls, and the head sticks to its top. */
+.scroll.tall { max-height: 70vh; overflow: auto; }
+.scroll.tall thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); box-shadow: inset 0 -1px 0 var(--line); }
+/* A filter bar in a card: the fields in one row that wraps. */
+.filter-card { padding-top: 16px; padding-bottom: 16px; }
+.card form.filters { flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+.card form.filters:not(.inline) input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { width: 200px; }
+.table-card > .card-head + .scroll { margin-top: -12px; }
+.table-card > .scroll:last-child, .table-card > #live:last-child > .scroll:last-child { margin-bottom: -20px; }
+.table-card > #live { display: flex; flex-direction: column; gap: 12px; }
+.table-card > #live > .scroll:first-child { margin-top: -12px; }
+td.mono, td .mono { font-size: 14px; }
+td.nowrap { white-space: nowrap; }
+.card td form.inline { align-items: center; }
+.card form > .hint { max-width: 80ch; }
+.action-card { scroll-margin-top: 80px; }
+.action-card:target { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+td.wrap { white-space: normal; overflow-wrap: anywhere; min-width: 16ch; }
+/* The alerts page: a card for each rule that fires now. */
+.alert-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; }
+.alert-card { border-left: 4px solid var(--bad); gap: 10px; }
+.alert-card.silenced { border-left-color: var(--off); }
+.alert-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.alert-title h3 { font-size: 17px; overflow-wrap: anywhere; }
+.alert-card dl.kv { gap: 4px 16px; }
+@media (max-width: 899px) {
+  .data-card > .scroll:last-child, .table-card > .scroll:last-child, .table-card > #live:last-child > .scroll:last-child { margin-bottom: -16px; }
+  details.raw { margin: 0 -16px -4px; padding: 12px 16px 0; }
+}
+
 /* An error block: a round "!" mark, then the text. passkey.js writes its messages into an empty one. */
 p.err { display: flex; align-items: flex-start; gap: 10px; padding: 12px 16px; border-radius: var(--radius-sm); border-left: 4px solid var(--bad); background: var(--bad-bg); color: var(--bad); font-weight: 600; }
 p.err::before { content: "!"; flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; background: var(--bad); color: var(--bad-bg); font-size: 14px; font-weight: 800; line-height: 20px; text-align: center; }

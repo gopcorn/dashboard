@@ -1,24 +1,77 @@
-{{define "alerts_body"}}
-{{if .Rows}}<div class="scroll"><table><thead><tr><th>Kernel</th><th>Rule</th><th>State</th><th>Watches</th><th class="num">Value</th><th class="num">Limit</th><th>Since (UTC)</th>{{if ne .User.Role "viewer"}}<th><span class="sr-only">Silence</span></th>{{end}}</tr></thead><tbody>
-{{range .Rows}}<tr>
+{{/* The alerts page. alerts_body asks for /fragments/alerts every 5 seconds: the rules that fire now, all
+     rules, the silences and the history. The form that adds a silence is outside it, so the refresh never
+     clears what a person types. */}}
+{{define "alerts_body"}}{{$op := ne .User.Role "viewer"}}
+<section class="card" aria-labelledby="firing-title">
+  <div class="card-head"><h2 id="firing-title">Firing now <span class="muted small">{{len .Firing}}</span></h2></div>
+{{if .Firing}}  <div class="alert-cards">
+{{range $i, $_ := .Firing}}{{$until := index $.SilencedUntil (printf "%s/%s" .Kernel .Rule.Name)}}
+    <article class="card alert-card{{if .Silenced}} silenced{{end}}" aria-labelledby="fa-{{$i}}">
+      <div class="alert-title">{{template "icon" "alert"}}<h3 id="fa-{{$i}}">{{.Rule.Name}}</h3><span class="pill bad">firing</span>{{if .Silenced}}<span class="pill off">silenced</span>{{end}}</div>
+      <dl class="kv">
+        <dt>Kernel</dt><dd><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a></dd>
+        <dt>Watches</dt><dd><span class="mono">{{.Rule.Metric}}</span>{{if .Rule.Feature}} of <b>{{.Rule.Feature}}</b>{{else}} of all features{{end}}</dd>
+        <dt>Value</dt><dd>{{if .Value}}<b>{{printf "%.4g" (deref .Value)}}</b>{{else}}<span class="muted">not known</span>{{end}} <span class="muted">limit {{printf "%.4g" .Rule.Above}}{{if .Rule.ForSeconds}}, for {{.Rule.ForSeconds}} s{{end}}</span></dd>
+        <dt>Since</dt><dd>{{if .Since}}{{ts (deref .Since)}} UTC <span class="muted">({{ago (deref .Since)}})</span>{{else}}<span class="muted">not known</span>{{end}}</dd>
+        {{if .Silenced}}<dt>Silenced</dt><dd>until {{ts $until}} UTC</dd>{{end}}
+      </dl>
+      {{if and $op (not .Silenced)}}<form method="post" action="/alerts/silence" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="kernel" value="{{.Kernel}}"><input type="hidden" name="rule" value="{{.Rule.Name}}"><select name="minutes" aria-label="Silence {{.Rule.Name}} on {{.Kernel}} for how long"><option value="30">30 minutes</option><option value="120">2 hours</option><option value="1440">1 day</option></select> <button class="btn">Silence</button></form>{{end}}
+    </article>
+{{end}}
+  </div>
+{{else}}  <div class="note ok" role="status">{{template "icon" "check"}}<p>No rule fires now.</p></div>{{end}}
+{{range .Unreachable}}  <div class="note bad" role="status">{{template "icon" "alert"}}<p><b>No alerts from <a href="/kernels/{{.Kernel}}">{{.Kernel}}</a>.</b> {{.Err}}. The dashboard asks again in 5 seconds.</p></div>
+{{end}}
+</section>
+
+<section class="card table-card" aria-labelledby="rules-title">
+  <div class="card-head"><h2 id="rules-title">All rules</h2></div>
+{{if .RuleNames}}  <div class="scroll"><table><thead><tr><th>Kernel</th><th>Rule</th><th>State</th><th>Watches</th><th class="num">Value</th><th class="num">Limit</th><th>Since (UTC)</th></tr></thead><tbody>
+{{range .Rows}}{{if ne .State "unreachable"}}<tr>
 <td><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a></td>
-{{if eq .State "unreachable"}}<td></td><td><span class="pill bad">unreachable</span></td><td colspan="4" class="badtext">{{.Err}}</td>{{if ne $.User.Role "viewer"}}<td></td>{{end}}
-{{else}}
-<td><b>{{.Rule.Name}}</b></td>
-<td><span class="pill a" data-a="{{.State}}">{{.State}}</span>{{if .Silenced}} <span class="pill">silenced</span>{{end}}</td>
-<td>{{.Rule.Metric}}{{if .Rule.Feature}} · {{.Rule.Feature}}{{end}}</td>
-<td class="num">{{if .Value}}{{printf "%.4g" (deref .Value)}}{{end}}</td><td class="num">{{printf "%.4g" .Rule.Above}}</td>
-<td>{{if .Since}}{{ts .Since}}{{end}}</td>
-{{if ne $.User.Role "viewer"}}<td>{{if and (eq .State "firing") (not .Silenced)}}
-<form method="post" action="/alerts/silence" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="kernel" value="{{.Kernel}}"><input type="hidden" name="rule" value="{{.Rule.Name}}"><select name="minutes" aria-label="Silence for how long"><option value="30">30 minutes</option><option value="120">2 hours</option><option value="1440">1 day</option></select> <button class="btn">Silence</button></form>{{end}}</td>{{end}}
+<td class="nowrap"><b>{{.Rule.Name}}</b></td>
+<td><span class="cell-pills"><span class="pill a {{tone .State}}" data-a="{{.State}}">{{.State}}</span>{{if .Silenced}}<span class="pill off">silenced</span>{{end}}</span></td>
+<td><span class="mono">{{.Rule.Metric}}</span>{{if .Rule.Feature}} · {{.Rule.Feature}}{{end}}</td>
+<td class="num">{{if .Value}}{{printf "%.4g" (deref .Value)}}{{else}}{{template "none" "not known"}}{{end}}</td><td class="num">{{printf "%.4g" .Rule.Above}}</td>
+<td class="nowrap">{{if .Since}}{{ts (deref .Since)}}{{else}}{{template "none" "not known"}}{{end}}</td>
+</tr>{{end}}{{end}}</tbody></table></div>
+{{else}}  <p class="empty">No kernel has alert rules. To add rules, set <code>KERNEL_ALERTS_FILE</code> on a kernel.</p>{{end}}
+</section>
+
+<section class="card table-card" aria-labelledby="silences-title">
+  <div class="card-head"><h2 id="silences-title">Silences <span class="muted small">{{len .Silences}}</span></h2></div>
+{{if .Silences}}  <div class="scroll"><table><thead><tr><th>Kernel</th><th>Rule</th><th>Until (UTC)</th><th>By</th><th>Reason</th>{{if $op}}<th><span class="sr-only">Remove</span></th>{{end}}</tr></thead><tbody>
+{{range .Silences}}<tr><td><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a></td><td class="nowrap"><b>{{.Rule}}</b></td><td class="nowrap">{{ts .Until}}</td><td>{{.By}}</td><td class="wrap">{{or .Reason "–"}}</td>{{if $op}}<td class="actions"><form method="post" action="/alerts/silence/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link">Remove</button></form></td>{{end}}</tr>{{end}}</tbody></table></div>
+{{else}}  <p class="empty">No silences now.</p>{{end}}
+  <p class="card-foot">A silence hides the alert in this dashboard only. The kernel still fires the alert and still calls its webhook.</p>
+</section>
+
+<section class="card table-card" aria-labelledby="history-title">
+  <div class="card-head"><h2 id="history-title">History</h2></div>
+{{if .History}}  <div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Kernel</th><th>Rule</th><th>Change</th><th>Watches</th><th class="num">Value</th></tr></thead><tbody>
+{{range .History}}<tr><td class="nowrap">{{ts .Time}}</td><td><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a></td><td><b>{{.Rule}}</b></td><td>{{if eq .State "firing"}}<span class="pill bad">fired</span>{{else if eq .State "resolved"}}<span class="pill ok">ended</span>{{else}}<span class="pill off">{{.State}}</span>{{end}}</td><td class="mono">{{.Metric}}</td><td class="num">{{.Value}}</td></tr>{{end}}</tbody></table></div>
+  <p class="card-foot">The history comes from the audit log of each kernel: the newest 30 changes.</p>
+{{else}}  <p class="empty">No rule fired or ended in the audit log of the kernels.</p>{{end}}
+</section>
 {{end}}
-</tr>{{end}}</tbody></table></div>
-{{else}}<p class="empty">No kernel has alert rules. To add rules, set <code>KERNEL_ALERTS_FILE</code> on a kernel.</p>{{end}}
-{{if .Silences}}<section class="card" aria-labelledby="silences"><h2 id="silences">Silences</h2><div class="scroll"><table><thead><tr><th>Kernel</th><th>Rule</th><th>Until (UTC)</th><th>By</th><th><span class="sr-only">Remove</span></th></tr></thead><tbody>
-{{range .Silences}}<tr><td>{{.Kernel}}</td><td>{{.Rule}}</td><td>{{ts .Until}}</td><td>{{.By}}</td><td>{{if ne $.User.Role "viewer"}}<form method="post" action="/alerts/silence/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link">Remove</button></form>{{end}}</td></tr>{{end}}</tbody></table></div>
-<p class="hint">A silence hides the alert in this dashboard only. The kernel still fires the alert and still calls its webhook.</p></section>{{end}}
-{{end}}
+
 {{define "content"}}
 <h1>Alerts</h1>
-<div id="live" hx-get="/fragments/alerts" hx-trigger="every 5s" hx-swap="innerHTML">{{template "alerts_body" .}}</div>
+<p class="muted intro">Each kernel checks its own alert rules. This page shows the rules of all kernels, the rules that fire now and the silences.</p>
+<div id="live" class="stack" hx-get="/fragments/alerts" hx-trigger="every 5s" hx-swap="innerHTML">{{template "alerts_body" .}}</div>
+{{if ne .User.Role "viewer"}}
+<section class="card" aria-labelledby="add-silence">
+  <h2 id="add-silence">Add a silence</h2>
+  <form method="post" action="/alerts/silence" class="filters">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Kernel <select name="kernel" required>{{range .Kernels}}<option>{{.}}</option>{{end}}</select></label>
+    <label>Rule <input name="rule" required maxlength="200" list="rule-names" autocomplete="off"></label>
+    <datalist id="rule-names">{{range .RuleNames}}<option value="{{.}}"></option>{{end}}</datalist>
+    <label>Reason <input name="reason" maxlength="300" placeholder="Planned database work"></label>
+    <label>For <select name="minutes"><option value="30">30 minutes</option><option value="120">2 hours</option><option value="1440">1 day</option><option value="10080">7 days</option></select></label>
+    <button class="btn primary">Add silence</button>
+  </form>
+  <p class="hint">The silence ends at the time you choose. You can remove it before that.</p>
+</section>
+{{end}}
 {{end}}

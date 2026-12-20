@@ -1,0 +1,1 @@
+[{"feature":"orders","name":"outbox-relay","state":"running","ready":true,"require_ready":true,"exclusive":true,"restarts":0,"last_start":"2026-12-20T11:22:21Z"},{"feature":"wallet","name":"ledger-sync","state":"backing_off","ready":false,"restarts":4,"last_error":"dial tcp 10.0.0.7:5432: connection refused","last_start":"2026-12-20T11:40:02Z"}]

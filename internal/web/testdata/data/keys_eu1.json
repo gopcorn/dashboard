@@ -1,0 +1,1 @@
+[{"name":"partner-acme","provider":"apikey","subject":"acme-sync","tenant":"acme","scopes":["orders:read","wallet:read"],"last_used":"2026-12-20T14:47:47.882075Z","requests":1204},{"name":"ci-bot","provider":"apikey","subject":"ci","scopes":["read"],"operator":true,"requests":0,"revoked":true}]

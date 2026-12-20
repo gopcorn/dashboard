@@ -1,15 +1,23 @@
 {{define "failures_body"}}
-{{if .Failures}}<div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Kernel</th><th>Operation</th><th class="num">Status</th><th>Code</th><th class="num">Took</th><th>Caller</th><th>Tenant</th><th>Request</th></tr></thead><tbody>
-{{range .Failures}}<tr><td>{{ts .Time}}</td><td><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a></td><td>{{.Feature}}.{{.Op}}</td><td class="num badtext">{{.Status}}</td><td>{{.Code}}</td><td class="num">{{ms .DurationMs}}</td><td>{{.Caller}}</td><td>{{.Tenant}}</td><td><code>{{.RequestID}}</code></td></tr>{{end}}</tbody></table></div>
-{{else}}<p class="empty">No failed calls since the dashboard connected. A failed call has status 500 or more.</p>{{end}}
+{{if .Failures}}<div class="scroll tall"><table><thead><tr><th>Time (UTC)</th><th>Kernel</th><th>Operation</th><th class="num">Status</th><th>Code</th><th class="num">Took</th><th>Caller</th><th>Tenant</th><th>Request</th></tr></thead><tbody>
+{{range .Failures}}<tr><td class="nowrap">{{ts .Time}}</td><td><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a></td><td><a class="op-link mono" href="/operations/{{.Feature}}/{{.Op}}?kernel={{.Kernel}}"><span class="op-feature">{{.Feature}}.</span>{{.Op}}</a></td><td class="num"><span class="pill bad">{{.Status}}</span></td><td class="mono">{{or .Code "–"}}</td><td class="num">{{ms .DurationMs}}</td><td>{{.Caller}}</td><td>{{or .Tenant "–"}}</td><td class="mono">{{or .RequestID "–"}}</td></tr>{{end}}</tbody></table></div>
+<p class="card-foot">{{len .Failures}} {{if eq (len .Failures) 1}}failed call{{else}}failed calls{{end}}, newest first. The list updates live.</p>
+{{else}}<p class="empty">{{if .Filtered}}No failed call matches the filter. <a href="/failures">Show all failed calls</a>{{else}}No failed calls since the dashboard connected. A failed call has status 500 or more.{{end}}</p>{{end}}
 {{end}}
 {{define "content"}}
 <h1>Failed calls</h1>
-<form method="get" class="filters">
-  <label>Kernel <select name="kernel"><option value="">All</option>{{range .Kernels}}<option {{if eq . $.Kernel}}selected{{end}}>{{.}}</option>{{end}}</select></label>
-  <label>Feature <input name="feature" value="{{.Feature}}" size="14"></label>
+<p class="muted intro">The last 200 calls with status 500 or more, from every kernel. The dashboard keeps no bodies and no error text.</p>
+<section class="card filter-card" aria-label="Filter">
+<form method="get" action="/failures" class="filters">
+  <label>Kernel <select name="kernel"><option value="">All kernels</option>{{range .Kernels}}<option{{if eq . $.Kernel}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Feature <input name="feature" value="{{.Feature}}" autocomplete="off" spellcheck="false" placeholder="Any feature"></label>
+  <label>Operation <input name="op" value="{{.Op}}" autocomplete="off" spellcheck="false" placeholder="Any operation"></label>
   <button class="btn">Filter</button>
+  {{if .Filtered}}<a class="clear-link" href="/failures">Clear the filter</a>{{end}}
 </form>
-<div id="live" hx-ext="sse" sse-connect="/live/failures?kernel={{.Kernel}}&amp;feature={{.Feature}}" sse-swap="update">{{template "failures_body" .}}</div>
-<p class="muted small">This page shows the last 200 calls with status 500 or more, from every kernel. The dashboard keeps no bodies and no error text.</p>
+</section>
+<section class="card table-card" aria-labelledby="failures-title">
+  <div class="card-head"><h2 id="failures-title">Failed calls</h2><span class="live-note muted small">Live</span></div>
+  <div id="live" hx-ext="sse" sse-connect="/live/failures{{with .LiveQuery}}?{{.}}{{end}}" sse-swap="update">{{template "failures_body" .}}</div>
+</section>
 {{end}}
