@@ -320,25 +320,42 @@ type featureRow struct {
 }
 
 type kernelView struct {
-	Row      fleetRow
-	Features []featureRow
-	Failures []fleet.Failure
-	Audit    []fleet.AuditEvent
+	Row                   fleetRow // with the marks "differs", against the whole fleet
+	Features              []featureRow
+	Failures              []fleet.Failure
+	Audit                 []fleet.AuditEvent
+	CallsTrend, C5Trend   []float64 // one point a second, the last 2 minutes
+	MajVersion, MajConfig string    // what most kernels run
+	OOB                   bool      // the live stream draws it: the tiles and the lower cards swap out of band
+}
+
+// buildKernel makes the view of one kernel from the states of the whole fleet, so that the marks "differs"
+// compare it with the other kernels, as on the fleet page.
+func buildKernel(states []fleet.State, name string, now time.Time) (*kernelView, bool) {
+	fv := buildFleet(states, now)
+	for _, r := range fv.Rows {
+		if r.S.Name != name {
+			continue
+		}
+		st := r.S
+		v := &kernelView{Row: r, MajVersion: fv.MajVersion, MajConfig: fv.MajConfig}
+		for _, f := range st.Snap.Features {
+			v.Features = append(v.Features, featureRow{f, st.Rates[f.Name]})
+		}
+		h := [][]fleet.Point{st.History}
+		v.CallsTrend = sumTrend(h, trendPoints, func(p fleet.Point) float64 { return p.Rate.Calls })
+		v.C5Trend = sumTrend(h, trendPoints, func(p fleet.Point) float64 { return p.Rate.C5 })
+		v.Failures, v.Audit = head(st.Failures, 15), head(st.Audit, 15)
+		return v, true
+	}
+	return nil, false
 }
 
 func (s *Server) kernelView(name string) (*kernelView, bool) {
-	n := s.fleet.Node(name)
-	if n == nil {
+	if s.fleet.Node(name) == nil {
 		return nil, false
 	}
-	st := n.State()
-	fv := buildFleet([]fleet.State{st}, s.now())
-	v := &kernelView{Row: fv.Rows[0]}
-	for _, f := range st.Snap.Features {
-		v.Features = append(v.Features, featureRow{f, st.Rates[f.Name]})
-	}
-	v.Failures, v.Audit = head(st.Failures, 15), head(st.Audit, 15)
-	return v, true
+	return buildKernel(s.fleet.States(), name, s.now())
 }
 
 func head[T any](x []T, n int) []T {
@@ -348,13 +365,21 @@ func head[T any](x []T, n int) []T {
 	return x
 }
 
+// The page of one kernel. The live stream draws the header, the tiles, the features and the latest failures
+// and audit events again every second. The history card reads the database: it comes with the page only.
 func (s *Server) kernelPage(c *Ctx) {
 	v, ok := s.kernelView(c.R.PathValue("name"))
 	if !ok {
 		c.Error(404, "There is no kernel with this name.")
 		return
 	}
-	c.Render("kernel", map[string]any{"Title": v.Row.S.Name, "V": v, "Name": v.Row.S.Name})
+	name := v.Row.S.Name
+	h, err := s.historyView(c.R.Context(), c.R.URL.Query(), "/kernels/"+url.PathEscape(name), name)
+	if err != nil {
+		s.log.Error("kernel: history", "kernel", name, "err", err)
+	}
+	h.Scope = "History" + strings.TrimPrefix(h.Scope, name) // the page names the kernel already: "History", "History / orders"
+	c.Render("kernel", map[string]any{"Title": name, "V": v, "Name": name, "H": h, "HistoryErr": err != nil})
 }
 
 func (s *Server) liveKernel(c *Ctx) {
@@ -364,7 +389,11 @@ func (s *Server) liveKernel(c *Ctx) {
 		return
 	}
 	c.live(func() string {
-		v, _ := s.kernelView(name)
+		v, ok := s.kernelView(name)
+		if !ok {
+			return `<p class="err">This kernel is no longer in the fleet. <a href="/">Go to the fleet</a>.</p>`
+		}
+		v.OOB = true
 		return c.fragmentHTML("kernel", "kernel_body", map[string]any{"V": v, "Name": name})
 	})
 }

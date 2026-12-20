@@ -125,6 +125,35 @@ ul.list { list-style: none; margin: -12px -20px -20px; padding: 0; }
 @media (max-width: 1099px) {
   .fleet-grid > #live > .attention, .fleet-grid > .changes { grid-column: 1 / -1; }
 }
+/* The kernel page. The header card holds the live part (#live: name, status, reason, version, config) and the
+   links to the data pages. The tiles and the lower cards are swapped out of band by the same stream. */
+.kernel-page, .kernel-lower { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.view > .crumb + .kernel-page { margin-top: -12px; }
+.kernel-head { gap: 16px; }
+.kernel-head > #live { gap: 12px; }
+.kernel-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.kernel-title h1 { overflow-wrap: anywhere; }
+.kernel-title .pill { font-size: 15px; padding: 3px 10px; }
+.kernel-reason { padding-top: 10px; padding-bottom: 10px; }
+.kernel-facts { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0; }
+.kernel-facts > div { display: flex; align-items: baseline; gap: 10px; }
+.kernel-facts dt { font-size: 14px; color: var(--muted); }
+.kernel-facts dd { margin: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kernel-drift { color: var(--text-2); }
+.kernel-meta { display: flex; flex-wrap: wrap; gap: 2px 0; overflow-wrap: anywhere; }
+.kernel-meta > span + span::before { content: "·"; margin: 0 8px; color: var(--faint); }
+.kernel-links { padding-top: 16px; border-top: 1px solid var(--line); }
+.tiles.kernel-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+/* A label on two lines must not move the trend line: the line and the text under it sit at the bottom. */
+.kernel-tiles .tile .trend { margin-top: auto; }
+@media (max-width: 1199px) { .tiles.kernel-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 559px) { .tiles.kernel-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kernel-lower .card > .card-head + .scroll { margin-top: -12px; }
+.kernel-lower .card > .scroll:last-child { margin-bottom: -20px; }
+td.link-cell { white-space: nowrap; text-align: right; }
+@media (max-width: 899px) {
+  .kernel-lower .card > .scroll:last-child { margin-bottom: -16px; }
+}
 /* An error block: a round "!" mark, then the text. passkey.js writes its messages into an empty one. */
 p.err { display: flex; align-items: flex-start; gap: 10px; padding: 12px 16px; border-radius: var(--radius-sm); border-left: 4px solid var(--bad); background: var(--bad-bg); color: var(--bad); font-weight: 600; }
 p.err::before { content: "!"; flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; background: var(--bad); color: var(--bad-bg); font-size: 14px; font-weight: 800; line-height: 20px; text-align: center; }
