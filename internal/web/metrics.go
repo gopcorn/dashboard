@@ -425,6 +425,8 @@ type linesInput struct {
 	Last   string // the time of the newest point
 	Fmt    func(float64) string
 	Marks  []chartMark
+	Ghost  *ghostLine // a thin grey line behind the others (24 hours ago), or nil
+	Shapes bool       // the newest point of each series has its own shape (shapeOf), not a circle
 }
 
 // drawLines draws several lines on one scale, in the style of drawChart: the same grid, axes, marks and
@@ -448,9 +450,14 @@ func drawLines(c linesInput) template.HTML {
 		class string
 		name  string
 		v     float64
+		ghost bool
+		k     int // the index of the series
 	}
 	var ends []end
-	for _, s := range c.Series {
+	if g := drawGhost(&b, c.Ghost, y); g != nil { // behind the other lines
+		ends = append(ends, end{x: g.x, y: g.y, class: "ghost", name: c.Ghost.Name, ghost: true})
+	}
+	for k, s := range c.Series {
 		var line strings.Builder
 		flush := func() {
 			if pts := strings.TrimSpace(line.String()); pts != "" {
@@ -471,7 +478,7 @@ func drawLines(c linesInput) template.HTML {
 		}
 		flush()
 		if last >= 0 {
-			ends = append(ends, end{x: c.X[last], y: y(s.V[last]), class: s.Class, name: s.Name, v: s.V[last]})
+			ends = append(ends, end{x: c.X[last], y: y(s.V[last]), class: s.Class, name: s.Name, v: s.V[last], k: k})
 		}
 	}
 	b.WriteString(`</svg>`)
@@ -483,7 +490,13 @@ func drawLines(c linesInput) template.HTML {
 		fmt.Fprintf(&b, `<svg class="mark" x="%.2f%%" y="%d" overflow="visible"><title>%s</title><polygon points="-6,10 6,10 0,0"/></svg>`, m.X*100, chartBase+2, esc(m.Title))
 	}
 	for _, e := range ends {
-		fmt.Fprintf(&b, `<circle class="last %s" cx="%.2f%%" cy="%.1f" r="4"><title>%s: %s at %s UTC</title></circle>`, esc(e.class), e.x*100, e.y, esc(e.name), esc(c.Fmt(e.v)), esc(c.Last))
+		switch {
+		case e.ghost: // the grey line has a label and no point
+		case c.Shapes:
+			fmt.Fprintf(&b, `<svg class="last %s" x="%.2f%%" y="%.1f" overflow="visible"><title>%s: %s at %s UTC</title>%s</svg>`, esc(e.class), e.x*100, e.y, esc(e.name), esc(c.Fmt(e.v)), esc(c.Last), shapeOf(e.k))
+		default:
+			fmt.Fprintf(&b, `<circle class="last %s" cx="%.2f%%" cy="%.1f" r="4"><title>%s: %s at %s UTC</title></circle>`, esc(e.class), e.x*100, e.y, esc(e.name), esc(c.Fmt(e.v)), esc(c.Last))
+		}
 	}
 	// The direct labels sit above the newest points, left of them, at least 15 px apart.
 	labels := make([]end, len(ends))
@@ -574,12 +587,13 @@ type metricsQuery struct {
 	Range, Kernel, Op string // Kernel: a name or allKernels
 	Feature, Q, Code  string // the filters of the table
 	Sort, Dir         string
+	Compare           string // compareNone, compareYesterday or compareKernels
 }
 
 // href is the page with this state.
 func (m metricsQuery) href() string {
 	v := url.Values{"range": {m.Range}, "kernel": {m.Kernel}}
-	for k, x := range map[string]string{"op": m.Op, "feature": m.Feature, "q": m.Q, "code": m.Code} {
+	for k, x := range map[string]string{"op": m.Op, "feature": m.Feature, "q": m.Q, "code": m.Code, "compare": m.Compare} {
 		if x != "" {
 			v.Set(k, x)
 		}
@@ -589,6 +603,17 @@ func (m metricsQuery) href() string {
 		v.Set("dir", m.Dir)
 	}
 	return "/metrics?" + v.Encode()
+}
+
+// csvHref is the CSV export of the same scope and filters, without the sort and the comparison.
+func (m metricsQuery) csvHref() string {
+	v := url.Values{"range": {m.Range}, "kernel": {m.Kernel}}
+	for k, x := range map[string]string{"op": m.Op, "feature": m.Feature, "q": m.Q, "code": m.Code} {
+		if x != "" {
+			v.Set(k, x)
+		}
+	}
+	return "/metrics.csv?" + v.Encode()
 }
 
 // with returns the href after a change.
@@ -606,6 +631,9 @@ type metricsTiles struct {
 	P50, P95, P99 pctView
 	Slowest       string
 	Coarse        bool
+
+	// The change against the same range 24 hours ago, with compare=yesterday.
+	CallsD, ErrD, P50D, P95D, P99D, SlowD deltaView
 }
 
 // sortLink is the link in the head of a sortable column.
@@ -645,6 +673,16 @@ type metricsView struct {
 
 	Codes    []metricsCodeRow
 	CodesAll int64
+
+	CSVHref      string
+	CompareChips []rangeChip
+	Compare      string // compareNone, compareYesterday or compareKernels
+	PrevNote     string // with compare=yesterday: what the data of 24 hours ago covers
+	PrevHas      bool   // the same range 24 hours ago has calls
+
+	KernelRows    []kernelRow // with compare=kernels
+	KernelCharts  []historyChart
+	KernelsHidden int // kernels that the charts leave out (only the busiest 8 are drawn)
 }
 
 // maxRestarts is the most restarts that the list under the charts shows.
@@ -659,6 +697,14 @@ func (s *Server) metricsView(ctx context.Context, q url.Values) (metricsView, er
 	v := metricsView{Range: rng, Kernels: s.kernelNames(), Enabled: s.cfg.HistoryOn}
 	mq := metricsQuery{Range: rng.Key, Kernel: q.Get("kernel"), Feature: q.Get("feature"), Q: strings.TrimSpace(q.Get("q")), Code: q.Get("code")}
 	mq.Sort, mq.Dir = parseSort(q.Get("sort"), q.Get("dir"))
+	var err error
+	if mq.Compare, err = parseCompare(q.Get("compare"), mq.Kernel); err != nil {
+		return v, err
+	}
+	if mq.Compare == compareKernels {
+		mq.Kernel = allKernels
+	}
+	v.Compare = mq.Compare
 	switch {
 	case mq.Kernel == allKernels:
 	case mq.Kernel == "" && len(v.Kernels) > 0:
@@ -680,6 +726,15 @@ func (s *Server) metricsView(ctx context.Context, q url.Values) (metricsView, er
 		v.Scope = v.Kernel
 	}
 	v.ShowAll = mq.with(func(m *metricsQuery) { m.Op = "" })
+	v.CSVHref = mq.csvHref()
+	for _, c := range []struct{ key, label string }{{compareNone, "No comparison"}, {compareYesterday, "Compare with 24 hours ago"}, {compareKernels, "Compare kernels"}} {
+		v.CompareChips = append(v.CompareChips, rangeChip{Label: c.label, Current: c.key == mq.Compare, Href: mq.with(func(m *metricsQuery) {
+			m.Compare = c.key
+			if c.key == compareKernels {
+				m.Kernel = allKernels
+			}
+		})})
+	}
 	v.ClearHref = mq.with(func(m *metricsQuery) { m.Feature, m.Q, m.Code = "", "", "" }) + "#ops"
 	for _, r := range metricsRanges {
 		v.Chips = append(v.Chips, rangeChip{Label: r.Label, Href: mq.with(func(m *metricsQuery) { m.Range = r.Key }), Current: r.Key == rng.Key})
@@ -708,31 +763,46 @@ func (s *Server) metricsView(ctx context.Context, q url.Values) (metricsView, er
 	step := store.OpStep(rng.D)
 	v.Step = metricsStepText(step)
 
-	// The three reads run at the same time: the charts, the operations of the scope, the kernel samples.
+	// The reads run at the same time: the charts, the operations of the scope, the kernel samples, and
+	// what the comparison needs.
 	rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	var (
-		wg         sync.WaitGroup
-		pts        []store.OpPoint
-		totals     []store.OpTotal
-		ksamples   []store.KernelSample
-		e1, e2, e3 error
+		pts, prevPts, kpts []store.OpPoint
+		totals, prevTot    []store.OpTotal
+		ksamples           []store.KernelSample
 	)
-	wg.Add(3)
-	go func() {
-		defer wg.Done()
-		pts, e1 = s.st.OpSeries(rctx, store.OpFilter{Kernel: v.Kernel, Feature: opFeature, Op: opName}, from, now, step)
-	}()
-	go func() {
-		defer wg.Done()
-		totals, e2 = s.st.OpTotals(rctx, store.OpFilter{Kernel: v.Kernel}, from, now)
-	}()
-	go func() {
-		defer wg.Done()
-		ksamples, e3 = s.st.KernelSamples(rctx, v.Kernel, from, now)
-	}()
+	opF := store.OpFilter{Kernel: v.Kernel, Feature: opFeature, Op: opName}
+	reads := []func() error{
+		func() (err error) { pts, err = s.st.OpSeries(rctx, opF, from, now, step); return },
+		func() (err error) {
+			totals, err = s.st.OpTotals(rctx, store.OpFilter{Kernel: v.Kernel}, from, now)
+			return
+		},
+		func() (err error) { ksamples, err = s.st.KernelSamples(rctx, v.Kernel, from, now); return },
+	}
+	switch mq.Compare {
+	case compareYesterday:
+		reads = append(reads,
+			func() (err error) {
+				prevPts, err = s.st.OpSeries(rctx, opF, from.Add(-day), now.Add(-day), step)
+				return
+			},
+			func() (err error) { prevTot, err = s.st.OpTotals(rctx, opF, from.Add(-day), now.Add(-day)); return })
+	case compareKernels:
+		reads = append(reads, func() (err error) { kpts, err = s.st.OpSeriesByKernel(rctx, opF, from, now, step); return })
+	}
+	errs := make([]error, len(reads))
+	var wg sync.WaitGroup
+	for i, read := range reads {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs[i] = read()
+		}()
+	}
 	wg.Wait()
-	for _, err := range []error{e1, e2, e3} {
+	for _, err := range errs {
 		if err != nil {
 			return v, err
 		}
@@ -781,7 +851,22 @@ func (s *Server) metricsView(ctx context.Context, q url.Values) (metricsView, er
 	v.Tiles = metricsTiles{Calls: sum.Calls, Rate: perSecond(sum.Calls, tspan), Err: share(sum.E5, sum.Calls), Err4: share(sum.E4, sum.Calls),
 		High: highErrorRate(sum.Calls, sum.E5), P50: pctOf(sum.Buckets, sum.Bounds, 0.5), P95: pctOf(sum.Buckets, sum.Bounds, 0.95),
 		P99: pctOf(sum.Buckets, sum.Bounds, 0.99), Coarse: sum.Coarse}
-	v.Tiles.Slowest, _ = slowestBucket(sum.Buckets, sum.Bounds)
+	var slowRank int
+	v.Tiles.Slowest, slowRank = slowestBucket(sum.Buckets, sum.Bounds)
+	if mq.Compare == compareYesterday {
+		prev := sumTotals(prevTot)
+		pspan := covered(from.Add(-day), now.Add(-day), prev.First, prev.Last)
+		v.PrevHas = prev.Calls > 0
+		t := &v.Tiles
+		t.CallsD = callsDelta(t.Rate, perSecond(prev.Calls, pspan), prev.Calls)
+		t.ErrD = errorDelta(t.Err, share(prev.E5, prev.Calls), prev.Calls)
+		t.P50D = latencyDelta(t.P50, pctOf(prev.Buckets, prev.Bounds, 0.5))
+		t.P95D = latencyDelta(t.P95, pctOf(prev.Buckets, prev.Bounds, 0.95))
+		t.P99D = latencyDelta(t.P99, pctOf(prev.Buckets, prev.Bounds, 0.99))
+		ptext, prank := slowestBucket(prev.Buckets, prev.Bounds)
+		t.SlowD = bucketDelta(slowRank, prank, ptext)
+		v.PrevNote = prevNote(prev.Calls, pspan, rng.D)
+	}
 	v.Codes, v.CodesAll = topCodes(scoped, maxCodes)
 	for i := range v.Codes {
 		code := v.Codes[i].Code
@@ -801,12 +886,29 @@ func (s *Server) metricsView(ctx context.Context, q url.Values) (metricsView, er
 		return v, nil
 	}
 	v.HasData = true
-	v.Charts = metricsCharts(pts, ksamples, restarts, from, now, step, rng, v.Scope, mq.Op)
+	var prev []store.OpPoint
+	if mq.Compare == compareYesterday {
+		prev = shiftPoints(prevPts, day)
+	}
+	v.Charts = metricsCharts(pts, prev, ksamples, restarts, from, now, step, rng, v.Scope, mq.Op)
+	if mq.Compare == compareKernels {
+		var by map[string][]store.OpPoint
+		v.KernelRows, by = kernelRows(kpts)
+		for i := range v.KernelRows {
+			name := v.KernelRows[i].Name
+			v.KernelRows[i].Href = mq.with(func(m *metricsQuery) { m.Kernel, m.Compare = name, compareNone })
+			if !v.KernelRows[i].Charted {
+				v.KernelsHidden++
+			}
+		}
+		v.KernelCharts = kernelCharts(v.KernelRows, by, from, now, step, rng, mq.Op, restartMarks(restarts, from, now))
+	}
 	return v, nil
 }
 
 // metricsCharts draws the four charts: latency, calls, errors and alerts.
-func metricsCharts(pts []store.OpPoint, ksamples []store.KernelSample, restarts []restartRow, from, now time.Time, step time.Duration, rng metricsRange, scope, op string) []historyChart {
+// prev are the points of 24 hours ago, shifted by 24 hours, for the grey lines; nil for none.
+func metricsCharts(pts, prev []store.OpPoint, ksamples []store.KernelSample, restarts []restartRow, from, now time.Time, step time.Duration, rng metricsRange, scope, op string) []historyChart {
 	span := now.Sub(from)
 	frac := func(t time.Time) float64 { return math.Min(1, math.Max(0, float64(t.Sub(from))/float64(span))) }
 	n := len(pts)
@@ -816,10 +918,7 @@ func metricsCharts(pts []store.OpPoint, ksamples []store.KernelSample, restarts 
 		xs[i] = frac(p.T.Add(step / 2))
 		breaks[i] = i > 0 && p.T.Sub(pts[i-1].T) > step*3/2
 	}
-	var marks []chartMark
-	for _, r := range restarts {
-		marks = append(marks, chartMark{X: frac(r.At.Add(time.Minute / 2)), Title: r.At.UTC().Format("15:04") + " UTC: " + r.Kernel + " restarted"})
-	}
+	marks := restartMarks(restarts, from, now)
 	restartText := ""
 	switch len(marks) {
 	case 0:
@@ -856,7 +955,11 @@ func metricsCharts(pts []store.OpPoint, ksamples []store.KernelSample, restarts 
 			}
 		}
 	}
-	topLat := niceSeconds(hiLat)
+	latGhost := ghostOf(prev, from, now, step, func(p store.OpPoint) (float64, bool) {
+		v, _, ok := store.Percentile(p.Buckets, p.Bounds, 0.95)
+		return v, ok && len(p.Bounds) > 0
+	})
+	topLat := niceSeconds(math.Max(hiLat, ghostMax(latGhost)))
 	nowP := func(s lineSeries) string {
 		for i := n - 1; i >= 0; i-- {
 			if s.Has[i] {
@@ -872,7 +975,7 @@ func metricsCharts(pts []store.OpPoint, ksamples []store.KernelSample, restarts 
 	latChart := historyChart{Title: "Latency", Now: "p50 " + nowP(lat[0]) + " · p95 " + nowP(lat[1]) + " · p99 " + nowP(lat[2]), SVG: drawLines(linesInput{
 		Label: fmt.Sprintf("Latency, %s, %s: p50 now %s, p95 now %s, p99 now %s, highest p99 %s.%s%s", rng.Long, where, nowP(lat[0]), nowP(lat[1]), nowP(lat[2]), fmtDur(hiLat), latNote, restartText),
 		X:     xs, Break: breaks, Series: lat[:], Top: topLat, YLabel: [3]string{"0", fmtBound(topLat / 2), fmtBound(topLat)},
-		XLabel: labels, Last: lastAt, Fmt: fmtDur, Marks: marks,
+		XLabel: labels, Last: lastAt, Fmt: fmtDur, Marks: marks, Ghost: latGhost,
 	})}
 
 	// Calls a second.
@@ -887,16 +990,18 @@ func metricsCharts(pts []store.OpPoint, ksamples []store.KernelSample, restarts 
 		hiCalls = math.Max(hiCalls, calls[i])
 		hiErr = math.Max(hiErr, math.Max(e5.V[i], e4.V[i]))
 	}
-	topCalls, topErr := niceMax(hiCalls), niceMax(hiErr)
+	callsGhost := ghostOf(prev, from, now, step, func(p store.OpPoint) (float64, bool) { return p.Rate(), p.SpanSeconds > 0 })
+	errGhost := ghostOf(prev, from, now, step, func(p store.OpPoint) (float64, bool) { return float64(p.E5) / p.SpanSeconds, p.SpanSeconds > 0 })
+	topCalls, topErr := niceMax(math.Max(hiCalls, ghostMax(callsGhost))), niceMax(math.Max(hiErr, ghostMax(errGhost)))
 	callsChart := historyChart{Title: "Calls a second", Now: "now " + fmtRate(calls[n-1]), High: fmtRate(hiCalls), SVG: drawChart(chartInput{
 		Class: "calls", Title: "Calls a second", X: xs, V: calls, Break: breaks, Top: topCalls,
-		YLabel: [3]string{"0", axisNum(topCalls / 2), axisNum(topCalls)}, XLabel: labels, Last: lastAt, Marks: marks,
+		YLabel: [3]string{"0", axisNum(topCalls / 2), axisNum(topCalls)}, XLabel: labels, Last: lastAt, Marks: marks, Ghost: callsGhost,
 		Label: fmt.Sprintf("Calls a second, %s, %s: now %s, highest %s.%s", rng.Long, where, fmtRate(calls[n-1]), fmtRate(hiCalls), restartText),
 	})}
 	errChart := historyChart{Title: "Errors a second", Now: "5xx " + fmtRate(e5.V[n-1]) + " · 4xx " + fmtRate(e4.V[n-1]), High: fmtRate(hiErr), SVG: drawLines(linesInput{
 		Label: fmt.Sprintf("Errors a second, %s, %s: server errors (5xx) now %s, client errors (4xx) now %s, highest %s.%s", rng.Long, where, fmtRate(e5.V[n-1]), fmtRate(e4.V[n-1]), fmtRate(hiErr), restartText),
 		X:     xs, Break: breaks, Series: []lineSeries{e5, e4}, Top: topErr, YLabel: [3]string{"0", axisNum(topErr / 2), axisNum(topErr)},
-		XLabel: labels, Last: lastAt, Fmt: fmtRate, Marks: marks,
+		XLabel: labels, Last: lastAt, Fmt: fmtRate, Marks: marks, Ghost: errGhost,
 	})}
 
 	// Alerts firing, from the kernel samples.
@@ -922,7 +1027,61 @@ func metricsCharts(pts []store.OpPoint, ksamples []store.KernelSample, restarts 
 			Label: fmt.Sprintf("Alerts firing, %s, %s: now %s, highest %s.%s", rng.Long, strings.TrimSuffix(where, ", "+op), cur, fmtCount(hi), restartText),
 		})
 	}
+	if prev != nil {
+		// The accessible names say what the grey lines show.
+		for _, c := range []struct {
+			ch    *historyChart
+			g     *ghostLine
+			what  string
+			value func(float64) string
+		}{{&latChart, latGhost, "p95", fmtDur}, {&callsChart, callsGhost, "calls a second", fmtRate}, {&errChart, errGhost, "server errors a second", fmtRate}} {
+			txt := " A grey dashed line shows " + c.what + " 24 hours ago"
+			if c.g == nil {
+				txt = " There is no data 24 hours ago."
+			} else {
+				txt += ", highest " + c.value(ghostMax(c.g)) + "."
+			}
+			c.ch.SVG = withLabelSuffix(c.ch.SVG, txt)
+		}
+	}
 	return []historyChart{latChart, callsChart, errChart, alertsChart}
+}
+
+// withLabelSuffix adds text to the end of the aria-label of a chart.
+func withLabelSuffix(svg template.HTML, text string) template.HTML {
+	s := string(svg)
+	i := strings.Index(s, `aria-label="`)
+	if i < 0 {
+		return svg
+	}
+	j := strings.Index(s[i+len(`aria-label="`):], `"`)
+	if j < 0 {
+		return svg
+	}
+	at := i + len(`aria-label="`) + j
+	return template.HTML(s[:at] + template.HTMLEscapeString(text) + s[at:])
+}
+
+// restartMarks are the marks of the restarts on the time axis.
+func restartMarks(restarts []restartRow, from, now time.Time) []chartMark {
+	span := now.Sub(from)
+	var marks []chartMark
+	for _, r := range restarts {
+		x := math.Min(1, math.Max(0, float64(r.At.Add(time.Minute/2).Sub(from))/float64(span)))
+		marks = append(marks, chartMark{X: x, Title: r.At.UTC().Format("15:04") + " UTC: " + r.Kernel + " restarted"})
+	}
+	return marks
+}
+
+// prevNote says what the data of the same range 24 hours ago covers, when it does not cover it all.
+func prevNote(calls int64, span, d time.Duration) string {
+	switch {
+	case calls <= 0:
+		return "No data 24 hours ago. The tiles and the charts have nothing to compare with."
+	case span < d-2*time.Minute:
+		return "The data of 24 hours ago covers only " + fmtSpan(span) + " of " + fmtSpan(d) + ". The grey lines have gaps, and the tiles compare with that part only."
+	}
+	return ""
 }
 
 // fmtCount writes a whole number of things.
@@ -936,6 +1095,9 @@ func (s *Server) metricsPage(c *Ctx) {
 	switch {
 	case err == errNoKernel:
 		c.Error(404, "There is no kernel with this name.")
+		return
+	case err == errBadCompare:
+		c.Error(400, "The page cannot compare this. Use compare=yesterday, or compare=kernels with All kernels.")
 		return
 	case err != nil:
 		s.log.Error("metrics", "err", err)

@@ -8,15 +8,16 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gopcorn/dashboard/internal/auth"
 	"github.com/gopcorn/dashboard/internal/config"
 	"github.com/gopcorn/dashboard/internal/fleet"
 	"github.com/gopcorn/dashboard/internal/store"
+	"github.com/gopcorn/dashboard/internal/testdb"
 )
 
 // These tests need a PostgreSQL database that they may fill: set DASHBOARD_TEST_DATABASE_URL.
@@ -28,10 +29,13 @@ func testServer(t *testing.T) (*httptest.Server, *store.Store) {
 // testServerWith is testServer with a fleet that the test made.
 func testServerWith(t *testing.T, fl *fleet.Fleet) (*httptest.Server, *store.Store) {
 	t.Helper()
-	dbURL := os.Getenv("DASHBOARD_TEST_DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("DASHBOARD_TEST_DATABASE_URL is not set")
-	}
+	return testServerAt(t, fl, nil)
+}
+
+// testServerAt is testServerWith with a clock (nil = the real one).
+func testServerAt(t *testing.T, fl *fleet.Fleet, now func() time.Time) (*httptest.Server, *store.Store) {
+	t.Helper()
+	dbURL := testdb.URL(t, "web") // its own database: the store tests empty the tables of theirs
 	ctx := context.Background()
 	st, err := store.Open(ctx, dbURL)
 	if err != nil {
@@ -48,6 +52,9 @@ func testServerWith(t *testing.T, fl *fleet.Fleet) (*httptest.Server, *store.Sto
 	srv, err := New(cfg, st, fl, policy, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if now != nil {
+		srv.now = now
 	}
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)

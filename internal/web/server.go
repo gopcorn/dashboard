@@ -68,6 +68,7 @@ type Server struct {
 	finfo    featureInfoCache // the rollouts and tenant switches of the features, as the kernels told them last
 	kcache   kernelCache      // short-lived GET answers of the kernels, for the operations pages
 	flashKey []byte           // signs the flash cookie (flash.go)
+	stripC   stripCache       // the metrics strip of the fleet page, kept for 30 seconds
 }
 
 // New builds the server.
@@ -126,12 +127,14 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /live/kernel-audit", s.page(RoleViewer, true, s.liveKernelAudit))
 	m.HandleFunc("GET /alerts", s.page(RoleViewer, true, s.alertsPage))
 	m.HandleFunc("GET /fragments/alerts", s.page(RoleViewer, true, s.alertsFragment))
-	m.HandleFunc("GET /fragments/rail", s.page(RoleViewer, false, s.railFragment))       // it refuses a one-time password itself, without a redirect that htmx would swap in
-	m.HandleFunc("GET /fragments/changes", s.page(RoleViewer, false, s.changesFragment)) // the same
+	m.HandleFunc("GET /fragments/rail", s.page(RoleViewer, false, s.railFragment))           // it refuses a one-time password itself, without a redirect that htmx would swap in
+	m.HandleFunc("GET /fragments/changes", s.page(RoleViewer, false, s.changesFragment))     // the same
+	m.HandleFunc("GET /fragments/metrics-strip", s.page(RoleViewer, false, s.stripFragment)) // the same
 	m.HandleFunc("POST /alerts/silence", s.page(RoleOperator, true, s.silenceAdd))
 	m.HandleFunc("POST /alerts/silence/{id}/delete", s.page(RoleOperator, true, s.silenceDelete))
 	m.HandleFunc("GET /history", s.page(RoleViewer, true, s.historyPage))
 	m.HandleFunc("GET /metrics", s.page(RoleViewer, true, s.metricsPage))
+	m.HandleFunc("GET /metrics.csv", s.page(RoleViewer, true, s.metricsCSV))
 	m.HandleFunc("GET /audit", s.page(RoleViewer, true, s.auditPage))
 	m.HandleFunc("GET /data/{what}", s.page(RoleViewer, true, s.dataPage))
 	m.HandleFunc("GET /fragments/data/{what}", s.page(RoleViewer, true, s.dataFragment))

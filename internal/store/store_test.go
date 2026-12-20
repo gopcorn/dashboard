@@ -4,19 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gopcorn/dashboard/internal/testdb"
 )
 
 // These tests need a PostgreSQL database that they may fill: set DASHBOARD_TEST_DATABASE_URL.
 func testStore(t *testing.T) *Store {
 	t.Helper()
-	url := os.Getenv("DASHBOARD_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("DASHBOARD_TEST_DATABASE_URL is not set")
-	}
+	url := testdb.URL(t, "store") // its own database: the web tests empty the tables of theirs
 	ctx := context.Background()
 	s, err := Open(ctx, url)
 	if err != nil {

@@ -232,6 +232,35 @@ func TestOpSamplesStoreAndQuery(t *testing.T) {
 		}
 	}
 
+	// One series for each kernel: sorted by kernel and time; the late minute adds a's failed read (60 s
+	// extra) to a only, and c's other bounds stay c's own (not coarse).
+	byK, err := s.OpSeriesByKernel(ctx, OpFilter{Op: "buy"}, from, late, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, p := range byK {
+		keys = append(keys, fmt.Sprintf("%s@%d:%d/%.0f", p.Kernel, int(p.T.Sub(base)/time.Minute), p.Calls, p.SpanSeconds))
+	}
+	if got := fmt.Sprint(keys); got != "[a@0:10/60 a@1:10/60 a@2:10/60 a@3:10/60 a@4:10/60 a@5:10/60 a@6:10/60 a@7:10/60 a@8:10/60 a@9:10/60 a@20:240/120 "+
+		"b@0:5/60 b@1:5/60 b@2:5/60 b@3:5/60 b@4:5/60 b@5:5/60 b@6:5/60 b@7:5/60 b@8:5/60 b@9:5/60 c@20:6/60]" {
+		t.Errorf("series by kernel = %s", got)
+	}
+	if c := byK[len(byK)-1]; c.Coarse || fmt.Sprint(c.Bounds, c.Buckets) != "[0.005 1] [3 2 1]" || c.Feature != "" {
+		t.Errorf("kernel c = %+v", c)
+	}
+	// One series for each operation, in five minute steps; codes stay with their operation.
+	byOp, err := s.OpSeriesByOp(ctx, OpFilter{Kernel: "a"}, from, to, 5*time.Minute)
+	if err != nil || len(byOp) != 4 {
+		t.Fatalf("series by op = %+v %v", byOp, err)
+	}
+	if p := byOp[0]; p.Feature != "shop" || p.Op != "browse" || p.Calls != 500 || len(p.Codes) != 0 || p.Kernel != "" {
+		t.Errorf("browse = %+v", p)
+	}
+	if p := byOp[2]; p.Op != "buy" || p.Calls != 50 || fmt.Sprint(p.Codes) != "map[409 insufficient_funds:10 503 ledger_unavailable:5]" {
+		t.Errorf("buy = %+v", p)
+	}
+
 	// Retention: rows older than the days are deleted, newer rows stay.
 	if err := s.Prune(ctx, base.Add(24*time.Hour+5*time.Minute), 1); err != nil {
 		t.Fatal(err)

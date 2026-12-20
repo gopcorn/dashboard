@@ -78,11 +78,36 @@
 {{else}}<p class="empty">No changes yet. The audit log shows each change that a person makes here.</p>{{end}}
 </section>{{end}}
 
+{{/* metrics_strip is the inside of the metrics card: the last hour of the whole fleet, from the stored
+     minutes. It reads the database, so the live stream does not draw it: htmx asks for
+     /fragments/metrics-strip when the page loads and then every 60 seconds. The server keeps the answer
+     for 30 seconds, for all viewers. */}}
+{{define "metrics_strip"}}{{with .S}}
+  <div class="card-head"><h2 id="strip-title">Metrics, last hour</h2><a href="{{$.OpenHref}}">Open metrics</a></div>
+{{if .Err}}<p class="err">The dashboard cannot read the metrics now. It tries again in 60 seconds.</p>
+{{else if not .HasData}}<p class="empty">{{if .Enabled}}No metrics in the last hour yet. The dashboard reads the metrics of each kernel once a minute.{{else}}History is switched off, so the dashboard stores no metrics.{{end}}</p>
+{{else}}<dl class="strip">
+  <div><dt>Calls</dt><dd>{{num .Calls}}</dd><span class="muted small"><span class="num">{{rate .Rate}}</span> a second over {{.Covered}}</span></div>
+  <div><dt>Error rate (5xx)</dt><dd>{{share .ErrRate}}{{if .High}}<span class="pill bad">high</span>{{end}}</dd></div>
+  <div><dt>p95</dt><dd title="{{.P95.Note}}">{{nbsp .P95.Text}}</dd></div>
+  <div><dt>Slowest bucket reached</dt><dd>{{nbsp .Slowest}}</dd></div>
+  <div class="strip-spark"><dt>Calls a second, each minute</dt><dd>{{stripSpark .Spark .SparkOK "Calls a second of the fleet in each minute of the last hour"}}</dd></div>
+</dl>
+<ul class="strip-ops">
+  <li>Slowest operation: {{with .SlowOp}}<a class="mono" href="{{.Href}}">{{.Label}}</a> <span class="muted">({{.Value}})</span>{{else}}<span class="muted">no operation has 20 calls or more.</span>{{end}}</li>
+  <li>Most server errors: {{with .ErrOp}}<a class="mono" href="{{.Href}}">{{.Label}}</a> <span class="muted">({{.Value}})</span>{{else}}<span class="muted">no server errors.</span>{{end}}</li>
+</ul>{{end}}
+{{end}}{{end}}
+
 {{define "content"}}
 <h1>Fleet</h1>
 <div class="fleet-grid">
 <div id="live" hx-ext="sse" sse-connect="/live/fleet" sse-swap="update">{{template "fleet_body" .}}</div>
 {{template "changes_card" .}}
+<section class="card metrics-strip" aria-labelledby="strip-title" hx-get="/fragments/metrics-strip" hx-trigger="load, every 60s" hx-swap="innerHTML">
+  <div class="card-head"><h2 id="strip-title">Metrics, last hour</h2><a href="/metrics?kernel=all&amp;range=1h">Open metrics</a></div>
+  <p class="hint">The metrics of the last hour load in a moment.</p>
+</section>
 <p class="muted small fleet-note">Updates arrive live from every kernel, once a second.</p>
 </div>
 {{end}}

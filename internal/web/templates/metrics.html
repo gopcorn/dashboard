@@ -11,11 +11,15 @@
     <form method="get" action="/metrics" class="inline">
       <input type="hidden" name="range" value="{{.Q.Range}}">
       {{with .Q.Op}}<input type="hidden" name="op" value="{{.}}">{{end}}
+      {{if eq .Compare "yesterday"}}<input type="hidden" name="compare" value="yesterday">{{end}}
       <label>Kernel <select name="kernel"><option value="all"{{if not $.M.Kernel}} selected{{end}}>All kernels</option>{{range .Kernels}}<option{{if eq . $.M.Kernel}} selected{{end}}>{{.}}</option>{{end}}</select></label>
       <button class="btn">Show</button>
     </form>
     {{if .Op}}<p class="filter-chip">Showing only <b class="mono">{{.Op}}</b>. <a href="{{.ShowAll}}">Show all</a></p>{{end}}
+    <a class="btn" href="{{.CSVHref}}" download>{{template "icon" "download"}}Download CSV</a>
   </div>
+  <nav class="chips compare-chips" aria-label="Compare">{{range .CompareChips}}<a class="chip" href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
+  {{with .PrevNote}}<p class="hint">{{.}}</p>{{end}}
   {{if not .Enabled}}<div class="banner warn">{{template "icon" "info"}}<p>History is switched off. The setting <code>DASHBOARD_HISTORY=off</code> stops it, and with it the reads of the kernel metrics. The page shows only the minutes that the dashboard stored before.</p></div>{{end}}
 </section>
 
@@ -25,23 +29,27 @@
     <span class="label">Calls</span>
     <div class="tile-value"><span class="value">{{num .Tiles.Calls}}</span></div>
     <span class="sub"><span class="num">{{rate .Tiles.Rate}}</span> a second over {{.Covered}}</span>
+    {{template "delta" .Tiles.CallsD}}
   </div>
   <div class="tile{{if .Tiles.High}} bad{{end}}">
     <span class="label">Error rate</span>
     <div class="tile-value"><span class="value">{{share .Tiles.Err}}</span>{{if .Tiles.High}}<span class="pill bad">high</span>{{end}}</div>
     <span class="sub">Server errors (5xx). Client errors (4xx): <span class="num">{{share .Tiles.Err4}}</span></span>
+    {{template "delta" .Tiles.ErrD}}
   </div>
-  {{template "pct_tile" (list "p50" .Tiles.P50.Text .Tiles.P50.Note)}}
-  {{template "pct_tile" (list "p95" .Tiles.P95.Text .Tiles.P95.Note)}}
-  {{template "pct_tile" (list "p99" .Tiles.P99.Text .Tiles.P99.Note)}}
+  {{template "pct_tile" (list "p50" .Tiles.P50.Text .Tiles.P50.Note .Tiles.P50D.Arrow .Tiles.P50D.Text)}}
+  {{template "pct_tile" (list "p95" .Tiles.P95.Text .Tiles.P95.Note .Tiles.P95D.Arrow .Tiles.P95D.Text)}}
+  {{template "pct_tile" (list "p99" .Tiles.P99.Text .Tiles.P99.Note .Tiles.P99D.Arrow .Tiles.P99D.Text)}}
   <div class="tile">
     <span class="label">Slowest bucket reached</span>
     <div class="tile-value"><span class="value">{{nbsp .Tiles.Slowest}}</span></div>
     <span class="sub">The slowest calls took this long.</span>
+    {{template "delta" .Tiles.SlowD}}
   </div>
 </section>
 {{end}}
 
+{{if eq .Compare "kernels"}}{{template "kernels_card" .}}{{else}}
 <section class="card metrics-charts" aria-labelledby="charts-title">
   <div class="card-head"><h2 id="charts-title">Latency, calls and alerts</h2><span class="muted small">{{.Step}} Times are in UTC.</span></div>
   {{if .HasData}}
@@ -58,16 +66,10 @@
     <li><svg class="legend-key line p99" width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><line x1="2" y1="6" x2="24" y2="6"/></svg>p99, a dotted line</li>
     <li><svg class="legend-key line c5" width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><line x1="2" y1="6" x2="24" y2="6"/></svg>5xx, a solid line</li>
     <li><svg class="legend-key line c4" width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><line x1="2" y1="6" x2="24" y2="6"/></svg>4xx, a dashed line</li>
+    {{if eq .Compare "yesterday"}}<li><svg class="legend-key line ghost" width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><line x1="2" y1="6" x2="24" y2="6"/></svg>yesterday, a thin grey dashed line: the same time of day 24 hours ago (p95, calls, 5xx)</li>{{end}}
     <li><svg class="legend-key mark" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><polygon points="2,13 14,13 8,3"/></svg>A kernel restart. The list under the charts names each one.</li>
   </ul>
-  <section class="history-changes" aria-labelledby="restarts-title">
-    <h3 id="restarts-title">Kernel restarts in this range</h3>
-    {{if .Restarts}}<ol class="change-list">{{range .Restarts}}
-      <li><time class="num" datetime="{{iso .At}}">{{ts .At}} UTC</time><span><b>{{.Kernel}}</b> restarted: {{.What}}.</span></li>{{end}}
-    </ol>
-    {{if .MoreRestarts}}<p class="hint">The list shows the newest {{len .Restarts}}.</p>{{end}}
-    {{else}}<p class="hint">No kernel restarts in this range.</p>{{end}}
-  </section>
+  {{template "restarts" .}}
   {{else}}
   <div class="empty"><p><b>{{if .Op}}{{.Op}} has no calls in this range.{{else}}No samples in this range yet.{{end}}</b></p>
     <p>{{if and .Op (not .Newest.IsZero)}}Choose a longer range, or show all operations.{{else if not .Newest.IsZero}}The newest stored minute of {{.Scope}} is {{ts .Newest}} UTC. Choose a longer range.{{else if not .Enabled}}History is switched off, so the dashboard does not read the metrics of the kernels.{{else}}The dashboard reads the metrics of each kernel once a minute, at second 55. It needs two reads for a difference, so the first row comes at the end of the first full minute after the dashboard starts. The token of each kernel needs the scope <code>metrics</code>.{{end}}</p>
@@ -77,8 +79,10 @@
     <p>Each stored row is what one operation of one kernel did in one minute: the growth of the kernel counters between two reads. The first minute after a dashboard start has no data, because the first read has nothing to compare with.</p>
     <p>Percentiles come from the latency buckets of the kernels, not from single calls. <b>≈</b> marks a value that the page estimates inside its bucket. <b>&gt;</b> marks a value above the last bucket bound. The time of a call is the whole call, with kernel refusals (some at 0 s) and nested calls.</p>
     <p>{{if not .Kernel}}For All kernels the page adds up the buckets and the counts of all kernels, and then finds the percentiles from the sums. It never averages the percentiles of the kernels. {{end}}The error rate counts server errors (status 500 and up). The page marks it as high at 5% or more of at least 20 calls. Rates divide by the time that the stored minutes cover.</p>
+    {{if eq .Compare "yesterday"}}<p>The comparison reads the same range 24 hours earlier, with the same kernel and operation, and moves it by 24 hours, so both sit at the same time of day. The latency chart shows the p95 of 24 hours ago, and the errors chart shows its server errors. The tiles call a change of less than 5% "about the same". The error rate also needs a change of 0.1 percentage point. The alerts chart has no comparison.</p>{{end}}
   </div>
 </section>
+{{end}}
 
 <section class="card metrics-ops" id="ops" aria-labelledby="ops-title">
   <div class="card-head"><h2 id="ops-title">Operations</h2><span class="muted small">{{if eq (len .Ops) .OpsAll}}{{.OpsAll}} with calls in this range{{else}}{{len .Ops}} of {{.OpsAll}}{{end}}</span></div>
@@ -138,4 +142,56 @@
     <span class="label">{{index . 0}}</span>
     <div class="tile-value"><span class="value">{{index . 1}}</span></div>
     <span class="sub">{{index . 2}}</span>
+    {{if index . 4}}<span class="sub delta">{{with index . 3}}<span class="delta-arrow" aria-hidden="true">{{.}}</span> {{end}}{{index . 4}}</span>{{end}}
   </div>{{end}}
+
+{{/* delta is the change of a tile against 24 hours ago, in words; the arrow only helps the eye. */}}
+{{define "delta"}}{{if .Text}}<span class="sub delta">{{with .Arrow}}<span class="delta-arrow" aria-hidden="true">{{.}}</span> {{end}}{{.Text}}</span>{{end}}{{end}}
+
+{{define "restarts"}}<section class="history-changes" aria-labelledby="restarts-title">
+    <h3 id="restarts-title">Kernel restarts in this range</h3>
+    {{if .Restarts}}<ol class="change-list">{{range .Restarts}}
+      <li><time class="num" datetime="{{iso .At}}">{{ts .At}} UTC</time><span><b>{{.Kernel}}</b> restarted: {{.What}}.</span></li>{{end}}
+    </ol>
+    {{if .MoreRestarts}}<p class="hint">The list shows the newest {{len .Restarts}}.</p>{{end}}
+    {{else}}<p class="hint">No kernel restarts in this range.</p>{{end}}
+  </section>{{end}}
+
+{{/* kernels_card compares the kernels: one line for each of the busiest 8, and a table of all. */}}
+{{define "kernels_card"}}<section class="card metrics-charts kernel-compare" aria-labelledby="kcompare-title">
+  <div class="card-head"><h2 id="kcompare-title">Kernels side by side</h2><span class="muted small">{{.Step}} Times are in UTC.</span></div>
+  {{if .KernelRows}}
+  {{if .KernelsHidden}}<p class="hint">The charts show the 8 busiest kernels. {{.KernelsHidden}} more {{if eq .KernelsHidden 1}}kernel has{{else}}kernels have{{end}} calls in this range. The table shows all of them.</p>{{end}}
+  <div class="charts">{{range $i, $c := .KernelCharts}}
+    <figure class="kchart-{{$i}}">
+      <figcaption><b>{{.Title}}</b> <span class="muted">highest <span class="num">{{.High}}</span></span></figcaption>
+      {{.SVG}}
+    </figure>{{end}}
+  </div>
+  <ul class="legend" aria-label="Legend">{{range .KernelRows}}{{if .Charted}}
+    <li><svg class="legend-key line {{.Class}}" width="40" height="14" viewBox="0 0 40 14" aria-hidden="true"><line x1="2" y1="7" x2="28" y2="7"/><svg class="last {{.Class}}" x="34" y="7" overflow="visible">{{shape .Class}}</svg></svg><span class="mono">{{.Name}}</span></li>{{end}}{{end}}
+    <li><svg class="legend-key mark" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><polygon points="2,13 14,13 8,3"/></svg>A kernel restart</li>
+  </ul>
+  <div class="scroll"><table class="kernel-table">
+  <thead><tr><th>Kernel</th><th class="num">Calls</th><th class="num">Error rate</th><th class="num">p50</th><th class="num">p95</th><th class="num">p99</th><th>Compared with the others</th></tr></thead>
+  <tbody>{{range .KernelRows}}
+  <tr>
+    <td><a class="mono" href="{{.Href}}">{{.Name}}</a>{{if not .Charted}} <span class="muted small">not in the charts</span>{{end}}</td>
+    <td class="num">{{num .Calls}}</td>
+    <td class="num">{{share .Err}}</td>
+    <td class="num" title="{{.P50.Note}}">{{.P50.Text}}</td>
+    <td class="num" title="{{.P95.Note}}">{{.P95.Text}}</td>
+    <td class="num" title="{{.P99.Note}}">{{.P99.Text}}</td>
+    <td>{{if .Slower}}<span class="pill warn">slower than the others</span>{{else if lt .Calls 100}}<span class="muted small">too few calls to compare</span>{{else}}<span class="muted small">no mark</span>{{end}}</td>
+  </tr>{{end}}
+  </tbody></table></div>
+  {{template "restarts" .}}
+  {{else}}
+  <div class="empty"><p><b>No kernel has calls in this range.</b></p><p>Choose a longer range.</p></div>
+  {{end}}
+  <div class="card-foot metrics-notes">
+    <p>Each line is one kernel. The lines differ by their dash pattern and by the shape of the newest point, and each line has its name at its end. A kernel with no calls in a step has no point there, so its line has a gap.</p>
+    <p>The percentiles of each kernel come from the buckets of that kernel only, added up over the range. The error rate counts server errors (status 500 and up).</p>
+    <p>The mark <b>slower than the others</b> follows one rule: the kernel has at least 100 calls in the range, and its p95 is at least 1.5 times the median p95 of the other kernels that have at least 100 calls. A p95 above the last bucket bound counts as that bound. With only one such kernel, no kernel gets the mark.</p>
+  </div>
+</section>{{end}}

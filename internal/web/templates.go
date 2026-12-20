@@ -103,16 +103,17 @@ var funcs = template.FuncMap{
 		}
 		return out
 	},
-	"contains": contains,
-	"iso":      func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
-	"spark":    spark,
-	"trend":    trend,
-	"json":     renderJSON,
-	"dur":      fmtDur,                                                                // a time in seconds, in words
-	"upto":     upTo,                                                                  // a percentile, which is the upper bound of a latency bucket
-	"share":    fmtShare,                                                              // a share of 0 to 1, in percent
-	"bound":    fmtBound,                                                              // a bucket bound in seconds, in words
-	"fnum":     func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }, // a number as it is: 20, 0.5
+	"contains":   contains,
+	"iso":        func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+	"spark":      spark,
+	"trend":      trend,
+	"stripSpark": stripSpark,
+	"json":       renderJSON,
+	"dur":        fmtDur,                                                                // a time in seconds, in words
+	"upto":       upTo,                                                                  // a percentile, which is the upper bound of a latency bucket
+	"share":      fmtShare,                                                              // a share of 0 to 1, in percent
+	"bound":      fmtBound,                                                              // a bucket bound in seconds, in words
+	"fnum":       func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }, // a number as it is: 20, 0.5
 	// scale is a bar length of 0 to 100 on a bar that is of units long. A length that is not 0 stays at least 1 unit.
 	"scale": func(v float64, of int) float64 {
 		if v <= 0 {
@@ -124,6 +125,11 @@ var funcs = template.FuncMap{
 	"div1000": func(v float64) float64 { return v / 1000 }, // milliseconds to seconds
 	"joined":  func(s []string) string { return strings.Join(s, ", ") },
 	"plural":  plural,
+	"shape": func(class string) template.HTML { // the shape of the newest point of a kernel line: "k3"
+		k := 0
+		fmt.Sscanf(class, "k%d", &k)
+		return template.HTML(shapeOf(k))
+	},
 }
 
 // fmtUptime writes how long a kernel is up: "3d 4h", "2h 5m", "4m 10s".

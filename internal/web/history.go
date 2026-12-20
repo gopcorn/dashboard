@@ -211,6 +211,7 @@ type chartInput struct {
 	XLabel [3]string
 	Last   string // the time of the newest point, for its hover text
 	Marks  []chartMark
+	Ghost  *ghostLine // a thin grey line behind the chart (24 hours ago), or nil
 }
 
 // The chart in pixels. The SVG has no viewBox, so a text stays 13px at every width. The line sits in an
@@ -226,7 +227,7 @@ const (
 // the newest point and the marks of the changes. Colours come from the class through currentColor.
 func drawChart(c chartInput) template.HTML {
 	esc := template.HTMLEscapeString
-	y := func(v float64) float64 { return chartBase - v/c.Top*(chartBase-chartTop) }
+	y := func(v float64) float64 { return chartBase - math.Min(v, c.Top)/c.Top*(chartBase-chartTop) }
 	mid := (chartTop + chartBase) / 2.0
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg class="hchart %s" width="100%%" height="%d" role="img" aria-label="%s">`, esc(c.Class), chartHeight, esc(c.Label))
@@ -237,6 +238,7 @@ func drawChart(c chartInput) template.HTML {
 	for _, m := range c.Marks {
 		fmt.Fprintf(&b, `<line class="mark-line" x1="%.1f" x2="%.1f" y1="%d" y2="%d" vector-effect="non-scaling-stroke"/>`, m.X*chartInnerW, m.X*chartInnerW, chartTop, chartBase)
 	}
+	ghostEnd := drawGhost(&b, c.Ghost, y) // behind the area and the line
 	// One area and one line for each run of points with no gap.
 	start := 0
 	for i := 1; i <= len(c.V); i++ {
@@ -260,8 +262,22 @@ func drawChart(c chartInput) template.HTML {
 	for _, m := range c.Marks {
 		fmt.Fprintf(&b, `<svg class="mark" x="%.2f%%" y="%d" overflow="visible"><title>%s</title><polygon points="-6,10 6,10 0,0"/></svg>`, m.X*100, chartBase+2, esc(m.Title))
 	}
+	curY := math.NaN()
 	if n := len(c.V); n > 0 {
-		fmt.Fprintf(&b, `<circle class="last" cx="%.2f%%" cy="%.1f" r="4.5"><title>%s: %s at %s UTC</title></circle>`, c.X[n-1]*100, y(c.V[n-1]), esc(c.Title), fmtRate(c.V[n-1]), esc(c.Last))
+		curY = y(c.V[n-1])
+		fmt.Fprintf(&b, `<circle class="last" cx="%.2f%%" cy="%.1f" r="4.5"><title>%s: %s at %s UTC</title></circle>`, c.X[n-1]*100, curY, esc(c.Title), fmtRate(c.V[n-1]), esc(c.Last))
+	}
+	if ghostEnd != nil {
+		// The label of the grey line goes above its newest point, or below it when the newest point of
+		// the chart is near.
+		ly := math.Max(ghostEnd.y-8, 13)
+		if !math.IsNaN(curY) && math.Abs(ly-curY) < 14 {
+			ly = math.Min(ghostEnd.y+17, chartBase-4)
+			if math.Abs(ly-curY) < 14 {
+				ly = math.Max(curY-14, 13)
+			}
+		}
+		fmt.Fprintf(&b, `<text class="dlab ghost" x="%.2f%%" dx="-10" y="%.1f" text-anchor="end">%s</text>`, ghostEnd.x*100, ly, esc(c.Ghost.Name))
 	}
 	ty := chartHeight - 6
 	fmt.Fprintf(&b, `<text class="xlab" x="0" y="%d">%s</text>`, ty, esc(c.XLabel[0]))

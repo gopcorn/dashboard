@@ -89,6 +89,8 @@ type OpFilter struct{ Kernel, Feature, Op string }
 
 // OpPoint is the sum of the operation samples in one step, over the kernels and operations of the filter.
 type OpPoint struct {
+	Kernel      string    // set by OpSeriesByKernel only
+	Feature, Op string    // set by OpSeriesByOp only
 	T           time.Time // the start of the step
 	SpanSeconds float64   // the time that the point covers: the step, plus the extra time of reads that failed
 	Calls       int64
@@ -132,6 +134,23 @@ func OpStep(d time.Duration) time.Duration {
 // (0 = OpStep of the range) over the kernels, features and operations of the filter. Steps with no calls
 // have no point. The database adds the bucket arrays; take percentiles from the sums, never average them.
 func (s *Store) OpSeries(ctx context.Context, f OpFilter, from, to time.Time, step time.Duration) ([]OpPoint, error) {
+	return s.opSeries(ctx, f, from, to, step, nil)
+}
+
+// OpSeriesByKernel is OpSeries with one series for each kernel: the points come sorted by kernel and
+// time, and each has its Kernel set.
+func (s *Store) OpSeriesByKernel(ctx context.Context, f OpFilter, from, to time.Time, step time.Duration) ([]OpPoint, error) {
+	return s.opSeries(ctx, f, from, to, step, []string{"kernel"})
+}
+
+// OpSeriesByOp is OpSeries with one series for each operation: the points come sorted by feature, op
+// and time, and each has its Feature and Op set.
+func (s *Store) OpSeriesByOp(ctx context.Context, f OpFilter, from, to time.Time, step time.Duration) ([]OpPoint, error) {
+	return s.opSeries(ctx, f, from, to, step, []string{"feature", "op"})
+}
+
+// opSeries is OpSeries with a series for each value of the columns group (nil, kernel, or feature and op).
+func (s *Store) opSeries(ctx context.Context, f OpFilter, from, to time.Time, step time.Duration, group []string) ([]OpPoint, error) {
 	if step <= 0 {
 		step = OpStep(to.Sub(from))
 	}
@@ -143,6 +162,16 @@ func (s *Store) OpSeries(ctx context.Context, f OpFilter, from, to time.Time, st
 		return nil, err
 	}
 	where, args := opWhere(f, from, to, step.Seconds())
+	// g is the list of group columns with a comma after it; spg is the same for the extra time, which
+	// is found per kernel first.
+	g, spg := "", "kernel, "
+	for _, c := range group {
+		g += c + ", "
+		if c != "kernel" {
+			spg += c + ", "
+		}
+	}
+	using := g + "t"
 	// Each part reads op_samples itself: a CTE that two parts read is materialized, and then the
 	// database cannot read it in parallel.
 	t := "date_bin(make_interval(secs => $1), minute, TIMESTAMPTZ 'epoch')"
@@ -154,29 +183,29 @@ func (s *Store) OpSeries(ctx context.Context, f OpFilter, from, to time.Time, st
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // a read-only transaction
 	rows, err := tx.Query(ctx, `WITH m AS (
-			SELECT minute, bounds_id, sum(calls)::bigint AS calls, sum(errors_4xx)::bigint AS e4, sum(errors_5xx)::bigint AS e5,
+			SELECT `+g+`minute, bounds_id, sum(calls)::bigint AS calls, sum(errors_4xx)::bigint AS e4, sum(errors_5xx)::bigint AS e5,
 				sum(sum_seconds) AS ss, bool_or(restarted) AS restarted, `+bucketSums(n)+` AS buckets
-			FROM op_samples WHERE `+where+` GROUP BY minute, bounds_id
+			FROM op_samples WHERE `+where+` GROUP BY `+g+`minute, bounds_id
 		), s AS (
-			SELECT `+t+` AS t, bounds_id, sum(calls)::bigint AS calls, sum(e4)::bigint AS e4, sum(e5)::bigint AS e5,
+			SELECT `+g+t+` AS t, bounds_id, sum(calls)::bigint AS calls, sum(e4)::bigint AS e4, sum(e5)::bigint AS e5,
 				sum(ss) AS ss, bool_or(restarted) AS restarted, `+bucketSums(n)+` AS buckets
-			FROM m GROUP BY 1, 2
+			FROM m GROUP BY `+g+`t, bounds_id
 		), c AS (
-			SELECT t, bounds_id, jsonb_object_agg(k, n) AS codes
-			FROM (SELECT `+t+` AS t, bounds_id, e.key AS k, sum(e.value::bigint) AS n
-				FROM op_samples, jsonb_each_text(codes) AS e WHERE `+where+` AND codes <> '{}'::jsonb GROUP BY 1, 2, 3) z
-			GROUP BY t, bounds_id
+			SELECT `+g+`t, bounds_id, jsonb_object_agg(k, n) AS codes
+			FROM (SELECT `+g+t+` AS t, bounds_id, e.key AS k, sum(e.value::bigint) AS n
+				FROM op_samples, jsonb_each_text(codes) AS e WHERE `+where+` AND codes <> '{}'::jsonb GROUP BY `+g+`t, bounds_id, k) z
+			GROUP BY `+g+`t, bounds_id
 		), sp AS (
-			SELECT t, max(extra) AS extra FROM (
-				SELECT t, kernel, sum(greatest(span - 60, 0)) AS extra
-				FROM (SELECT `+t+` AS t, kernel, minute, max(span_seconds) AS span FROM op_samples
-					WHERE `+where+` AND span_seconds > 60 GROUP BY 1, 2, 3) m
-				GROUP BY t, kernel) k
-			GROUP BY t
+			SELECT `+g+`t, max(extra) AS extra FROM (
+				SELECT `+spg+`t, sum(greatest(span - 60, 0)) AS extra
+				FROM (SELECT `+spg+t+` AS t, minute, max(span_seconds) AS span FROM op_samples
+					WHERE `+where+` AND span_seconds > 60 GROUP BY `+spg+`t, minute) m
+				GROUP BY `+spg+`t) k
+			GROUP BY `+g+`t
 		)
-		SELECT s.t, ob.bounds, s.calls, s.e4, s.e5, s.ss, s.restarted, s.buckets, coalesce(c.codes, '{}'::jsonb), coalesce(sp.extra, 0)
-		FROM s LEFT JOIN c USING (t, bounds_id) LEFT JOIN sp USING (t) JOIN op_bounds ob ON ob.id = s.bounds_id
-		ORDER BY s.t, s.bounds_id`, args...)
+		SELECT `+prefixed("s.", group)+`s.t, ob.bounds, s.calls, s.e4, s.e5, s.ss, s.restarted, s.buckets, coalesce(c.codes, '{}'::jsonb), coalesce(sp.extra, 0)
+		FROM s LEFT JOIN c USING (`+using+`, bounds_id) LEFT JOIN sp USING (`+using+`) JOIN op_bounds ob ON ob.id = s.bounds_id
+		ORDER BY `+prefixed("s.", group)+`s.t, s.bounds_id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -185,18 +214,43 @@ func (s *Store) OpSeries(ctx context.Context, f OpFilter, from, to time.Time, st
 	for rows.Next() {
 		var p OpPoint
 		var extra float64
-		if err := rows.Scan(&p.T, &p.Bounds, &p.Calls, &p.E4, &p.E5, &p.SumSeconds, &p.Restarted, &p.Buckets, &p.Codes, &extra); err != nil {
+		keys := make([]string, len(group))
+		dest := make([]any, 0, len(group)+10)
+		for i := range keys {
+			dest = append(dest, &keys[i])
+		}
+		dest = append(dest, &p.T, &p.Bounds, &p.Calls, &p.E4, &p.E5, &p.SumSeconds, &p.Restarted, &p.Buckets, &p.Codes, &extra)
+		if err := rows.Scan(dest...); err != nil {
 			return nil, err
+		}
+		for i, c := range group {
+			switch c {
+			case "kernel":
+				p.Kernel = keys[i]
+			case "feature":
+				p.Feature = keys[i]
+			case "op":
+				p.Op = keys[i]
+			}
 		}
 		p.Buckets = p.Buckets[:min(len(p.Buckets), len(p.Bounds)+1)]
 		p.SpanSeconds = step.Seconds() + extra
-		if n := len(out); n > 0 && out[n-1].T.Equal(p.T) { // the same step with other bounds
+		if n := len(out); n > 0 && out[n-1].T.Equal(p.T) && out[n-1].Kernel == p.Kernel && out[n-1].Feature == p.Feature && out[n-1].Op == p.Op { // the same step with other bounds
 			out[n-1].add(p)
 			continue
 		}
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// prefixed writes the columns with a table prefix and a comma after each: "s.kernel, ".
+func prefixed(prefix string, cols []string) string {
+	var b strings.Builder
+	for _, c := range cols {
+		b.WriteString(prefix + c + ", ")
+	}
+	return b.String()
 }
 
 // SumPoints adds points into one, for a total over a range. The span is the sum of the spans.
