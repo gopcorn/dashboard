@@ -22,6 +22,12 @@ import (
 // These tests need a PostgreSQL database that they may fill: set DASHBOARD_TEST_DATABASE_URL.
 func testServer(t *testing.T) (*httptest.Server, *store.Store) {
 	t.Helper()
+	return testServerWith(t, fleet.NewFleet(nil))
+}
+
+// testServerWith is testServer with a fleet that the test made.
+func testServerWith(t *testing.T, fl *fleet.Fleet) (*httptest.Server, *store.Store) {
+	t.Helper()
 	dbURL := os.Getenv("DASHBOARD_TEST_DATABASE_URL")
 	if dbURL == "" {
 		t.Skip("DASHBOARD_TEST_DATABASE_URL is not set")
@@ -39,7 +45,7 @@ func testServer(t *testing.T) (*httptest.Server, *store.Store) {
 	}
 	policy, _ := auth.NewPolicy("")
 	cfg := &config.Config{Dev: true, Origin: "http://localhost:1", RPID: "localhost", IdleTimeout: 30 * 60e9, MaxSession: 12 * 3600e9}
-	srv, err := New(cfg, st, fleet.NewFleet(nil), policy, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv, err := New(cfg, st, fl, policy, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

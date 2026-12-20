@@ -123,7 +123,7 @@ td button.link { font-size: 14px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips a, .chips button { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--control); background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; }
 .chips a:hover, .chips button:hover { background: var(--bg); text-decoration: none; }
-.chips [aria-current="true"], .chips [aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.chips [aria-current="true"], .chips [aria-pressed="true"], .chips [aria-current="true"]:hover, .chips [aria-pressed="true"]:hover { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 
 /* Toast */
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 10; max-width: calc(100% - 32px); background: var(--ink); color: var(--surface); font-size: 14px; padding: 10px 16px; border-radius: 10px; box-shadow: 0 8px 24px var(--shadow); }
@@ -143,10 +143,11 @@ figcaption b { font-size: 15px; }
 .secret code { display: inline-block; font-size: 20px; padding: 8px 14px; user-select: all; }
 .view > p.muted.small:last-child { margin-top: -4px; }
 
-/* Compact rows, for long tables (data-density="compact" on the html element). */
+/* Compact: tighter table rows and tiles (data-density="compact" on the html element). */
 :root[data-density="compact"] td { padding-top: 6px; padding-bottom: 6px; }
 :root[data-density="compact"] th { padding-top: 8px; padding-bottom: 8px; }
 :root[data-density="compact"] .nav a { min-height: 32px; padding-top: 4px; padding-bottom: 4px; }
+:root[data-density="compact"] .tile, :root[data-density="compact"] .stat { padding: 10px 14px; gap: 2px; }
 
 @media (max-width: 899px) {
   .tiles, .stats { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }

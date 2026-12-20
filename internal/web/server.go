@@ -119,6 +119,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /live/kernel-audit", s.page(RoleViewer, true, s.liveKernelAudit))
 	m.HandleFunc("GET /alerts", s.page(RoleViewer, true, s.alertsPage))
 	m.HandleFunc("GET /fragments/alerts", s.page(RoleViewer, true, s.alertsFragment))
+	m.HandleFunc("GET /fragments/rail", s.page(RoleViewer, false, s.railFragment)) // it refuses a one-time password itself, without a redirect that htmx would swap in
 	m.HandleFunc("POST /alerts/silence", s.page(RoleOperator, true, s.silenceAdd))
 	m.HandleFunc("POST /alerts/silence/{id}/delete", s.page(RoleOperator, true, s.silenceDelete))
 	m.HandleFunc("GET /history", s.page(RoleViewer, true, s.historyPage))
@@ -345,7 +346,11 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ss *store.Sessio
 	}
 	if ss != nil {
 		data["User"], data["CSRF"] = &ss.User, ss.CSRF
+		if !ss.User.MustChange && s.fleet != nil {
+			data["Rail"] = s.rail()
+		}
 	}
+	data["Theme"], data["Density"] = prefs(r)
 	data["Path"] = r.URL.Path
 	data["Dev"] = s.cfg.Dev
 	var buf bytes.Buffer

@@ -41,6 +41,13 @@
 .who button.link { padding: 4px 0; color: var(--text-2); font-weight: 500; }
 .who button.link:hover { color: var(--ink); }
 
+/* Theme and density, under the person. Each is a row of chips; the pressed one is filled. */
+.prefs { display: flex; flex-direction: column; gap: 8px; align-self: stretch; }
+.pref { display: flex; flex-direction: column; gap: 4px; }
+.pref-label { font-size: 13px; font-weight: 600; color: var(--muted); }
+.prefs .chips { gap: 4px; }
+.prefs .chips button { min-height: 32px; padding: 0 10px; font-size: 14px; }
+
 /* The drawer button and its checkbox: only on small screens. */
 .nav-toggle { display: none; }
 .menu-btn { display: none; }
@@ -59,6 +66,10 @@
 .search-btn:hover { background: var(--surface); }
 .live { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 14px; font-weight: 700; color: var(--ok); }
 .live .dot { background: var(--ok-dot); }
+.live.warn { color: var(--warn); }
+.live.warn .dot { background: var(--warn-bar); }
+.live.bad { color: var(--bad); }
+.live.bad .dot { background: var(--bad); }
 
 /* The page frame. */
 .view { width: 100%; max-width: 1320px; margin: 0 auto; padding: 24px 24px 56px; display: flex; flex-direction: column; gap: 20px; }

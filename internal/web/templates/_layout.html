@@ -1,5 +1,5 @@
 {{define "layout"}}<!DOCTYPE html>
-<html lang="en">
+<html lang="en"{{with .Theme}} data-theme="{{.}}"{{end}}{{with .Density}} data-density="{{.}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,6 +11,7 @@
 <script src="/static/htmx.min.js"></script>
 <script src="/static/htmx-sse.js"></script>
 <script src="/static/passkey.js" defer></script>
+<script src="/static/prefs.js" defer></script>
 </head>
 <body {{if .CSRF}}data-csrf="{{.CSRF}}" hx-headers='{"X-CSRF": "{{.CSRF}}"}'{{end}}>
 {{if .User}}
@@ -22,13 +23,13 @@
   </div>
   <div class="rail-body" id="rail-body">
   {{if not .User.MustChange}}
-  <div class="fleet-line"><span class="dot" aria-hidden="true"></span>Fleet</div>
+  {{with .Rail}}{{template "rail-fleet" .}}{{end}}
   <nav class="nav" aria-label="Sections">
     <div class="nav-group"><span class="nav-title">Monitor</span>
       <a href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>{{template "icon" "fleet"}}<span>Fleet</span></a>
-      <a href="/features"{{if eq .Path "/features"}} aria-current="page"{{end}}>{{template "icon" "features"}}<span>Features</span></a>
+      <a href="/features"{{if eq .Path "/features"}} aria-current="page"{{end}}>{{template "icon" "features"}}<span>Features</span>{{with .Rail}} {{template "rail-badge-features" .}}{{end}}</a>
       <a href="/failures"{{if eq .Path "/failures"}} aria-current="page"{{end}}>{{template "icon" "failures"}}<span>Failures</span></a>
-      <a href="/alerts"{{if eq .Path "/alerts"}} aria-current="page"{{end}}>{{template "icon" "alerts"}}<span>Alerts</span></a>
+      <a href="/alerts"{{if eq .Path "/alerts"}} aria-current="page"{{end}}>{{template "icon" "alerts"}}<span>Alerts</span>{{with .Rail}} {{template "rail-badge-alerts" .}}{{end}}</a>
       <a href="/history"{{if eq .Path "/history"}} aria-current="page"{{end}}>{{template "icon" "history"}}<span>History</span></a>
     </div>
     <div class="nav-group"><span class="nav-title">Run</span>
@@ -60,6 +61,21 @@
   {{end}}
   <div class="rail-bottom who">
     <a class="who-line" href="/account"{{if eq .Path "/account"}} aria-current="page"{{end}}><span class="name">{{.User.Username}}</span> <span class="pill">{{.User.Role}}</span></a>
+    <div class="prefs">
+      <div class="pref" role="group" aria-labelledby="pref-theme"><span class="pref-label" id="pref-theme">Theme</span>
+        <div class="chips">
+          <button type="button" data-pref="theme" data-value="" aria-pressed="{{if not .Theme}}true{{else}}false{{end}}">System</button>
+          <button type="button" data-pref="theme" data-value="light" aria-pressed="{{if eq .Theme "light"}}true{{else}}false{{end}}">Light</button>
+          <button type="button" data-pref="theme" data-value="dark" aria-pressed="{{if eq .Theme "dark"}}true{{else}}false{{end}}">Dark</button>
+        </div>
+      </div>
+      <div class="pref" role="group" aria-labelledby="pref-density"><span class="pref-label" id="pref-density">Density</span>
+        <div class="chips">
+          <button type="button" data-pref="density" data-value="" aria-pressed="{{if not .Density}}true{{else}}false{{end}}">Comfortable</button>
+          <button type="button" data-pref="density" data-value="compact" aria-pressed="{{if eq .Density "compact"}}true{{else}}false{{end}}">Compact</button>
+        </div>
+      </div>
+    </div>
     <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form>
   </div>
   </div>
@@ -69,7 +85,7 @@
     <nav class="crumbs" aria-label="Breadcrumb">{{template "crumb-group" .Path}}<span aria-current="page">{{.Title}}</span></nav>
     <span class="grow"></span>
     {{if not .User.MustChange}}<button type="button" class="search-btn" aria-disabled="true">{{template "icon" "search"}}<span>Search</span><kbd>Ctrl K</kbd></button>
-    <span class="live"><span class="dot" aria-hidden="true"></span>Live</span>{{end}}
+    {{with .Rail}}{{template "rail-live" .}}{{end}}{{end}}
   </div></header>
   <main class="view">
 {{template "content" .}}
@@ -91,3 +107,15 @@
 {{- else if eq . "/audit" "/data/audit" "/kernel-audit" "/users"}}<span>Record</span><span aria-hidden="true">›</span>
 {{- end}}
 {{- end}}
+
+{{/* The live numbers. The fleet line asks for /fragments/rail every 2 seconds and is replaced by the answer;
+     the badges and the live marker in the answer replace their copies by id (hx-swap-oob), so the links
+     and their aria-current stay as they are. A badge with 0 is hidden. */}}
+{{define "rail-fleet"}}<div class="fleet-line" id="rail-fleet" hx-get="/fragments/rail" hx-trigger="every 2s" hx-swap="outerHTML"><span class="dot{{with .Health}} {{.}}{{end}}" aria-hidden="true"></span><span>{{.Total}} {{if eq .Total 1}}kernel{{else}}kernels{{end}}</span><span class="sub">{{if eq .Total 0}}none set up{{else if eq .Down 0}}all up{{else}}{{.Down}} down{{end}}</span></div>{{end}}
+{{define "rail-badge-alerts"}}<span class="badge bad" id="badge-alerts"{{if not .Firing}} hidden{{end}}{{if .OOB}} hx-swap-oob="true"{{end}}>{{.Firing}}<span class="sr-only"> firing</span></span>{{end}}
+{{define "rail-badge-features"}}<span class="badge" id="badge-features"{{if not .FeaturesOff}} hidden{{end}}{{if .OOB}} hx-swap-oob="true"{{end}}>{{.FeaturesOff}}<span class="sr-only"> off</span></span>{{end}}
+{{define "rail-live"}}<span class="live {{.LiveClass}}" id="rail-live"{{if .OOB}} hx-swap-oob="true"{{end}}><span class="dot" aria-hidden="true"></span>{{.Live}}</span>{{end}}
+{{define "rail_fragment"}}{{with .Rail}}{{template "rail-fleet" .}}
+{{template "rail-badge-alerts" .}}
+{{template "rail-badge-features" .}}
+{{template "rail-live" .}}{{end}}{{end}}
