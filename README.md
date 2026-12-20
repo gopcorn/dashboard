@@ -2,7 +2,7 @@
 
 A web dashboard for a fleet of [gopcorn kernels](https://github.com/gopcorn/kernel). It shows every
 kernel in one place, live, and sends a change to several kernels at once. It is a Go service that
-renders its pages on the server. It needs kernel **v2.0.0 or later**.
+renders its pages on the server. It needs kernel **v1.7.0 or later**.
 
 - **Fleet**: status, version and config of each kernel (kernels that differ from the others are marked),
   calls and errors a second, requests in flight, alerts, and a chart of the last two minutes.
@@ -28,7 +28,7 @@ at port 8080 with the development admin token.
 
 ## Set up a kernel for the dashboard
 
-1. Kernel **v2.0.0 or later**.
+1. Kernel **v1.7.0 or later**.
 2. An admin token for the dashboard. Give it a name of its own and these scopes (or `*`):
    `read`, `metrics`, `actor:assert`, and for the actions that you want to allow: `flags:write`,
    `policy:write`, `events:write`, `workflows:read`, `workflows:write`, `runners:read`, `limits:write`,

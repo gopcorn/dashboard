@@ -405,7 +405,7 @@ func (f *Fleet) stream(ctx context.Context, n *Node) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return fmt.Errorf("the kernel answered %d to the stream (the token needs the scope read, and the kernel must be v2.0.0 or later)", resp.StatusCode)
+		return fmt.Errorf("the kernel answered %d to the stream (the token needs the scope read, and the kernel must be v1.7.0 or later)", resp.StatusCode)
 	}
 	timer := time.AfterFunc(10*time.Second, cancel)
 	defer timer.Stop()

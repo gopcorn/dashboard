@@ -42,7 +42,7 @@ func send(w http.ResponseWriter, f http.Flusher, event, data string) {
 func TestStreamRatesFailuresAndSamples(t *testing.T) {
 	t0 := time.Now().Truncate(time.Second)
 	srv := fakeKernel(t, func(w http.ResponseWriter, f http.Flusher, done <-chan struct{}) {
-		send(w, f, "hello", `{"instance_id":"k1","version":"v2.0.0","config_hash":"abc"}`)
+		send(w, f, "hello", `{"instance_id":"k1","version":"v1.7.0","config_hash":"abc"}`)
 		send(w, f, "snapshot", snap(t0, 100, 0, 1))
 		send(w, f, "snapshot", snap(t0.Add(time.Second), 150, 5, 2))
 		send(w, f, "failure", `{"time":"2026-12-19T10:00:00Z","feature":"shop","op":"buy","status":503,"duration_ms":12.5,"caller":"user"}`)
@@ -73,7 +73,7 @@ func TestStreamRatesFailuresAndSamples(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if !st.Connected || st.Hello.Version != "v2.0.0" || len(st.History) != 2 {
+	if !st.Connected || st.Hello.Version != "v1.7.0" || len(st.History) != 2 {
 		t.Fatalf("state = %+v", st)
 	}
 	if st.History[0].Rate.Calls != 50 || st.History[0].Rate.C5 != 5 || st.History[0].InFlight != 2 {
