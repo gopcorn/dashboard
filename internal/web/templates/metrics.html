@@ -1,0 +1,141 @@
+{{/* The metrics page: the latency, calls and errors of each operation, from the minutes that the dashboard
+     stores (see metrics.go). The whole state is in the URL, so a view can be shared. No script. */}}
+{{define "content"}}{{with .M}}
+<h1>Metrics</h1>
+<section class="card metrics-scope" aria-labelledby="metrics-title">
+  <div class="card-head">
+    <h2 id="metrics-title">{{.Scope}}{{with .Op}} <span class="muted" aria-hidden="true">/</span><span class="sr-only">, operation</span> <span class="mono">{{.}}</span>{{end}}</h2>
+    <nav class="chips" aria-label="Range">{{range .Chips}}<a class="chip" href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
+  </div>
+  <div class="metrics-bar">
+    <form method="get" action="/metrics" class="inline">
+      <input type="hidden" name="range" value="{{.Q.Range}}">
+      {{with .Q.Op}}<input type="hidden" name="op" value="{{.}}">{{end}}
+      <label>Kernel <select name="kernel"><option value="all"{{if not $.M.Kernel}} selected{{end}}>All kernels</option>{{range .Kernels}}<option{{if eq . $.M.Kernel}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+      <button class="btn">Show</button>
+    </form>
+    {{if .Op}}<p class="filter-chip">Showing only <b class="mono">{{.Op}}</b>. <a href="{{.ShowAll}}">Show all</a></p>{{end}}
+  </div>
+  {{if not .Enabled}}<div class="banner warn">{{template "icon" "info"}}<p>History is switched off. The setting <code>DASHBOARD_HISTORY=off</code> stops it, and with it the reads of the kernel metrics. The page shows only the minutes that the dashboard stored before.</p></div>{{end}}
+</section>
+
+{{if .HasData}}
+<section class="tiles metrics-tiles" aria-label="Numbers of the range">
+  <div class="tile">
+    <span class="label">Calls</span>
+    <div class="tile-value"><span class="value">{{num .Tiles.Calls}}</span></div>
+    <span class="sub"><span class="num">{{rate .Tiles.Rate}}</span> a second over {{.Covered}}</span>
+  </div>
+  <div class="tile{{if .Tiles.High}} bad{{end}}">
+    <span class="label">Error rate</span>
+    <div class="tile-value"><span class="value">{{share .Tiles.Err}}</span>{{if .Tiles.High}}<span class="pill bad">high</span>{{end}}</div>
+    <span class="sub">Server errors (5xx). Client errors (4xx): <span class="num">{{share .Tiles.Err4}}</span></span>
+  </div>
+  {{template "pct_tile" (list "p50" .Tiles.P50.Text .Tiles.P50.Note)}}
+  {{template "pct_tile" (list "p95" .Tiles.P95.Text .Tiles.P95.Note)}}
+  {{template "pct_tile" (list "p99" .Tiles.P99.Text .Tiles.P99.Note)}}
+  <div class="tile">
+    <span class="label">Slowest bucket reached</span>
+    <div class="tile-value"><span class="value">{{nbsp .Tiles.Slowest}}</span></div>
+    <span class="sub">The slowest calls took this long.</span>
+  </div>
+</section>
+{{end}}
+
+<section class="card metrics-charts" aria-labelledby="charts-title">
+  <div class="card-head"><h2 id="charts-title">Latency, calls and alerts</h2><span class="muted small">{{.Step}} Times are in UTC.</span></div>
+  {{if .HasData}}
+  <div class="charts">{{range $i, $c := .Charts}}
+    <figure class="mchart-{{$i}}">
+      <figcaption><b>{{.Title}}</b>{{if not .Note}} <span class="muted">{{.Now}}{{with .High}} · highest <span class="num">{{.}}</span>{{end}}</span>{{end}}</figcaption>
+      {{if .Note}}<p class="chart-note">{{.Note}}</p>{{else}}{{.SVG}}{{end}}
+    </figure>{{end}}
+  </div>
+  <ul class="legend" aria-label="Legend">
+    <li><svg class="legend-key" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.5"/></svg>The newest value</li>
+    <li><svg class="legend-key line p50" width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><line x1="2" y1="6" x2="24" y2="6"/></svg>p50, a solid line</li>
+    <li><svg class="legend-key line p95" width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><line x1="2" y1="6" x2="24" y2="6"/></svg>p95, a dashed line</li>
+    <li><svg class="legend-key line p99" width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><line x1="2" y1="6" x2="24" y2="6"/></svg>p99, a dotted line</li>
+    <li><svg class="legend-key line c5" width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><line x1="2" y1="6" x2="24" y2="6"/></svg>5xx, a solid line</li>
+    <li><svg class="legend-key line c4" width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><line x1="2" y1="6" x2="24" y2="6"/></svg>4xx, a dashed line</li>
+    <li><svg class="legend-key mark" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><polygon points="2,13 14,13 8,3"/></svg>A kernel restart. The list under the charts names each one.</li>
+  </ul>
+  <section class="history-changes" aria-labelledby="restarts-title">
+    <h3 id="restarts-title">Kernel restarts in this range</h3>
+    {{if .Restarts}}<ol class="change-list">{{range .Restarts}}
+      <li><time class="num" datetime="{{iso .At}}">{{ts .At}} UTC</time><span><b>{{.Kernel}}</b> restarted: {{.What}}.</span></li>{{end}}
+    </ol>
+    {{if .MoreRestarts}}<p class="hint">The list shows the newest {{len .Restarts}}.</p>{{end}}
+    {{else}}<p class="hint">No kernel restarts in this range.</p>{{end}}
+  </section>
+  {{else}}
+  <div class="empty"><p><b>{{if .Op}}{{.Op}} has no calls in this range.{{else}}No samples in this range yet.{{end}}</b></p>
+    <p>{{if and .Op (not .Newest.IsZero)}}Choose a longer range, or show all operations.{{else if not .Newest.IsZero}}The newest stored minute of {{.Scope}} is {{ts .Newest}} UTC. Choose a longer range.{{else if not .Enabled}}History is switched off, so the dashboard does not read the metrics of the kernels.{{else}}The dashboard reads the metrics of each kernel once a minute, at second 55. It needs two reads for a difference, so the first row comes at the end of the first full minute after the dashboard starts. The token of each kernel needs the scope <code>metrics</code>.{{end}}</p>
+  </div>
+  {{end}}
+  <div class="card-foot metrics-notes">
+    <p>Each stored row is what one operation of one kernel did in one minute: the growth of the kernel counters between two reads. The first minute after a dashboard start has no data, because the first read has nothing to compare with.</p>
+    <p>Percentiles come from the latency buckets of the kernels, not from single calls. <b>≈</b> marks a value that the page estimates inside its bucket. <b>&gt;</b> marks a value above the last bucket bound. The time of a call is the whole call, with kernel refusals (some at 0 s) and nested calls.</p>
+    <p>{{if not .Kernel}}For All kernels the page adds up the buckets and the counts of all kernels, and then finds the percentiles from the sums. It never averages the percentiles of the kernels. {{end}}The error rate counts server errors (status 500 and up). The page marks it as high at 5% or more of at least 20 calls. Rates divide by the time that the stored minutes cover.</p>
+  </div>
+</section>
+
+<section class="card metrics-ops" id="ops" aria-labelledby="ops-title">
+  <div class="card-head"><h2 id="ops-title">Operations</h2><span class="muted small">{{if eq (len .Ops) .OpsAll}}{{.OpsAll}} with calls in this range{{else}}{{len .Ops}} of {{.OpsAll}}{{end}}</span></div>
+  <form method="get" action="/metrics#ops" class="inline ops-filters">
+    <input type="hidden" name="range" value="{{.Q.Range}}"><input type="hidden" name="kernel" value="{{.Q.Kernel}}">
+    {{with .Q.Op}}<input type="hidden" name="op" value="{{.}}">{{end}}{{with .Q.Code}}<input type="hidden" name="code" value="{{.}}">{{end}}
+    <input type="hidden" name="sort" value="{{.Q.Sort}}"><input type="hidden" name="dir" value="{{.Q.Dir}}">
+    <label>Feature <select name="feature"><option value="">All features</option>{{range .Features}}<option{{if eq . $.M.Q.Feature}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+    <label>Search <input type="search" name="q" value="{{.Q.Q}}" placeholder="feature.op"></label>
+    <button class="btn">Filter</button>
+    {{if or .Q.Feature .Q.Q .Q.Code}}<a class="btn ghost" href="{{.ClearHref}}">Clear the filters</a>{{end}}
+  </form>
+  {{with .Q.Code}}<p class="filter-chip">Showing only operations with the error <b class="mono">{{.}}</b>. <a href="{{$.M.ClearHref}}">Show all</a></p>{{end}}
+  {{if .Ops}}<div class="scroll"><table class="ops-table">
+  <thead><tr>
+    {{range $i, $s := .SortLinks}}{{if eq $i 2}}<th class="num">Calls/s</th>{{end}}{{if eq $i 3}}<th class="num pcol">p50</th>{{end}}
+    <th{{with .Class}} class="{{.}}"{{end}}{{if .Current}} aria-sort="{{if eq .Dir "asc"}}ascending{{else}}descending{{end}}"{{end}}><a href="{{.Href}}">{{.Label}}{{if .Current}} <span aria-hidden="true">{{if eq .Dir "asc"}}↑{{else}}↓{{end}}</span>{{end}}</a></th>{{if eq $i 3}}<th class="num pcol">p99</th>{{end}}{{end}}
+    <th>Slowest bucket</th>
+  </tr></thead>
+  <tbody>{{range .Ops}}
+  <tr{{if .Current}} class="current"{{end}}>
+    <td><a class="mono" href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{if eq .Label "_unmatched"}} <span class="muted small">calls to no real operation</span>{{end}}{{if .Current}} <span class="pill">shown</span>{{end}}</td>
+    <td class="num">{{num .Calls}}</td>
+    <td class="num">{{rate .Rate}}</td>
+    <td class="err-cell"><span class="errbar"><svg class="bar" width="60" height="8" viewBox="0 0 60 8" aria-hidden="true"><rect class="bar-bg" width="60" height="8" rx="2"/><rect class="bar-fill" width="{{.BarW}}" height="8" rx="2"/></svg><span class="num">{{share .Err}}</span>{{if .High}}<span class="pill bad">high</span>{{end}}</span><span class="sub">4xx <span class="num">{{share .Err4}}</span></span></td>
+    <td class="num" title="{{.P50.Note}}">{{.P50.Text}}</td>
+    <td class="num" title="{{.P95.Note}}">{{.P95.Text}}</td>
+    <td class="num" title="{{.P99.Note}}">{{.P99.Text}}</td>
+    <td class="num">{{dur .Mean}}</td>
+    <td>{{.Slowest}}{{if .Coarse}} <span class="muted small">(coarse buckets)</span>{{end}}</td>
+  </tr>{{end}}
+  </tbody></table></div>
+  {{else if .OpsAll}}<p class="empty">No operation matches the filters. <a href="{{.ClearHref}}">Clear the filters</a></p>
+  {{else}}<p class="empty">No operation has calls in this range.</p>{{end}}
+  <div class="card-foot">Choose an operation name to show only that operation in the tiles and the charts. Mean is the sum of the call times divided by the calls.</div>
+</section>
+
+<section class="card metrics-codes" aria-labelledby="codes-title">
+  <div class="card-head"><h2 id="codes-title">Top error codes</h2>{{if .CodesAll}}<span class="muted small"><span class="num">{{num .CodesAll}}</span> error responses with a code{{with .Op}} for {{.}}{{end}}</span>{{end}}</div>
+  {{if .Codes}}<div class="scroll"><table>
+  <thead><tr><th>Status</th><th>Code</th><th class="num">Count</th><th class="num">Share</th><th>Operations</th></tr></thead>
+  <tbody>{{range .Codes}}
+  <tr>
+    <td class="mono">{{.Status}}</td>
+    <td><a class="mono" href="{{.Href}}">{{.Name}}</a></td>
+    <td class="num">{{num .Count}}</td>
+    <td class="num">{{share .Share}}</td>
+    <td class="small">{{range $i, $o := .Ops}}{{if $i}}, {{end}}<span class="mono">{{$o}}</span>{{end}}</td>
+  </tr>{{end}}
+  </tbody></table></div>
+  {{else}}<p class="empty">No error codes in this range.</p>{{end}}
+  <div class="card-foot">The kernel counts the codes of responses with status 400 and up: the code in the body, or the status name. It keeps at most 20 codes for each operation, then counts the rest as "other". Choose a code to see the operations that have it.</div>
+</section>
+{{end}}{{end}}
+
+{{define "pct_tile"}}<div class="tile">
+    <span class="label">{{index . 0}}</span>
+    <div class="tile-value"><span class="value">{{index . 1}}</span></div>
+    <span class="sub">{{index . 2}}</span>
+  </div>{{end}}

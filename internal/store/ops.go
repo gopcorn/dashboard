@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -137,34 +138,45 @@ func (s *Store) OpSeries(ctx context.Context, f OpFilter, from, to time.Time, st
 	// A row covers its minute and, after a read that failed, the minutes before it (span_seconds over 60).
 	// That extra time goes on the point, per kernel, so that a rate stays right; the kernel with the most
 	// extra time decides.
-	rows, err := s.pool.Query(ctx, `WITH r AS (
-			SELECT date_bin(make_interval(secs => $1), minute, TIMESTAMPTZ 'epoch') AS t, kernel, minute, span_seconds,
-				calls, errors_4xx, errors_5xx, codes, sum_seconds, bounds_id, buckets, restarted
-			FROM op_samples
-			WHERE minute >= $2 AND minute <= $3 AND ($4 = '' OR kernel = $4) AND ($5 = '' OR feature = $5) AND ($6 = '' OR op = $6)
+	n, err := s.maxBuckets(ctx)
+	if err != nil || n == 0 {
+		return nil, err
+	}
+	where, args := opWhere(f, from, to, step.Seconds())
+	// Each part reads op_samples itself: a CTE that two parts read is materialized, and then the
+	// database cannot read it in parallel.
+	t := "date_bin(make_interval(secs => $1), minute, TIMESTAMPTZ 'epoch')"
+	// The rows are added by minute first: the database knows how many minutes there are, so it adds
+	// them in memory; it cannot guess the number of steps and would sort the rows on disk.
+	tx, err := s.readNoJIT(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // a read-only transaction
+	rows, err := tx.Query(ctx, `WITH m AS (
+			SELECT minute, bounds_id, sum(calls)::bigint AS calls, sum(errors_4xx)::bigint AS e4, sum(errors_5xx)::bigint AS e5,
+				sum(sum_seconds) AS ss, bool_or(restarted) AS restarted, `+bucketSums(n)+` AS buckets
+			FROM op_samples WHERE `+where+` GROUP BY minute, bounds_id
 		), s AS (
-			SELECT t, bounds_id, sum(calls)::bigint AS calls, sum(errors_4xx)::bigint AS e4, sum(errors_5xx)::bigint AS e5,
-				sum(sum_seconds) AS ss, bool_or(restarted) AS restarted
-			FROM r GROUP BY t, bounds_id
-		), b AS (
-			SELECT t, bounds_id, array_agg(n ORDER BY i) AS buckets
-			FROM (SELECT t, bounds_id, u.i, sum(u.x)::bigint AS n FROM r, unnest(r.buckets) WITH ORDINALITY AS u(x, i) GROUP BY t, bounds_id, u.i) z
-			GROUP BY t, bounds_id
+			SELECT `+t+` AS t, bounds_id, sum(calls)::bigint AS calls, sum(e4)::bigint AS e4, sum(e5)::bigint AS e5,
+				sum(ss) AS ss, bool_or(restarted) AS restarted, `+bucketSums(n)+` AS buckets
+			FROM m GROUP BY 1, 2
 		), c AS (
 			SELECT t, bounds_id, jsonb_object_agg(k, n) AS codes
-			FROM (SELECT t, bounds_id, e.key AS k, sum(e.value::bigint) AS n FROM r, jsonb_each_text(r.codes) AS e GROUP BY t, bounds_id, e.key) z
+			FROM (SELECT `+t+` AS t, bounds_id, e.key AS k, sum(e.value::bigint) AS n
+				FROM op_samples, jsonb_each_text(codes) AS e WHERE `+where+` AND codes <> '{}'::jsonb GROUP BY 1, 2, 3) z
 			GROUP BY t, bounds_id
 		), sp AS (
 			SELECT t, max(extra) AS extra FROM (
 				SELECT t, kernel, sum(greatest(span - 60, 0)) AS extra
-				FROM (SELECT t, kernel, minute, max(span_seconds) AS span FROM r GROUP BY t, kernel, minute) m
+				FROM (SELECT `+t+` AS t, kernel, minute, max(span_seconds) AS span FROM op_samples
+					WHERE `+where+` AND span_seconds > 60 GROUP BY 1, 2, 3) m
 				GROUP BY t, kernel) k
 			GROUP BY t
 		)
-		SELECT s.t, ob.bounds, s.calls, s.e4, s.e5, s.ss, s.restarted, b.buckets, coalesce(c.codes, '{}'::jsonb), sp.extra
-		FROM s JOIN b USING (t, bounds_id) LEFT JOIN c USING (t, bounds_id) JOIN sp USING (t) JOIN op_bounds ob ON ob.id = s.bounds_id
-		ORDER BY s.t, s.bounds_id`,
-		step.Seconds(), from, to, f.Kernel, f.Feature, f.Op)
+		SELECT s.t, ob.bounds, s.calls, s.e4, s.e5, s.ss, s.restarted, s.buckets, coalesce(c.codes, '{}'::jsonb), coalesce(sp.extra, 0)
+		FROM s LEFT JOIN c USING (t, bounds_id) LEFT JOIN sp USING (t) JOIN op_bounds ob ON ob.id = s.bounds_id
+		ORDER BY s.t, s.bounds_id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -176,6 +188,7 @@ func (s *Store) OpSeries(ctx context.Context, f OpFilter, from, to time.Time, st
 		if err := rows.Scan(&p.T, &p.Bounds, &p.Calls, &p.E4, &p.E5, &p.SumSeconds, &p.Restarted, &p.Buckets, &p.Codes, &extra); err != nil {
 			return nil, err
 		}
+		p.Buckets = p.Buckets[:min(len(p.Buckets), len(p.Bounds)+1)]
 		p.SpanSeconds = step.Seconds() + extra
 		if n := len(out); n > 0 && out[n-1].T.Equal(p.T) { // the same step with other bounds
 			out[n-1].add(p)
@@ -354,4 +367,162 @@ func (s *Store) KernelSamples(ctx context.Context, kernel string, from, to time.
 		out = append(out, x)
 	}
 	return out, rows.Err()
+}
+
+// ---------- the operations of a range, one row each ----------
+
+// OpTotal is the sum of the samples of one operation over a range, over the kernels of the filter.
+type OpTotal struct {
+	Feature, Op string
+	Calls       int64
+	E4, E5      int64
+	Codes       map[string]int64 // "409 insufficient_funds" -> count
+	SumSeconds  float64
+	Bounds      []float64
+	Buckets     []int64 // not cumulative, one more than Bounds
+	Coarse      bool    // samples with different bounds were added on the bounds they share
+	First, Last time.Time
+	Restarted   bool // a kernel restarted between two reads in the range
+}
+
+// Name is "feature.op".
+func (t OpTotal) Name() string { return t.Feature + "." + t.Op }
+
+// OpTotals returns one row for each operation that has samples from from to to (both included), summed
+// over the kernels of the filter (its Feature and Op fields count too), sorted by feature and op. The
+// database adds the bucket arrays; take percentiles from the sums.
+func (s *Store) OpTotals(ctx context.Context, f OpFilter, from, to time.Time) ([]OpTotal, error) {
+	n, err := s.maxBuckets(ctx)
+	if err != nil || n == 0 {
+		return nil, err
+	}
+	where, args := opWhere(f, from, to)
+	tx, err := s.readNoJIT(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx)) //nolint:errcheck // a read-only transaction
+	rows, err := tx.Query(ctx, `WITH s AS (
+			SELECT feature, op, bounds_id, sum(calls)::bigint AS calls, sum(errors_4xx)::bigint AS e4, sum(errors_5xx)::bigint AS e5,
+				sum(sum_seconds) AS ss, bool_or(restarted) AS restarted, min(minute) AS first, max(minute) AS last, `+bucketSums(n)+` AS buckets
+			FROM op_samples WHERE `+where+` GROUP BY feature, op, bounds_id
+		), c AS (
+			SELECT feature, op, bounds_id, jsonb_object_agg(k, n) AS codes
+			FROM (SELECT feature, op, bounds_id, e.key AS k, sum(e.value::bigint) AS n
+				FROM op_samples, jsonb_each_text(codes) AS e WHERE `+where+` AND codes <> '{}'::jsonb GROUP BY feature, op, bounds_id, e.key) z
+			GROUP BY feature, op, bounds_id
+		)
+		SELECT s.feature, s.op, ob.bounds, s.calls, s.e4, s.e5, s.ss, s.restarted, s.first, s.last, s.buckets, coalesce(c.codes, '{}'::jsonb)
+		FROM s LEFT JOIN c USING (feature, op, bounds_id) JOIN op_bounds ob ON ob.id = s.bounds_id
+		ORDER BY s.feature, s.op, s.bounds_id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []OpTotal
+	for rows.Next() {
+		var t OpTotal
+		if err := rows.Scan(&t.Feature, &t.Op, &t.Bounds, &t.Calls, &t.E4, &t.E5, &t.SumSeconds, &t.Restarted, &t.First, &t.Last, &t.Buckets, &t.Codes); err != nil {
+			return nil, err
+		}
+		t.Buckets = t.Buckets[:min(len(t.Buckets), len(t.Bounds)+1)]
+		if n := len(out); n > 0 && out[n-1].Feature == t.Feature && out[n-1].Op == t.Op { // the same operation with other bounds
+			out[n-1].add(t)
+			continue
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// add adds q, an other part of the same operation, to t.
+func (t *OpTotal) add(q OpTotal) {
+	t.Calls += q.Calls
+	t.E4 += q.E4
+	t.E5 += q.E5
+	t.SumSeconds += q.SumSeconds
+	t.Restarted = t.Restarted || q.Restarted
+	if q.First.Before(t.First) {
+		t.First = q.First
+	}
+	if q.Last.After(t.Last) {
+		t.Last = q.Last
+	}
+	if len(q.Codes) > 0 && t.Codes == nil {
+		t.Codes = map[string]int64{}
+	}
+	for k, v := range q.Codes {
+		t.Codes[k] += v
+	}
+	var coarse bool
+	t.Bounds, t.Buckets, coarse = AddBuckets(t.Bounds, t.Buckets, q.Bounds, q.Buckets)
+	t.Coarse = t.Coarse || q.Coarse || coarse
+}
+
+// opWhere is the WHERE clause of a filter and a range, and its arguments after the arguments first.
+// Only the fields that are set make a condition, so that the planner sees plain conditions and can use
+// the indexes.
+func opWhere(f OpFilter, from, to time.Time, first ...any) (string, []any) {
+	args := append(first, from, to)
+	where := fmt.Sprintf("minute >= $%d AND minute <= $%d", len(args)-1, len(args))
+	for _, c := range []struct{ col, v string }{{"kernel", f.Kernel}, {"feature", f.Feature}, {"op", f.Op}} {
+		if c.v != "" {
+			args = append(args, c.v)
+			where += fmt.Sprintf(" AND %s = $%d", c.col, len(args))
+		}
+	}
+	return where, args
+}
+
+// readNoJIT begins a read-only transaction with no JIT compilation. The database cannot guess how
+// many codes jsonb_each_text gives, so it guesses many rows, and then it compiles the query for 0.2 to
+// 0.5 s, which is longer than the query takes. The caller rolls the transaction back.
+func (s *Store) readNoJIT(ctx context.Context) (pgx.Tx, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `SET LOCAL jit = off`); err != nil {
+		_ = tx.Rollback(context.WithoutCancel(ctx))
+		return nil, err
+	}
+	return tx, nil
+}
+
+// maxBuckets is the most buckets that a row can have: one more than the longest set of bounds.
+func (s *Store) maxBuckets(ctx context.Context) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(max(cardinality(bounds)) + 1, 0) FROM op_bounds`).Scan(&n)
+	return n, err
+}
+
+// bucketSums is the SQL that adds the bucket arrays of a group, slot by slot, for rows of at most n
+// buckets. It reads each slot by its index, which is much faster than unnest and GROUP BY. A row with
+// fewer buckets adds nothing to the slots it does not have; the caller cuts the array to its bounds.
+func bucketSums(n int) string {
+	var b strings.Builder
+	b.WriteString("ARRAY[")
+	for i := 1; i <= n; i++ {
+		if i > 1 {
+			b.WriteString(", ")
+		}
+		fmt.Fprintf(&b, "coalesce(sum(buckets[%d]), 0)", i)
+	}
+	b.WriteString("]::bigint[]")
+	return b.String()
+}
+
+// LatestOpMinute is the newest minute with an operation sample of a kernel ("" = all), or the zero time.
+func (s *Store) LatestOpMinute(ctx context.Context, kernel string) (time.Time, error) {
+	var t *time.Time
+	var err error
+	if kernel == "" {
+		err = s.pool.QueryRow(ctx, `SELECT max(minute) FROM op_samples`).Scan(&t)
+	} else {
+		err = s.pool.QueryRow(ctx, `SELECT max(minute) FROM op_samples WHERE kernel = $1`, kernel).Scan(&t)
+	}
+	if err != nil || t == nil {
+		return time.Time{}, err
+	}
+	return *t, nil
 }

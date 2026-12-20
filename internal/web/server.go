@@ -131,6 +131,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /alerts/silence", s.page(RoleOperator, true, s.silenceAdd))
 	m.HandleFunc("POST /alerts/silence/{id}/delete", s.page(RoleOperator, true, s.silenceDelete))
 	m.HandleFunc("GET /history", s.page(RoleViewer, true, s.historyPage))
+	m.HandleFunc("GET /metrics", s.page(RoleViewer, true, s.metricsPage))
 	m.HandleFunc("GET /audit", s.page(RoleViewer, true, s.auditPage))
 	m.HandleFunc("GET /data/{what}", s.page(RoleViewer, true, s.dataPage))
 	m.HandleFunc("GET /fragments/data/{what}", s.page(RoleViewer, true, s.dataFragment))

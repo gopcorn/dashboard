@@ -41,6 +41,7 @@ func parseTemplates() (map[string]*template.Template, error) {
 
 var funcs = template.FuncMap{
 	"rate": fmtRate,
+	"nbsp": func(s string) string { return strings.NewReplacer(" ms", "\u00a0ms", " s", "\u00a0s").Replace(s) }, // a number stays with its unit
 	"num": func(v int64) string {
 		s := fmt.Sprintf("%d", v)
 		for i := len(s) - 3; i > 0; i -= 3 {
@@ -65,21 +66,12 @@ var funcs = template.FuncMap{
 		}
 		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
 	},
-	"ts":    func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04:05") },
-	"clock": func(t time.Time) string { return t.UTC().Format("15:04:05") }, // the time of day in UTC
-	"msdur": fmtMs,                                                          // a time in milliseconds, in words
-	"hash":  func(s string) string { return s[:min(len(s), 12)] },           // the start of a hash
-	"uptime": func(sec float64) string {
-		d := time.Duration(sec) * time.Second
-		if d >= 24*time.Hour {
-			return fmt.Sprintf("%dd %dh", int(d.Hours())/24, int(d.Hours())%24)
-		}
-		if d >= time.Hour {
-			return fmt.Sprintf("%dh %dm", int(d.Hours()), int(d.Minutes())%60)
-		}
-		return fmt.Sprintf("%dm %ds", int(d.Minutes()), int(d.Seconds())%60)
-	},
-	"ms": func(v float64) string { return fmt.Sprintf("%.0f ms", v) },
+	"ts":     func(t time.Time) string { return t.UTC().Format("2006-01-02 15:04:05") },
+	"clock":  func(t time.Time) string { return t.UTC().Format("15:04:05") }, // the time of day in UTC
+	"msdur":  fmtMs,                                                          // a time in milliseconds, in words
+	"hash":   func(s string) string { return s[:min(len(s), 12)] },           // the start of a hash
+	"uptime": fmtUptime,
+	"ms":     func(v float64) string { return fmt.Sprintf("%.0f ms", v) },
 	"short": func(s string) string {
 		if len(s) > 10 {
 			return s[:10]
@@ -132,6 +124,18 @@ var funcs = template.FuncMap{
 	"div1000": func(v float64) float64 { return v / 1000 }, // milliseconds to seconds
 	"joined":  func(s []string) string { return strings.Join(s, ", ") },
 	"plural":  plural,
+}
+
+// fmtUptime writes how long a kernel is up: "3d 4h", "2h 5m", "4m 10s".
+func fmtUptime(sec float64) string {
+	d := time.Duration(sec) * time.Second
+	if d >= 24*time.Hour {
+		return fmt.Sprintf("%dd %dh", int(d.Hours())/24, int(d.Hours())%24)
+	}
+	if d >= time.Hour {
+		return fmt.Sprintf("%dh %dm", int(d.Hours()), int(d.Minutes())%60)
+	}
+	return fmt.Sprintf("%dm %ds", int(d.Minutes()), int(d.Seconds())%60)
 }
 
 // trend draws the line of a tile: an SVG that fills the width of the tile, with a soft area under the line.

@@ -70,6 +70,16 @@ func TestAddBuckets(t *testing.T) {
 	}
 }
 
+func TestBucketSums(t *testing.T) {
+	if got := bucketSums(2); got != "ARRAY[coalesce(sum(buckets[1]), 0), coalesce(sum(buckets[2]), 0)]::bigint[]" {
+		t.Errorf("bucketSums(2) = %s", got)
+	}
+	where, args := opWhere(OpFilter{Kernel: "a", Op: "buy"}, time.Unix(0, 0), time.Unix(60, 0), 300.0)
+	if where != "minute >= $2 AND minute <= $3 AND kernel = $4 AND op = $5" || len(args) != 5 {
+		t.Errorf("opWhere = %s %v", where, args)
+	}
+}
+
 func TestOpStep(t *testing.T) {
 	for _, tc := range []struct {
 		d, want time.Duration
@@ -184,6 +194,42 @@ func TestOpSamplesStoreAndQuery(t *testing.T) {
 	}
 	if p := pts[0]; math.Abs(p.Rate()-246.0/120) > 1e-9 {
 		t.Errorf("late rate = %v", p.Rate())
+	}
+
+	// One row for each operation over the whole range, summed over the kernels; the database adds the buckets.
+	tots, err := s.OpTotals(ctx, OpFilter{}, from, late)
+	if err != nil || len(tots) != 2 {
+		t.Fatalf("totals = %+v %v", tots, err)
+	}
+	browse, buy := tots[0], tots[1]
+	if browse.Name() != "shop.browse" || browse.Calls != 1000 || browse.Coarse || fmt.Sprint(browse.Buckets) != fmt.Sprint(buckets(0, 1000)) || !browse.First.Equal(base) || !browse.Last.Equal(to) {
+		t.Errorf("browse = %+v", browse)
+	}
+	if buy.Name() != "shop.buy" || buy.Calls != 396 || buy.E4 != 20 || buy.E5 != 20 || !buy.Coarse || !buy.Restarted || !buy.Last.Equal(late) ||
+		fmt.Sprint(buy.Codes) != "map[409 insufficient_funds:20 503 ledger_unavailable:20]" || fmt.Sprint(buy.Bounds) != "[0.005 1]" {
+		t.Errorf("buy = %+v", buy)
+	}
+	{
+		n := int64(0)
+		for _, x := range buy.Buckets {
+			n += x
+		}
+		if n != buy.Calls || len(buy.Buckets) != 3 {
+			t.Errorf("buy buckets %v for %d calls", buy.Buckets, buy.Calls)
+		}
+	}
+	// One kernel, one operation: the same bounds, so nothing is coarse; the array is cut to its bounds.
+	tots, err = s.OpTotals(ctx, OpFilter{Kernel: "a", Op: "buy"}, from, late)
+	if err != nil || len(tots) != 1 || tots[0].Calls != 340 || tots[0].Coarse || len(tots[0].Buckets) != len(kernelBounds)+1 || math.Abs(tots[0].SumSeconds-5) > 1e-9 {
+		t.Errorf("kernel a buy = %+v %v", tots, err)
+	}
+	if tots, err := s.OpTotals(ctx, OpFilter{Kernel: "nobody"}, from, late); err != nil || len(tots) != 0 {
+		t.Errorf("a kernel with no samples = %+v %v", tots, err)
+	}
+	for k, want := range map[string]time.Time{"": late, "b": to, "nobody": {}} {
+		if got, err := s.LatestOpMinute(ctx, k); err != nil || !got.Equal(want) {
+			t.Errorf("LatestOpMinute(%q) = %v %v, want %v", k, got, err, want)
+		}
 	}
 
 	// Retention: rows older than the days are deleted, newer rows stay.
