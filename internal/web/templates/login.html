@@ -1,14 +1,18 @@
 {{define "content"}}
-<div class="card narrow">
-<h1>Sign in</h1>
-{{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
-<form method="post" action="/login" autocomplete="on">
-  <label>User name <input name="username" value="{{.Username}}" autocomplete="username webauthn" autofocus required></label>
-  <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
-  <button class="primary">Sign in</button>
-</form>
-<hr>
-<button id="passkey-login" class="secondary" type="button" hidden>Sign in with a passkey</button>
-<p id="passkey-msg" class="err" role="alert"></p>
-</div>
+<section class="card narrow auth-card" aria-labelledby="auth-title">
+  <div class="auth-head">
+    <h1 id="auth-title">Sign in</h1>
+    <p class="muted">Use your dashboard account.</p>
+  </div>
+  {{if .Error}}<p class="err" role="alert">{{.Error}}</p>{{end}}
+  <form method="post" action="/login" autocomplete="on">
+    <label>User name <input name="username" value="{{.Username}}" autocomplete="username webauthn" autofocus required></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn primary full">Sign in</button>
+  </form>
+  {{/* passkey.js shows the button when the browser has passkeys. The line "or" shows only with the button. */}}
+  <p class="or" aria-hidden="true"><span>or</span></p>
+  <button id="passkey-login" class="btn full" type="button" hidden>{{template "icon" "passkey"}}Sign in with a passkey</button>
+  <p id="passkey-msg" class="err" role="alert"></p>
+</section>
 {{end}}

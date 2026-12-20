@@ -1,17 +1,17 @@
 {{define "content"}}
 <h1>Actions</h1>
-<p class="muted">Each action goes to the kernels that you tick, at the same moment. You see each kernel's answer, and each kernel records your name. The quick way to switch features is the <a href="/features">Features</a> page.</p>
+<p class="muted">An action goes to all the kernels that you tick at the same time. You see the answer of each kernel. Each kernel writes your name in its audit log. To switch a feature on or off, the <a href="/features">Features</a> page is quicker.</p>
 {{range .Actions}}
 <section class="card">
   <h2>{{.Title}}</h2>
-  <p class="muted"><code>{{.Method}} {{.Path}}</code> · needs the role {{.Role}}</p>
+  <p class="muted"><code>{{.Method}} {{.Path}}</code> · needs the role <span class="pill role" data-role="{{.Role}}">{{.Role}}</span></p>
   {{if .Help}}<p class="note">{{.Help}}</p>{{end}}
   <form method="post" action="/act/{{.ID}}">
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
     {{range .Params}}<label>{{.}} <input name="p_{{.}}" required></label>{{end}}
     {{if .Body}}<label>Body (JSON) <textarea name="body" rows="2" placeholder="{{.Body}}"></textarea></label>{{end}}
-    <fieldset><legend>Kernels</legend>{{range $.Kernels}}<label class="check"><input type="checkbox" name="kernels" value="{{.}}"> {{.}}</label>{{end}}</fieldset>
-    <button class="primary">Send</button>
+    <fieldset><legend>Kernels</legend>{{range $.Kernels}}<label class="check"><input type="checkbox" name="kernels" value="{{.}}"> {{.}}</label>{{else}}<p class="muted">No kernels are set up.</p>{{end}}</fieldset>
+    <button class="btn primary">Send</button>
   </form>
 </section>
 {{end}}

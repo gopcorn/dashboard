@@ -1,15 +1,15 @@
 {{define "failures_body"}}
 {{if .Failures}}<div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Kernel</th><th>Operation</th><th class="num">Status</th><th>Code</th><th class="num">Took</th><th>Caller</th><th>Tenant</th><th>Request</th></tr></thead><tbody>
 {{range .Failures}}<tr><td>{{ts .Time}}</td><td><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a></td><td>{{.Feature}}.{{.Op}}</td><td class="num badtext">{{.Status}}</td><td>{{.Code}}</td><td class="num">{{ms .DurationMs}}</td><td>{{.Caller}}</td><td>{{.Tenant}}</td><td><code>{{.RequestID}}</code></td></tr>{{end}}</tbody></table></div>
-{{else}}<p class="empty">No failed calls (status 500 or more) since the dashboard connected.</p>{{end}}
+{{else}}<p class="empty">No failed calls since the dashboard connected. A failed call has status 500 or more.</p>{{end}}
 {{end}}
 {{define "content"}}
 <h1>Failed calls</h1>
 <form method="get" class="filters">
   <label>Kernel <select name="kernel"><option value="">All</option>{{range .Kernels}}<option {{if eq . $.Kernel}}selected{{end}}>{{.}}</option>{{end}}</select></label>
   <label>Feature <input name="feature" value="{{.Feature}}" size="14"></label>
-  <button class="secondary">Filter</button>
+  <button class="btn">Filter</button>
 </form>
 <div id="live" hx-ext="sse" sse-connect="/live/failures?kernel={{.Kernel}}&amp;feature={{.Feature}}" sse-swap="update">{{template "failures_body" .}}</div>
-<p class="muted small">The last 200 calls with status 500 or more, from every kernel. No bodies and no error text are kept.</p>
+<p class="muted small">This page shows the last 200 calls with status 500 or more, from every kernel. The dashboard keeps no bodies and no error text.</p>
 {{end}}

@@ -27,5 +27,10 @@
 {{- else if eq . "menu"}}<path d="M4 6h16M4 12h16M4 18h16"/>
 {{- else if eq . "close"}}<path d="M6 6l12 12M18 6 6 18"/>
 {{- else if eq . "search"}}<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>
+{{- else if eq . "alert"}}<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5h.01"/>
+{{- else if eq . "check"}}<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>
+{{- else if eq . "warn"}}<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>
+{{- else if eq . "passkey"}}<circle cx="8" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 9-5.2"/><circle cx="17" cy="13" r="2.5"/><path d="M17 15.5V21M17 18.5h2"/>
+{{- else if eq . "back"}}<path d="M19 12H5M11 18l-6-6 6-6"/>
 {{- else if eq . "sign-out"}}<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>
 {{- end}}</svg>{{end}}

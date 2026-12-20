@@ -7,10 +7,16 @@
 .card form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 .card form.inline, .card form.inline-form { flex-direction: row; flex-wrap: wrap; align-items: flex-end; }
 .card td form { display: inline; }
-.card form:not(.inline) input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { width: min(100%, 360px); }
+.card form:not(.inline) input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { width: 360px; max-width: 100%; }
 .card.narrow { width: 100%; max-width: 440px; margin: 0 auto; padding: 28px; gap: 16px; border-radius: 14px; }
 .card.narrow form { align-items: stretch; }
 .card.narrow form:not(.inline) input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { width: 100%; }
+.view .card.narrow { margin: 0; }
+.auth-card { gap: 18px; }
+.auth-head { display: flex; flex-direction: column; gap: 4px; }
+.auth-card h1 { font-size: 26px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 20px; }
+.linkrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .card-head { margin: -20px -20px 0; padding: 16px 20px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .card-foot { margin: 0 -20px -20px; padding: 14px 20px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 
@@ -45,6 +51,8 @@ td.small code { white-space: normal; overflow-wrap: anywhere; }
 td .small { margin-top: 2px; }
 td.actions { white-space: nowrap; }
 td.actions form { display: inline; }
+td.actions form + form { margin-left: 8px; }
+td form.inline { flex-wrap: nowrap; }
 table.matrix td { min-width: 120px; }
 /* Nested tables, made from kernel JSON. No frame of their own. */
 table.grid { width: auto; min-width: 100%; font-size: 14px; }
@@ -66,12 +74,20 @@ dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .pill.bad, .pill.s[data-s="down"], .pill.s[data-s="not ready"], .pill.a[data-a="firing"], .pill.c[data-c="open"] { color: var(--bad); background: var(--bad-bg); }
 .pill.off { color: var(--off); background: var(--off-bg); }
 
-/* Banners and notes. */
+/* Banners and notes. An icon (inline SVG) may come first; the text always says the state. */
 .banner, .note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 12px 16px 12px 18px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); }
 .banner.ok, .note.ok { border-left-color: var(--ok-dot); }
 .banner.warn, .note.warn { border-left-color: var(--warn-bar); background: var(--warn-bg); border-color: var(--warn-bg); border-left-color: var(--warn-bar); }
 .banner.bad, .note.bad { border-left-color: var(--bad); background: var(--bad-bg); border-color: var(--bad-bg); border-left-color: var(--bad); }
-p.err { padding: 12px 16px; border-radius: var(--radius-sm); background: var(--bad-bg); color: var(--bad); font-weight: 500; }
+.banner > .icon, .note > .icon { flex: none; align-self: flex-start; margin-top: 2px; color: var(--accent); }
+.banner.ok > .icon, .note.ok > .icon { color: var(--ok); }
+.banner.warn > .icon, .note.warn > .icon { color: var(--warn); }
+.banner.bad > .icon, .note.bad > .icon { color: var(--bad); }
+.banner > p, .note > p { flex: 1 1 0; min-width: 0; }
+.banner.warn .pill.warn, .note.warn .pill.warn { background: var(--surface); box-shadow: inset 0 0 0 1px var(--warn-bar); }
+/* An error block: a round "!" mark, then the text. passkey.js writes its messages into an empty one. */
+p.err { display: flex; align-items: flex-start; gap: 10px; padding: 12px 16px; border-radius: var(--radius-sm); border-left: 4px solid var(--bad); background: var(--bad-bg); color: var(--bad); font-weight: 600; }
+p.err::before { content: "!"; flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; background: var(--bad); color: var(--bad-bg); font-size: 14px; font-weight: 800; line-height: 20px; text-align: center; }
 p.err:empty { display: none; }
 .card p.err { font-size: 14px; }
 
@@ -80,7 +96,8 @@ p.err:empty { display: none; }
 .empty b, .empty strong { color: var(--ink); }
 .card .empty, .scroll .empty { border: 0; padding: 20px; }
 
-/* Forms */
+/* Forms. A hint is the help text under or near a field. */
+.hint { font-size: 14px; color: var(--muted); }
 label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; color: var(--ink); }
 input, select, textarea { font: inherit; font-size: 15px; font-weight: 400; color: var(--ink); background: var(--surface); border: 1px solid var(--control); border-radius: var(--radius-sm); min-height: 40px; padding: 7px 12px; max-width: 100%; }
 .card form label:has(textarea) { align-self: stretch; }
@@ -98,14 +115,20 @@ form.inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8
 form.inline label.check { margin: 0 4px; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
 
-/* Buttons. A plain button is the quiet kind. */
+/* Buttons. A plain button (or .btn) is the quiet kind; .primary, .danger and .ghost change it. .link looks like a link. */
 button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; font-size: 15px; font-weight: 600; min-height: 40px; padding: 0 16px; border-radius: var(--radius-sm); border: 1px solid var(--control); background: var(--surface); color: var(--ink); cursor: pointer; text-decoration: none; white-space: nowrap; }
 button:hover, .btn:hover { background: var(--bg); color: var(--ink); text-decoration: none; }
-button.primary, .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-button.primary:hover, .btn.primary:hover { background: var(--accent-ink); border-color: var(--accent-ink); color: var(--on-accent); }
-button.danger, .btn.danger { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
-button.danger:hover, .btn.danger:hover { filter: brightness(0.92); background: var(--bad); color: var(--on-accent); }
-button.ghost, .btn.ghost { border-color: transparent; background: none; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover { background: var(--accent-ink); border-color: var(--accent-ink); color: var(--on-accent); }
+.btn.danger { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
+.btn.danger:hover { filter: brightness(0.92); background: var(--bad); color: var(--on-accent); }
+.btn.ghost { border-color: transparent; background: none; }
+.btn.full { width: 100%; }
+.btn .icon { margin-left: -2px; }
+/* The line "or" between the two ways to sign in. It goes away when the passkey button is hidden. */
+.or { display: flex; align-items: center; gap: 12px; margin: -4px 0; color: var(--muted); font-size: 13px; }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.or:has(+ [hidden]) { display: none; }
 button:disabled, .btn:disabled, [aria-disabled="true"].btn { color: var(--faint); background: var(--bg); border-color: var(--line); cursor: not-allowed; filter: none; }
 button.link { min-height: 0; padding: 2px 4px; border: 0; background: none; color: var(--accent); font-weight: 600; font-size: inherit; }
 button.link:hover { background: none; color: var(--accent-ink); text-decoration: underline; }

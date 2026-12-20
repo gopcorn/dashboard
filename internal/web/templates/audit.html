@@ -1,8 +1,9 @@
 {{define "content"}}
 <h1>Dashboard audit log</h1>
-<p class="muted">What people did in the dashboard: sign-ins, changes sent to kernels, user changes. The kernels keep their own log, which also names the person.</p>
-<form method="get" class="filters"><label>Who <input name="actor" value="{{.Actor}}" size="14"></label><label>Action starts with <input name="action" value="{{.Action}}" size="14" placeholder="login, act, user"></label><button class="secondary">Filter</button></form>
-<div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Who</th><th>Action</th><th>Target</th><th>From</th><th>Detail</th></tr></thead><tbody>
-{{range .Rows}}<tr><td>{{ts .At}}</td><td>{{.Actor}}</td><td>{{.Action}}</td><td>{{.Target}}</td><td>{{.IP}}</td><td class="small"><code>{{.DetailText}}</code></td></tr>{{else}}<tr><td colspan="6" class="muted">Nothing yet.</td></tr>{{end}}
+<p class="muted">This log shows what people did in the dashboard: sign-ins, changes sent to kernels and changes to users. Each kernel keeps its own log too, and that log also names the person.</p>
+<form method="get" class="filters"><label>Who <input name="actor" value="{{.Actor}}" size="14"></label><label>Action starts with <input name="action" value="{{.Action}}" size="14" placeholder="login, act, user"></label><button class="btn">Filter</button></form>
+{{if .Rows}}<div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Who</th><th>Action</th><th>Target</th><th>From</th><th>Detail</th></tr></thead><tbody>
+{{range .Rows}}<tr><td>{{ts .At}}</td><td>{{.Actor}}</td><td>{{.Action}}</td><td>{{.Target}}</td><td>{{.IP}}</td><td class="small"><code>{{.DetailText}}</code></td></tr>{{end}}
 </tbody></table></div>
+{{else}}<p class="empty">{{if or .Actor .Action}}No entries match the filter. <a href="/audit">Show all entries</a>{{else}}No entries yet.{{end}}</p>{{end}}
 {{end}}

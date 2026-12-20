@@ -4,12 +4,12 @@
   <h2><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a> <span class="muted small">{{.Result.TookMs}} ms</span></h2>
   {{if .Result.OK}}{{json .Result.Body}}{{else}}<p class="err">{{.Result.Error}}</p>{{end}}
 </section>
-{{else}}<p class="empty">No kernels are set up.</p>
+{{else}}<p class="empty">No kernels are set up. <a href="/">Go to the fleet</a></p>
 {{end}}
 {{end}}
 {{define "content"}}
 <h1>{{.Src.Title}}</h1>
 {{if .Src.Note}}<p class="muted">The token of the dashboard {{.Src.Note}}.</p>{{end}}
-<p class="muted small">Other views:{{range .Names}} <a href="/data/{{.}}{{$.Query}}">{{.}}</a>{{end}}</p>
+<div class="linkrow"><span class="muted small" id="views">Other views</span><nav class="chips" aria-labelledby="views">{{range .Names}}<a href="/data/{{.}}{{$.Query}}"{{if eq . $.What}} aria-current="true"{{end}}>{{.}}</a>{{end}}</nav></div>
 <div hx-get="/fragments/data/{{.What}}{{.Query}}" hx-trigger="every 5s" hx-swap="innerHTML">{{template "data_body" .}}</div>
 {{end}}

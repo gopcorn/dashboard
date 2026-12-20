@@ -6,5 +6,5 @@
 {{define "content"}}
 <h1>Kernel audit events, live</h1>
 <div id="live" hx-ext="sse" sse-connect="/live/kernel-audit" sse-swap="update">{{template "kernel_audit_body" .}}</div>
-<p class="muted small">Every audit event of every kernel, as it happens. For the whole 1,000 events that a kernel keeps, use <a href="/data/audit">Kernel audit logs</a>.</p>
+<p class="muted small">Every audit event of every kernel, as it happens. A kernel keeps its last 1,000 events. To see them all, open <a href="/data/audit">Kernel audit</a>.</p>
 {{end}}

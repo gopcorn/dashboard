@@ -14,15 +14,13 @@
 <script src="/static/prefs.js" defer></script>
 </head>
 <body {{if .CSRF}}data-csrf="{{.CSRF}}" hx-headers='{"X-CSRF": "{{.CSRF}}"}'{{end}}>
-{{if .User}}
+{{if and .User (not .User.MustChange)}}
 <aside class="rail" aria-label="Dashboard">
+  <div class="rail-top"><a class="brand" href="/"><span class="logo" aria-hidden="true">D</span>Dashboard</a></div>
+  {{/* The checkbox comes after the brand, so the keyboard reaches the brand first. Its name comes from the label "Menu". */}}
   <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-controls="rail-body">
-  <div class="rail-top">
-    <a class="brand" href="/"><span class="logo" aria-hidden="true">D</span>Dashboard</a>
-    <label for="nav-toggle" class="menu-btn"><span class="when-closed">{{template "icon" "menu"}}</span><span class="when-open">{{template "icon" "close"}}</span>Menu</label>
-  </div>
+  <label for="nav-toggle" class="menu-btn"><span class="when-closed">{{template "icon" "menu"}}</span><span class="when-open">{{template "icon" "close"}}</span>Menu</label>
   <div class="rail-body" id="rail-body">
-  {{if not .User.MustChange}}
   {{with .Rail}}{{template "rail-fleet" .}}{{end}}
   <nav class="nav" aria-label="Sections">
     <div class="nav-group"><span class="nav-title">Monitor</span>
@@ -58,7 +56,6 @@
       {{if eq .User.Role "admin"}}<a href="/users"{{if eq .Path "/users"}} aria-current="page"{{end}}>{{template "icon" "users"}}<span>Users</span></a>{{end}}
     </div>
   </nav>
-  {{end}}
   <div class="rail-bottom who">
     <a class="who-line" href="/account"{{if eq .Path "/account"}} aria-current="page"{{end}}><span class="name">{{.User.Username}}</span> <span class="pill">{{.User.Role}}</span></a>
     <div class="prefs">
@@ -84,16 +81,25 @@
   <header class="topbar"><div class="topbar-in">
     <nav class="crumbs" aria-label="Breadcrumb">{{template "crumb-group" .Path}}<span aria-current="page">{{.Title}}</span></nav>
     <span class="grow"></span>
-    {{if not .User.MustChange}}<button type="button" class="search-btn" aria-disabled="true">{{template "icon" "search"}}<span>Search</span><kbd>Ctrl K</kbd></button>
-    {{with .Rail}}{{template "rail-live" .}}{{end}}{{end}}
+    <button type="button" class="search-btn" aria-disabled="true">{{template "icon" "search"}}<span>Search</span><kbd>Ctrl K</kbd></button>
+    {{with .Rail}}{{template "rail-live" .}}{{end}}
   </div></header>
   <main class="view">
 {{template "content" .}}
   </main>
 </div>
 {{else}}
+{{/* Signed out, or signed in with a one-time password: one card in the middle, no rail. */}}
 <main class="plain">
+  <div class="auth">
+    <p class="brand auth-brand"><span class="logo" aria-hidden="true">D</span>Dashboard</p>
 {{template "content" .}}
+    <footer class="auth-foot">
+      {{- if .User}}<span>Signed in as <b>{{.User.Username}}</b>.</span>
+      <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form>
+      {{- else}}<span>Dashboard for gopcorn kernels</span>{{end}}
+    </footer>
+  </div>
 </main>
 {{end}}
 </body>

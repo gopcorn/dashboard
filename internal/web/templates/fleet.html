@@ -6,7 +6,7 @@
   <div class="stat {{if .V.Firing}}bad{{end}}"><span>Alerts firing</span><b>{{.V.Firing}}</b></div>
   <div class="stat {{if .V.Drift}}warn{{end}}"><span>Kernels that differ</span><b>{{.V.Drift}}</b></div>
 </section>
-{{if not .V.Rows}}<p class="empty">No kernels are set up. Add them in the file that DASHBOARD_KERNELS_FILE names, or in DASHBOARD_KERNELS.</p>
+{{if not .V.Rows}}<p class="empty">No kernels are set up. Add them to the file that <code>DASHBOARD_KERNELS_FILE</code> names, or to <code>DASHBOARD_KERNELS</code>.</p>
 {{else}}<div class="scroll"><table>
 <thead><tr><th>Kernel</th><th>Status</th><th>Version</th><th>Config</th><th class="num">Calls/s</th><th class="num">5xx/s</th><th class="num">In flight</th><th class="num">Features on</th><th class="num">Alerts</th><th>Last 2 minutes</th><th>Up for</th></tr></thead>
 <tbody>
@@ -14,8 +14,8 @@
 <tr>
   <td><a href="/kernels/{{.S.Name}}"><b>{{.S.Name}}</b></a><div class="muted small">{{.S.Hello.Instance}}</div></td>
   <td><span class="pill s" data-s="{{.Status}}">{{.Status}}</span>{{if ne .Status "up"}}{{if .S.LastError}}<div class="muted small">{{.S.LastError}}</div>{{end}}{{end}}</td>
-  <td>{{if .VersionDrift}}<span class="pill warn" title="Different from most kernels">{{.S.Hello.Version}}</span>{{else}}{{.S.Hello.Version}}{{end}}</td>
-  <td>{{if .ConfigDrift}}<span class="pill warn" title="A different config than most kernels">{{short .S.Hello.ConfigHash}}</span>{{else}}<code>{{short .S.Hello.ConfigHash}}</code>{{end}}</td>
+  <td>{{.S.Hello.Version}}{{if .VersionDrift}} <span class="pill warn" title="Most kernels run another version">differs</span>{{end}}</td>
+  <td><code>{{short .S.Hello.ConfigHash}}</code>{{if .ConfigDrift}} <span class="pill warn" title="Most kernels run another config">differs</span>{{end}}</td>
   <td class="num">{{rate .S.Total.Calls}}</td>
   <td class="num {{if gt .S.Total.C5 0.0}}badtext{{end}}">{{rate .S.Total.C5}}</td>
   <td class="num">{{.S.Snap.InFlight}}</td>
@@ -26,7 +26,7 @@
 </tr>
 {{end}}
 </tbody></table></div>{{end}}
-{{if .V.Drift}}<p class="note warn">Most kernels run version <b>{{.V.MajVersion}}</b> with config <code>{{short .V.MajConfig}}</code>. Kernels marked in yellow differ.</p>{{end}}
+{{if .V.Drift}}<div class="banner warn">{{template "icon" "warn"}}<p>Most kernels run version <b>{{.V.MajVersion}}</b> with config <code>{{short .V.MajConfig}}</code>. A kernel with the mark <span class="pill warn">differs</span> runs another version or config.</p></div>{{end}}
 {{end}}
 {{define "content"}}
 <h1>Fleet</h1>

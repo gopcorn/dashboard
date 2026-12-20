@@ -9,7 +9,7 @@
   <div class="stat"><span>In flight</span><b>{{.S.Snap.InFlight}}</b></div>
   <div class="stat"><span>Up for</span><b>{{uptime .S.Snap.UptimeSeconds}}</b></div>
 </section>
-{{if .S.LastError}}{{if ne .Status "up"}}<p class="err">{{.S.LastError}}</p>{{end}}{{end}}
+{{if .S.LastError}}{{if ne .Status "up"}}<p class="err" role="alert">{{.S.LastError}}</p>{{end}}{{end}}
 <p>{{.S.URL}} · instance <code>{{.S.Hello.Instance}}</code> · host {{.S.Hello.Hostname}} · started {{ts .S.Hello.StartedAt}} UTC</p>
 <div>{{spark .Spark "calls a second"}} <span class="muted small">calls a second, last 2 minutes</span></div>
 {{end}}
@@ -23,15 +23,15 @@
 <td class="num">{{num .T.Calls}}</td><td class="num">{{num .T.C4xx}}</td><td class="num">{{num .T.C5xx}}</td></tr>{{end}}</tbody></table></div>
 <h2>Latest failed calls</h2>
 {{if .V.Failures}}<div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Operation</th><th class="num">Status</th><th>Code</th><th class="num">Took</th><th>Caller</th><th>Request</th></tr></thead><tbody>
-{{range .V.Failures}}<tr><td>{{ts .Time}}</td><td>{{.Feature}}.{{.Op}}</td><td class="num badtext">{{.Status}}</td><td>{{.Code}}</td><td class="num">{{ms .DurationMs}}</td><td>{{.Caller}}</td><td><code>{{.RequestID}}</code></td></tr>{{end}}</tbody></table></div>{{else}}<p class="muted">None since the dashboard connected.</p>{{end}}
+{{range .V.Failures}}<tr><td>{{ts .Time}}</td><td>{{.Feature}}.{{.Op}}</td><td class="num badtext">{{.Status}}</td><td>{{.Code}}</td><td class="num">{{ms .DurationMs}}</td><td>{{.Caller}}</td><td><code>{{.RequestID}}</code></td></tr>{{end}}</tbody></table></div>{{else}}<p class="empty">No failed calls since the dashboard connected.</p>{{end}}
 <h2>Latest audit events of this kernel</h2>
 {{if .V.Audit}}<div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Who</th><th>Action</th><th>Feature</th><th>Result</th></tr></thead><tbody>
-{{range .V.Audit}}<tr><td>{{ts .Time}}</td><td>{{.Actor}}{{if .OnBehalf}} <span class="muted">for</span> {{.OnBehalf}}{{end}}</td><td>{{.Action}}</td><td>{{.Feature}}</td><td>{{.Outcome}}</td></tr>{{end}}</tbody></table></div>{{else}}<p class="muted">None since the dashboard connected.</p>{{end}}
+{{range .V.Audit}}<tr><td>{{ts .Time}}</td><td>{{.Actor}}{{if .OnBehalf}} <span class="muted">for</span> {{.OnBehalf}}{{end}}</td><td>{{.Action}}</td><td>{{.Feature}}</td><td>{{.Outcome}}</td></tr>{{end}}</tbody></table></div>{{else}}<p class="empty">No audit events since the dashboard connected.</p>{{end}}
 {{end}}
 {{define "content"}}
 <p class="crumb"><a href="/">Fleet</a> ›</p>
 <h1>{{.Name}}</h1>
 <div id="live" hx-ext="sse" sse-connect="/live/kernels/{{.Name}}" sse-swap="update">{{template "kernel_body" .}}</div>
-<p class="muted small">Data pages for this kernel:
-{{range $w := list "info" "features" "calls" "events" "storage" "security" "limits"}}<a href="/data/{{$w}}?kernel={{$.Name}}">{{$w}}</a> {{end}}</p>
+<div class="linkrow"><span class="muted small" id="kdata">Data pages for this kernel</span><nav class="chips" aria-labelledby="kdata">
+{{range $w := list "info" "features" "calls" "events" "storage" "security" "limits"}}<a href="/data/{{$w}}?kernel={{$.Name}}">{{$w}}</a>{{end}}</nav></div>
 {{end}}
