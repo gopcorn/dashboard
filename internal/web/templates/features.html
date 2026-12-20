@@ -5,7 +5,7 @@
   <div class="card-head"><h2 id="features-title">All features</h2>{{if .M.Rows}}<span class="muted small">{{len .M.Rows}} {{if eq (len .M.Rows) 1}}feature{{else}}features{{end}} on {{len .M.Kernels}} {{if eq (len .M.Kernels) 1}}kernel{{else}}kernels{{end}}</span>{{end}}</div>
 {{if not .M.Rows}}<p class="empty">No features yet. The kernels send their features when they connect.</p>
 {{else}}<div class="scroll"><table class="matrix">
-<thead><tr><th>Feature</th>{{range .M.Kernels}}<th><a href="/kernels/{{.Name}}">{{.Name}}</a>{{if ne .Status "up"}} <span class="pill s" data-s="{{.Status}}">{{.Status}}</span>{{end}}</th>{{end}}</tr></thead>
+<thead><tr><th scope="col">Feature</th>{{range .M.Kernels}}<th scope="col"><a href="/kernels/{{.Name}}">{{.Name}}</a>{{if ne .Status "up"}} <span class="pill s" data-s="{{.Status}}">{{.Status}}</span>{{end}}</th>{{end}}</tr></thead>
 <tbody>{{range .M.Rows}}
 <tr{{if .Selected}} class="selected"{{end}}>
   <td><a class="feature-link mono" href="/features?feature={{.Name}}"{{if .Selected}} aria-current="true"{{end}}>{{.Name}}</a></td>

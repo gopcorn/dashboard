@@ -13,9 +13,11 @@
 <script src="/static/passkey.js" defer></script>
 <script src="/static/prefs.js" defer></script>
 <script src="/static/toast.js" defer></script>
-{{if and .User (not .User.MustChange)}}<script src="/static/palette.js" defer></script>{{end}}
+{{if and .User (not .User.MustChange)}}<script src="/static/palette.js" defer></script>
+<script src="/static/live.js" defer></script>{{end}}
 </head>
 <body {{if .CSRF}}data-csrf="{{.CSRF}}" hx-headers='{"X-CSRF": "{{.CSRF}}"}'{{end}}>
+<a class="skip" href="#main">Skip to the main content</a>
 {{if and .User (not .User.MustChange)}}
 <aside class="rail" aria-label="Dashboard">
   <div class="rail-top"><a class="brand" href="/"><span class="logo" aria-hidden="true">D</span>Dashboard</a></div>
@@ -85,20 +87,23 @@
     <nav class="crumbs" aria-label="Breadcrumb">{{template "crumb-group" .Path}}<span aria-current="page">{{.Title}}</span></nav>
     <span class="grow"></span>
     {{/* A real form: with no script it opens the search page. palette.js opens the palette instead. */}}
-    <form class="search-box" method="get" action="/search" role="search" data-palette-form>
+    <form class="search-box" method="get" action="/search" role="search" aria-label="Quick search" data-palette-form>
       <label for="top-search" class="sr-only">Search pages, kernels, features and operations</label>
       {{template "icon" "search"}}<input id="top-search" type="search" name="q" placeholder="Search" autocomplete="off" data-palette-opener aria-keyshortcuts="Control+K Meta+K /"{{if eq .Path "/search"}} value="{{.Q}}"{{end}}><kbd aria-hidden="true">Ctrl K</kbd>
     </form>
     {{with .Rail}}{{template "rail-live" .}}{{end}}
   </div></header>
-  <main class="view">
+  <main class="view" id="main" tabindex="-1">
 {{template "content" .}}
   </main>
+  {{/* live.js writes a short sentence here when the state of the live page changes (the health of the fleet, the
+       status of a kernel). The live parts themselves are not live regions: they change every second. */}}
+  <p class="sr-only" id="live-status" role="status"></p>
 </div>
 {{template "palette"}}
 {{else}}
 {{/* Signed out, or signed in with a one-time password: one card in the middle, no rail. */}}
-<main class="plain">
+<main class="plain" id="main" tabindex="-1">
   <div class="auth">
     <p class="brand auth-brand"><span class="logo" aria-hidden="true">D</span>Dashboard</p>
 {{template "content" .}}
@@ -124,8 +129,8 @@
 {{/* The command palette. palette.js fills the list and opens the dialog; with no script it never opens. */}}
 {{define "palette"}}<dialog class="palette" id="palette" aria-labelledby="palette-title">
   <h2 id="palette-title" class="sr-only">Search</h2>
-  <div class="palette-field">{{template "icon" "search"}}<input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" aria-describedby="palette-help" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search pages, kernels, features and operations" aria-label="Search"><button type="button" class="palette-close" data-palette-close aria-label="Close the search">Esc</button></div>
-  <ul id="palette-list" class="palette-list" role="listbox" aria-label="Results"></ul>
+  <div class="palette-field">{{template "icon" "search"}}<input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" aria-describedby="palette-help" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search pages, kernels, features and operations" aria-label="Search"><button type="button" class="palette-close" data-palette-close>Esc<span class="sr-only">: close the search</span></button></div>
+  <div id="palette-list" class="palette-list" role="listbox" aria-label="Results"></div>
   <p class="palette-empty" id="palette-empty" hidden></p>
   <p class="sr-only" id="palette-count" role="status" aria-live="polite"></p>
   <p class="palette-foot" id="palette-help"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span><a href="/search" id="palette-all">Open the search page</a></p>

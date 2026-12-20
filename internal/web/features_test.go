@@ -143,7 +143,7 @@ func TestFeaturesLiveFragment(t *testing.T) {
 		`<tr class="selected">`, `<a class="feature-link mono" href="/features?feature=orders" aria-current="true">orders</a>`,
 		`<span class="pill ok">on</span><span class="pill c" data-c="half-open">circuit half-open</span>`,
 		`<rect class="bar-fill" width="20" height="6" rx="3"/>`, `25 % of callers`,
-		`<th><a href="/kernels/z">z</a> <span class="pill s" data-s="down">down</span></th>`, `<th><a href="/kernels/a">a</a></th>`,
+		`<th scope="col"><a href="/kernels/z">z</a> <span class="pill s" data-s="down">down</span></th>`, `<th scope="col"><a href="/kernels/a">a</a></th>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the live table has no %s:\n%s", want, html)

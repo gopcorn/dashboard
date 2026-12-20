@@ -5,7 +5,7 @@
 .card > h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .card > h2 .small { font-weight: 500; }
 .card form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
-.card form.inline, .card form.inline-form { flex-direction: row; flex-wrap: wrap; align-items: flex-end; }
+.card form.inline { flex-direction: row; flex-wrap: wrap; align-items: flex-end; }
 .card td form { display: inline; }
 .card form:not(.inline) input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { width: 360px; max-width: 100%; }
 .card form label { max-width: 100%; }
@@ -17,22 +17,19 @@
 .auth-head { display: flex; flex-direction: column; gap: 4px; }
 .auth-card h1 { font-size: 26px; }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 20px; }
-.linkrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .card-head { margin: -20px -20px 0; padding: 16px 20px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .card-foot { margin: 0 -20px -20px; padding: 14px 20px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 
-/* Tiles: a label, a value, an optional line under it. The old names (.stats, .stat) give the same look. */
-.tiles, .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; margin: 0; }
-.tile, .stat { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.tile .label, .stat > span { font-size: 14px; color: var(--muted); }
-.tile .value, .stat > b { font-size: 28px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; overflow-wrap: anywhere; }
-.stat > b code { font-size: 20px; padding: 0; background: none; }
-.stat > b .pill { font-size: 16px; padding: 4px 10px; vertical-align: middle; }
+/* Tiles: a label, a value, an optional line under it. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; margin: 0; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tile .label { font-size: 14px; color: var(--muted); }
+.tile .value { font-size: 28px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .tile .sub { font-size: 13px; color: var(--muted); }
-.tile.bad, .stat.bad { border-color: var(--bad); }
-.tile.bad .value, .stat.bad > b { color: var(--bad); }
-.tile.warn, .stat.warn { border-color: var(--warn-bar); }
-.tile.warn .value, .stat.warn > b { color: var(--warn); }
+.tile.bad { border-color: var(--bad); }
+.tile.bad .value { color: var(--bad); }
+.tile.warn { border-color: var(--warn-bar); }
+.tile.warn .value { color: var(--warn); }
 /* The value of a tile, and the text mark of a problem ("needs attention") next to it when there is one. */
 .tile-value { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 /* The trend line of a tile fills its width. */
@@ -157,8 +154,8 @@ td.link-cell { white-space: nowrap; text-align: right; }
 @media (max-width: 899px) {
   .kernel-lower .card > .scroll:last-child { margin-bottom: -16px; }
 }
-/* The features page: the live table, and the panel of the chosen feature on its right. From 900px to 1199px the
-   panel comes first, above the table, so the person sees it after the choice. Under 900px it goes under the table. */
+/* The features page: the live table, and the panel of the chosen feature on its right. Under 1200px the panel
+   comes first, above the table, so the person sees it at once after the choice (a click on a row loads the page again). */
 .intro { max-width: 80ch; margin-top: -8px; }
 .features-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .features-layout.with-panel { grid-template-columns: minmax(0, 1fr) 400px; }
@@ -193,7 +190,8 @@ tr.selected td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .feature-panel .pick-list label.check { display: flex; margin: 0; min-height: 36px; }
 .kname { font-weight: 600; overflow-wrap: anywhere; }
 .kstate { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 6px; margin-left: auto; font-weight: 500; }
-.pick-links { display: flex; gap: 16px; margin: 4px 0 2px; }
+.pick-links { display: flex; gap: 16px; margin: 0; }
+.pick-links a { display: inline-flex; align-items: center; min-height: 40px; } /* 40px tall, and no overlap with the boxes above */
 .plain-list { list-style: none; margin: 0; padding: 0; align-self: stretch; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
 .plain-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .plain-list > li > .kstate { margin-left: auto; }
@@ -218,7 +216,6 @@ details.confirm[open] > summary { background: var(--bg); }
 }
 @media (max-width: 899px) {
   .features-table > .scroll:last-child { margin-bottom: -16px; }
-  .feature-panel { order: 1; } /* small screens: the panel goes under the table */
 }
 
 /* The answer of each kernel to a change: a card for each kernel, with an icon and a word. */
@@ -231,7 +228,7 @@ details.confirm[open] > summary { background: var(--bg); }
 .result-head a { color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
 .result-head .pill { margin-left: auto; }
 .result-err { font-size: 14px; font-weight: 600; color: var(--bad); overflow-wrap: anywhere; }
-.result-body > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--accent); }
+.result-body > summary { cursor: pointer; padding: 10px 0; margin: -10px 0; font-size: 14px; font-weight: 600; color: var(--accent); }
 .result-body > :not(summary) { margin-top: 8px; }
 
 /* The operations list and the page of one operation. Bars are SVG: their length is an attribute, never a style. */
@@ -313,8 +310,8 @@ dl.facts dd.mono { display: block; }
 .tags { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
 .tag { display: inline-block; font-family: var(--mono); font-size: 13px; line-height: 1.4; padding: 1px 8px; border: 1px solid var(--control); border-radius: 999px; color: var(--ink); white-space: nowrap; }
 details.raw { border-top: 1px solid var(--line); margin: 0 -20px -8px; padding: 12px 20px 0; }
-details.raw > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--accent); }
-details.raw[open] > summary { margin-bottom: 10px; }
+details.raw > summary { cursor: pointer; padding: 10px 0; margin: -10px 0; font-size: 14px; font-weight: 600; color: var(--accent); }
+details.raw[open] > summary { margin-bottom: 0; }
 .raw-json { min-width: 0; overflow-x: auto; }
 .other-views { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-top: 4px; font-size: 14px; }
 .other-views a[aria-current="page"] { color: var(--ink); font-weight: 700; }
@@ -341,8 +338,7 @@ td.wrap { white-space: normal; overflow-wrap: anywhere; min-width: 16ch; }
 .users-table td.actions, .users-table th { white-space: normal; }
 .card .users-table td.actions form { display: block; }
 .users-table td.actions form + form { margin: 2px 0 0; }
-.users-table td.actions button.link { min-height: 32px; white-space: nowrap; }
-@media (max-width: 899px) { .users-table td.actions button.link { min-height: 40px; } }
+.users-table td.actions button.link { min-height: 40px; white-space: nowrap; }
 /* The alerts page: a card for each rule that fires now. */
 .alert-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 16px; }
 .alert-card { border-left: 4px solid var(--bad); gap: 10px; }
@@ -369,7 +365,7 @@ p.err:empty { display: none; }
 /* Forms. A hint is the help text under or near a field. */
 .hint { font-size: 14px; color: var(--muted); }
 label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; color: var(--ink); }
-input, select, textarea { font: inherit; font-size: 15px; font-weight: 400; color: var(--ink); background: var(--surface); border: 1px solid var(--control); border-radius: var(--radius-sm); min-height: 40px; padding: 7px 12px; max-width: 100%; }
+input, select, textarea { font: inherit; font-size: 15px; font-weight: 400; color: var(--ink); background: var(--surface); border: 1px solid var(--field); border-radius: var(--radius-sm); min-height: 40px; padding: 7px 12px; max-width: 100%; }
 .card form label:has(textarea) { align-self: stretch; }
 textarea { width: 100%; max-width: 720px; line-height: 1.4; font-family: var(--mono); font-size: 14px; }
 select { padding-right: 32px; }
@@ -403,18 +399,23 @@ button:disabled, .btn:disabled, [aria-disabled="true"].btn { color: var(--faint)
 button.link { min-height: 0; padding: 2px 4px; border: 0; background: none; color: var(--accent); font-weight: 600; font-size: inherit; }
 button.link:hover { background: none; color: var(--accent-ink); text-decoration: underline; }
 td button.link { font-size: 14px; }
+/* Links that stand alone in a table, a card head or a list get a hit area 40px tall at least: an empty box over
+   and under the text takes the click. The link itself keeps its size, so the focus ring stays close to the text. */
+td a:not(.btn), th a, .card-head a:not(.btn), .list-main a, .list-link, .other-views a { position: relative; }
+td a:not(.btn)::after, th a::after, .card-head a:not(.btn)::after, .list-main a::after, .list-link::after, .other-views a::after { content: ""; position: absolute; left: -2px; right: -2px; top: 50%; height: 40px; margin-top: -20px; }
+td button.link { min-height: 40px; }
 
 /* Switch: a real checkbox with a visible label. */
 .switch { display: inline-flex; flex-direction: row; align-items: center; gap: 10px; font-weight: 500; cursor: pointer; }
 .switch input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 0; border: 0; border-radius: 999px; background: var(--switch-off); cursor: pointer; transition: background 0.15s; }
 .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--knob); box-shadow: 0 1px 2px var(--shadow); transition: left 0.15s; }
-.switch input:checked { background: var(--accent); }
+.switch input:checked { background: var(--switch-on); }
 .switch input:checked::after { left: 21px; }
 .switch input:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* Range chips */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chips a, .chips button { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--control); background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; }
+.chips a, .chips button { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--control); background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; }
 .chips a:hover, .chips button:hover { background: var(--bg); text-decoration: none; }
 .chips [aria-current="true"], .chips [aria-pressed="true"], .chips [aria-current="true"]:hover, .chips [aria-pressed="true"]:hover { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 
@@ -430,7 +431,7 @@ td button.link { font-size: 14px; }
 .toast.bad > .icon { color: inherit; }
 .toast-close { flex: none; align-self: flex-start; min-height: 40px; width: 40px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; }
 .toast-close:hover { background: color-mix(in srgb, currentColor 16%, transparent); color: inherit; }
-.toast-close:focus-visible { outline-color: currentColor; }
+.toast :focus-visible { outline-color: currentColor; }
 @media (prefers-reduced-motion: no-preference) {
   .toast { animation: toast-in 0.2s ease-out; }
   @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -450,7 +451,8 @@ td button.link { font-size: 14px; }
 .palette-list [aria-selected="true"] { background: var(--accent-soft); color: var(--accent-ink); box-shadow: inset 3px 0 0 var(--accent); }
 .palette-label { font-weight: 600; overflow-wrap: anywhere; }
 .palette-hint { flex: 1 1 auto; min-width: 0; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.palette-group { margin-left: auto; flex: none; }
+.palette-sec + .palette-sec { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line-soft); }
+.palette-heading { padding: 6px 12px 4px; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .palette-empty { padding: 20px 16px; color: var(--text-2); }
 .palette-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
 .palette-foot a { margin-left: auto; font-size: 14px; }
@@ -516,16 +518,14 @@ figcaption b { font-size: 15px; }
 /* Compact: tighter table rows and tiles (data-density="compact" on the html element). */
 :root[data-density="compact"] td { padding-top: 6px; padding-bottom: 6px; }
 :root[data-density="compact"] th { padding-top: 8px; padding-bottom: 8px; }
-:root[data-density="compact"] .nav a { min-height: 32px; padding-top: 4px; padding-bottom: 4px; }
-:root[data-density="compact"] .tile, :root[data-density="compact"] .stat { padding: 10px 14px; gap: 2px; }
+:root[data-density="compact"] .nav a { padding-top: 4px; padding-bottom: 4px; } /* 40px tall still: no target is smaller */
+:root[data-density="compact"] .tile { padding: 10px 14px; gap: 2px; }
 
 @media (max-width: 899px) {
   /* Tap targets: 40px at least for the controls that stand alone. */
-  .chips a, .chips button { min-height: 40px; }
-  .card-head > a, .card-head > .list-link, th a.sort { display: inline-flex; align-items: center; min-height: 40px; }
-  .tiles, .stats { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-  .tile, .stat { padding: 12px 14px; }
-  .tile .value, .stat > b { font-size: 24px; }
+  .tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .tile { padding: 12px 14px; }
+  .tile .value { font-size: 24px; }
   .charts { grid-template-columns: minmax(0, 1fr); }
   .card { padding: 16px; }
   .card .scroll { margin: 0 -16px; }
@@ -535,4 +535,28 @@ figcaption b { font-size: 15px; }
   .list > li { padding-left: 16px; padding-right: 16px; }
   .fleet-grid { gap: 16px; }
   .fleet-table > .scroll:last-child { margin-bottom: -16px; }
+}
+
+/* Forced colours (Windows high contrast). Backgrounds and shadows go away there, so a state that a ground or a
+   shadow shows gets a border or a system colour. The words stay, so the meaning never depends on this. */
+@media (forced-colors: active) {
+  .pill, .badge, .tag, .toast, .skip { border: 1px solid CanvasText; }
+  .chips [aria-current="true"], .chips [aria-pressed="true"], .seg .btn.current { forced-color-adjust: none; background: Highlight; border-color: Highlight; color: HighlightText; }
+  .switch input { forced-color-adjust: none; border: 1px solid ButtonText; background: ButtonFace; }
+  .switch input::after { background: ButtonText; box-shadow: none; }
+  .switch input:checked { background: Highlight; border-color: Highlight; }
+  .switch input:checked::after { background: HighlightText; }
+  .bar, .ebar, .hbar, .trend, .spark, .hchart, .legend-key { forced-color-adjust: none; }
+  .bar-track { fill: Canvas; stroke: CanvasText; stroke-width: 1; }
+  .bar-fill, .bar-fill.ok, .bar-fill.warn, .bar-fill.bad { fill: CanvasText; }
+  .trend, .trend.bad, .spark, .hchart, .hchart.c4, .hchart.c5, .hchart.inflight, .legend-key { color: CanvasText; }
+  .hchart text { fill: CanvasText; }
+  .hchart .ylab { stroke: Canvas; }
+  .hchart .grid, .hchart .axis, .hchart .mark-line { stroke: GrayText; }
+  .hchart .mark polygon, .legend-key.mark polygon { fill: CanvasText; }
+  tr.selected td:first-child, .palette-list [aria-selected="true"], .action-card:target { outline: 2px solid Highlight; outline-offset: -2px; }
+  .palette-list [aria-selected="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  .palette-list [aria-selected="true"] .pill { border-color: HighlightText; color: HighlightText; background: Highlight; }
+  .banner, .note, .result-card, .alert-card, p.err, .confirm-box { border-color: CanvasText; }
+  p.err::before { forced-color-adjust: none; background: CanvasText; color: Canvas; }
 }

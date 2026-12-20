@@ -120,7 +120,7 @@ func TestLiveTables(t *testing.T) {
 	t0 := time.Date(2026, 12, 20, 14, 47, 46, 0, time.UTC)
 	html := run("failures", "failures_body", map[string]any{"Failures": []fleet.Failure{{Kernel: "eu-1", Time: t0, Feature: "shop", Op: "buy", Status: 503, Code: "ledger_unavailable", DurationMs: 44, Caller: "anonymous", RequestID: "a41166000283d523"}}})
 	wantAll(t, "failures", html, `<td class="nowrap">2026-12-20 14:47:46</td>`, `<td class="mono">a41166000283d523</td>`, `<span class="pill bad">503</span>`,
-		`href="/operations/shop/buy?kernel=eu-1"`, `<div class="scroll tall">`, `1 failed call, newest first.`)
+		`href="/operations/shop/buy?kernel=eu-1"`, `<div class="scroll tall" tabindex="0" role="region" aria-label="Table of the failed calls">`, `1 failed call, newest first.`)
 	wantAll(t, "failures", run("failures", "failures_body", map[string]any{"Filtered": true}), `No failed call matches the filter. <a href="/failures">Show all failed calls</a>`)
 	wantAll(t, "failures", run("failures", "failures_body", map[string]any{}), `No failed calls since the dashboard connected.`)
 

@@ -53,7 +53,7 @@
 {{if $p.MetricsErr}}<p class="empty">The kernel did not send its numbers: {{$p.MetricsErr}}</p>
 {{else if not $p.Statuses}}<p class="empty">No calls yet. The kernel counts each call by its status.</p>
 {{else}}<div class="scroll"><table class="status-table">
-<thead><tr><th>Status</th><th>Meaning</th><th><span class="sr-only">Share as a bar</span></th><th class="num">Calls</th><th class="num">Share</th></tr></thead>
+<thead><tr><th scope="col">Status</th><th scope="col">Meaning</th><th scope="col"><span class="sr-only">Share as a bar</span></th><th scope="col" class="num">Calls</th><th scope="col" class="num">Share</th></tr></thead>
 <tbody>{{range $p.Statuses}}<tr>
   <td class="mono">{{.Status}}</td><td>{{.Class}}</td>
   <td class="bar-cell"><svg class="hbar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="bar-track" width="100" height="8"/><rect class="bar-fill {{.Kind}}" width="{{.Bar}}" height="8"/></svg></td>
@@ -61,7 +61,7 @@
 </tr>{{end}}</tbody></table></div>
 {{if $p.Codes}}<h3 class="sub-title">Error codes</h3>
 <div class="scroll"><table>
-<thead><tr><th>Status</th><th>Code</th><th class="num">Calls</th></tr></thead>
+<thead><tr><th scope="col">Status</th><th scope="col">Code</th><th scope="col" class="num">Calls</th></tr></thead>
 <tbody>{{range $p.Codes}}<tr><td class="mono">{{.Status}}</td><td class="mono">{{.Code}}</td><td class="num">{{num .Count}}</td></tr>{{end}}</tbody></table></div>
 <p class="hint">The kernel counts the codes of status 400 or more. It keeps at most 20 codes for each operation and counts the rest as “other”.</p>{{end}}
 {{end}}
@@ -73,7 +73,7 @@
 {{if $p.MetricsErr}}<p class="empty">The kernel did not send its numbers: {{$p.MetricsErr}}</p>
 {{else if not $p.Refused}}<p class="empty">No call has a code that the checks of the kernel give.</p>
 {{else}}<div class="scroll"><table>
-<thead><tr><th>Code</th><th>Check</th><th class="num">Calls</th></tr></thead>
+<thead><tr><th scope="col">Code</th><th scope="col">Check</th><th scope="col" class="num">Calls</th></tr></thead>
 <tbody>{{range $p.Refused}}<tr><td><span class="mono">{{.Status}} {{.Code}}</span><div class="small muted">{{.Why}}</div></td><td>{{.Check}}</td><td class="num">{{num .Count}}</td></tr>{{end}}</tbody></table></div>{{end}}
   <p class="hint">These are counts of the codes that the checks of the kernel give. A handler can return the same code, and the kernel cannot tell the two apart. The kernel does not count “503 overloaded” (too many calls in flight). It keeps no list of refused calls.</p>
 </section>
@@ -111,7 +111,7 @@
 {{if $p.CallsErr}}<p class="empty">The kernel did not send its calls between features: {{$p.CallsErr}}</p>
 {{else if not $p.Callers}}<p class="empty">No other feature called this operation since the kernel started.</p>
 {{else}}<div class="scroll"><table>
-<thead><tr><th>Calling feature</th><th class="num">Calls</th><th class="num">Client errors</th><th class="num">Server errors</th><th class="num">Mean time</th></tr></thead>
+<thead><tr><th scope="col">Calling feature</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Client errors</th><th scope="col" class="num">Server errors</th><th scope="col" class="num">Mean time</th></tr></thead>
 <tbody>{{range $p.Callers}}<tr><td class="mono">{{.From}}</td><td class="num">{{num .Calls}}</td><td class="num">{{num .ClientErrors}}</td><td class="num">{{num .ServerErrors}}</td><td class="num">{{dur .MeanSeconds}}</td></tr>{{end}}</tbody></table></div>{{end}}
   <p class="hint">The kernel records the calling feature, not the calling operation. Only calls from other features count here, not calls from outside.</p>
 </section>
@@ -122,7 +122,7 @@
 {{if $p.FailuresErr}}<p class="empty">The kernel did not send its failures: {{$p.FailuresErr}}</p>
 {{else if not $p.Failures}}<p class="empty">No failed calls of this operation in the list of the kernel. A failed call has status 500 or more.</p>
 {{else}}<div class="scroll"><table>
-<thead><tr><th>Time (UTC)</th><th>Status</th><th>Code</th><th class="num">Took</th><th>Caller</th><th>Tenant</th><th>Request</th></tr></thead>
+<thead><tr><th scope="col">Time (UTC)</th><th scope="col">Status</th><th scope="col">Code</th><th scope="col" class="num">Took</th><th scope="col">Caller</th><th scope="col">Tenant</th><th scope="col">Request</th></tr></thead>
 <tbody>{{range $p.Failures}}<tr><td class="nowrap">{{ts .Time}}</td><td class="mono">{{.Status}}</td><td class="mono">{{.Code}}</td><td class="num">{{ms .DurationMs}}</td><td>{{.Caller}}{{with .CallerFeature}} <span class="mono">{{.}}</span>{{end}}</td><td>{{if .Tenant}}{{.Tenant}}{{else}}{{template "none" "none"}}{{end}}</td><td><span class="mono">{{.RequestID}}</span></td></tr>{{end}}</tbody></table></div>{{end}}
   <p class="hint">Only calls with status 500 or more. The kernel keeps the last {{if $p.Keep}}{{$p.Keep}}{{else}}200{{end}} failures of all its operations, so a busy operation can push out the failures of this one. A failed call and the calls that it made share the request id.</p>
 </section>
@@ -138,7 +138,7 @@
   <div class="card-head"><h2 id="compare-title">Compare kernels</h2><span class="muted small">{{$p.Name}} on every kernel that has it</span></div>
 {{if not $p.Compare}}<p class="empty">No kernel has this operation.</p>
 {{else}}<div class="scroll"><table>
-<thead><tr><th>Kernel</th><th>Switch</th><th class="num">Calls</th><th class="num">Error rate</th><th class="num">p95</th><th class="num">Slowest</th></tr></thead>
+<thead><tr><th scope="col">Kernel</th><th scope="col">Switch</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Error rate</th><th scope="col" class="num">p95</th><th scope="col" class="num">Slowest</th></tr></thead>
 <tbody>{{range $p.Compare}}<tr{{if .Selected}} class="selected"{{end}}>
   <td><a href="/operations/{{$p.Feature}}/{{$p.Op}}?kernel={{.Kernel}}"{{if .Selected}} aria-current="page"{{end}}><b>{{.Kernel}}</b></a>{{if ne .Status "up"}} <span class="pill s" data-s="{{.Status}}">{{.Status}}</span>{{end}}{{if .Selected}} <span class="small muted">this page</span>{{end}}</td>
 {{if .Err}}  <td colspan="5" class="muted">The kernel did not answer: {{.Err}}</td>

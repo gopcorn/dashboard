@@ -6,7 +6,7 @@
 {{template "kernel_lower" .}}{{end}}{{end}}
 
 {{define "kernel_head"}}{{with .V}}{{$r := .Row}}
-<div class="kernel-title">
+<div class="kernel-title" data-announce="kernel">
   <h1 id="kernel-title">{{$r.S.Name}}</h1>
   <span class="pill s" data-s="{{$r.Status}}">{{$r.Status}}</span>
 </div>
@@ -61,7 +61,7 @@
 <section class="card kernel-features" aria-labelledby="features-title">
   <div class="card-head"><h2 id="features-title">Features</h2>{{with .Features}}<span class="muted small">{{$.V.Row.FeaturesOn}} of {{len .}} on</span>{{end}}</div>
 {{if .Features}}<div class="scroll"><table>
-<thead><tr><th>Feature</th><th>State</th><th>Circuit</th><th class="num">Calls/s</th><th class="num">4xx/s</th><th class="num">5xx/s</th><th class="num">Total calls</th><th><span class="sr-only">History</span></th></tr></thead>
+<thead><tr><th scope="col">Feature</th><th scope="col">State</th><th scope="col">Circuit</th><th scope="col" class="num">Calls/s</th><th scope="col" class="num">4xx/s</th><th scope="col" class="num">5xx/s</th><th scope="col" class="num">Total calls</th><th scope="col"><span class="sr-only">History</span></th></tr></thead>
 <tbody>{{range .Features}}
 <tr>
   <td><b>{{.T.Name}}</b></td>
@@ -78,13 +78,13 @@
 </section>
 <section class="card kernel-failures" aria-labelledby="failures-title">
   <div class="card-head"><h2 id="failures-title">Latest failed calls</h2><a href="/failures?kernel={{$.Name}}">All failures</a></div>
-{{if .Failures}}<div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Operation</th><th class="num">Status</th><th>Code</th><th class="num">Took</th><th>Caller</th><th>Request</th></tr></thead><tbody>
+{{if .Failures}}<div class="scroll"><table><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Operation</th><th scope="col" class="num">Status</th><th scope="col">Code</th><th scope="col" class="num">Took</th><th scope="col">Caller</th><th scope="col">Request</th></tr></thead><tbody>
 {{range .Failures}}<tr><td>{{ts .Time}}</td><td>{{.Feature}}.{{.Op}}</td><td class="num badtext">{{.Status}}</td><td>{{.Code}}</td><td class="num">{{ms .DurationMs}}</td><td>{{.Caller}}</td><td><code>{{.RequestID}}</code></td></tr>{{end}}</tbody></table></div>
 {{else}}<p class="empty">No failed calls since the dashboard connected. A failed call has status 500 or more.</p>{{end}}
 </section>
 <section class="card kernel-audit" aria-labelledby="audit-title">
   <div class="card-head"><h2 id="audit-title">Latest audit events</h2></div>
-{{if .Audit}}<div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Who</th><th>Action</th><th>Feature</th><th>Result</th></tr></thead><tbody>
+{{if .Audit}}<div class="scroll"><table><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Feature</th><th scope="col">Result</th></tr></thead><tbody>
 {{range .Audit}}<tr><td>{{ts .Time}}</td><td>{{.Actor}}{{if .OnBehalf}} <span class="muted">for</span> {{.OnBehalf}}{{end}}</td><td><span class="mono">{{.Action}}</span></td><td>{{.Feature}}</td><td>{{.Outcome}}</td></tr>{{end}}</tbody></table></div>
 {{else}}<p class="empty">No audit events since the dashboard connected. The kernel sends an event for each admin change.</p>{{end}}
 </section>

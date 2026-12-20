@@ -12,7 +12,7 @@
     {{range .Params}}<label>{{.}} <input name="p_{{.}}" required></label>{{end}}
     {{if .Body}}<label>Body (JSON) <textarea name="body" rows="2" placeholder="{{.Body}}"></textarea></label>{{end}}
     <fieldset class="kernel-pick"><legend>Kernels</legend><div class="pick-list">{{range $.Kernels}}<label class="check"><input type="checkbox" name="kernels" value="{{.}}"><span class="kname">{{.}}</span></label>{{else}}<p class="muted">No kernels are set up.</p>{{end}}</div></fieldset>
-    <button class="btn primary">Send</button>
+    <button class="btn primary">Send<span class="sr-only">: {{.Title}}</span></button>
   </form>
 </section>
 {{end}}

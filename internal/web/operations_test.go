@@ -229,7 +229,7 @@ func TestOpsTableTemplate(t *testing.T) {
 	html := buf.String()
 	for _, want := range []string{
 		`hx-get="/fragments/operations?dir=desc&amp;kernel=eu-1&amp;sort=errors" hx-trigger="every 10s" hx-swap="outerHTML"`,
-		`<th class="num" aria-sort="descending"><a class="sort" href="/operations?dir=asc&amp;kernel=eu-1&amp;sort=errors">Error rate<span aria-hidden="true"> ▼</span></a></th>`,
+		`<th scope="col" class="num" aria-sort="descending"><a class="sort" href="/operations?dir=asc&amp;kernel=eu-1&amp;sort=errors">Error rate<span aria-hidden="true"> ▼</span></a></th>`,
 		`<a class="op-link mono" href="/operations/shop/buy?kernel=eu-1"><span class="op-feature">shop.</span>buy</a>`,
 		`<span class="pill">user</span> <span class="small muted">by policy</span>`,
 		`<span aria-hidden="true">≤ </span><span class="sr-only">up to </span>2.5 s`,

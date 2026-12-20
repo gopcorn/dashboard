@@ -8,15 +8,15 @@
 {{if not $l.Rows}}<p class="empty">{{if $l.Total}}No operation matches the filter. <a href="{{$l.ClearURL}}">Show all operations</a>{{else}}This kernel has no operations yet.{{end}}</p>
 {{else}}<div class="scroll"><table class="ops">
 <thead><tr>
-  <th aria-sort="{{$l.AriaSort "name"}}"><a class="sort" href="{{$l.SortURL "name"}}">Operation{{with $l.Mark "name"}}<span aria-hidden="true"> {{.}}</span>{{end}}</a></th>
-  <th>Access</th>
-  <th>State</th>
-  <th class="num" aria-sort="{{$l.AriaSort "calls"}}"><a class="sort" href="{{$l.SortURL "calls"}}">Calls{{with $l.Mark "calls"}}<span aria-hidden="true"> {{.}}</span>{{end}}</a></th>
-  <th class="num" aria-sort="{{$l.AriaSort "errors"}}"><a class="sort" href="{{$l.SortURL "errors"}}">Error rate{{with $l.Mark "errors"}}<span aria-hidden="true"> {{.}}</span>{{end}}</a></th>
-  <th class="num">p50</th>
-  <th class="num" aria-sort="{{$l.AriaSort "p95"}}"><a class="sort" href="{{$l.SortURL "p95"}}">p95{{with $l.Mark "p95"}}<span aria-hidden="true"> {{.}}</span>{{end}}</a></th>
-  <th class="num" aria-sort="{{$l.AriaSort "slowest"}}"><a class="sort" href="{{$l.SortURL "slowest"}}">Slowest{{with $l.Mark "slowest"}}<span aria-hidden="true"> {{.}}</span>{{end}}</a></th>
-  <th class="num">Mean</th>
+  <th scope="col" aria-sort="{{$l.AriaSort "name"}}"><a class="sort" href="{{$l.SortURL "name"}}">Operation{{with $l.Mark "name"}}<span aria-hidden="true"> {{.}}</span>{{end}}</a></th>
+  <th scope="col">Access</th>
+  <th scope="col">State</th>
+  <th scope="col" class="num" aria-sort="{{$l.AriaSort "calls"}}"><a class="sort" href="{{$l.SortURL "calls"}}">Calls{{with $l.Mark "calls"}}<span aria-hidden="true"> {{.}}</span>{{end}}</a></th>
+  <th scope="col" class="num" aria-sort="{{$l.AriaSort "errors"}}"><a class="sort" href="{{$l.SortURL "errors"}}">Error rate{{with $l.Mark "errors"}}<span aria-hidden="true"> {{.}}</span>{{end}}</a></th>
+  <th scope="col" class="num">p50</th>
+  <th scope="col" class="num" aria-sort="{{$l.AriaSort "p95"}}"><a class="sort" href="{{$l.SortURL "p95"}}">p95{{with $l.Mark "p95"}}<span aria-hidden="true"> {{.}}</span>{{end}}</a></th>
+  <th scope="col" class="num" aria-sort="{{$l.AriaSort "slowest"}}"><a class="sort" href="{{$l.SortURL "slowest"}}">Slowest{{with $l.Mark "slowest"}}<span aria-hidden="true"> {{.}}</span>{{end}}</a></th>
+  <th scope="col" class="num">Mean</th>
 </tr></thead>
 <tbody>{{range $l.Rows}}
 <tr>

@@ -2,7 +2,7 @@
 <h1>Users</h1>
 <section class="card" aria-labelledby="users-title">
   <div class="card-head"><h2 id="users-title">People who can sign in <span class="muted small">{{len .Users}}</span></h2></div>
-  <div class="scroll"><table class="users-table"><thead><tr><th>User</th><th>Role</th><th>State</th><th>Last sign-in</th><th>Change role or state</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>
+  <div class="scroll"><table class="users-table"><thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">State</th><th scope="col">Last sign-in</th><th scope="col">Change role or state</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
   {{range .Users}}<tr>
   <td><b>{{.Username}}</b></td>
   <td><span class="pill role" data-role="{{.Role}}">{{.Role}}</span></td>
@@ -11,12 +11,12 @@
   <td><form method="post" action="/users/{{.ID}}/update" class="inline">
     <input type="hidden" name="csrf" value="{{$.CSRF}}">
     <select name="role" aria-label="Role of {{.Username}}"><option {{if eq .Role "viewer"}}selected{{end}}>viewer</option><option {{if eq .Role "operator"}}selected{{end}}>operator</option><option {{if eq .Role "admin"}}selected{{end}}>admin</option></select>
-    <label class="check"><input type="checkbox" name="disabled" {{if .Disabled}}checked{{end}}> Disabled</label>
-    <button class="btn">Save</button></form></td>
+    <label class="check"><input type="checkbox" name="disabled" {{if .Disabled}}checked{{end}}> Disabled<span class="sr-only"> ({{.Username}})</span></label>
+    <button class="btn">Save<span class="sr-only"> {{.Username}}</span></button></form></td>
   <td class="actions">
-    <form method="post" action="/users/{{.ID}}/reset"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link">Reset password</button></form>
-    <form method="post" action="/users/{{.ID}}/sessions/end"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link">End sessions</button></form>
-    <form method="post" action="/users/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link danger-text">Delete</button></form>
+    <form method="post" action="/users/{{.ID}}/reset"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link">Reset password<span class="sr-only"> of {{.Username}}</span></button></form>
+    <form method="post" action="/users/{{.ID}}/sessions/end"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link">End sessions<span class="sr-only"> of {{.Username}}</span></button></form>
+    <form method="post" action="/users/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link danger-text">Delete<span class="sr-only"> {{.Username}}</span></button></form>
   </td></tr>{{end}}</tbody></table></div>
 </section>
 <section class="card" aria-labelledby="add-user">

@@ -77,38 +77,64 @@
     setText(count, text);
   }
 
+  // group puts the ranked rows under their group headings. The group of the best row comes first, then the
+  // others by their best row; in a group the rows keep their rank. With no query the groups keep their order.
+  function group(rows) {
+    var by = {}, order = [];
+    for (var i = 0; i < rows.length; i++) {
+      var g = rows[i].group;
+      if (!by[g]) { by[g] = []; order.push(g); }
+      by[g].push(rows[i]);
+    }
+    return order.map(function (g) { return { name: g, rows: by[g] }; });
+  }
+
   function draw() {
     var q = input.value;
     all.href = "/search" + (q.trim() ? "?q=" + encodeURIComponent(q.trim()) : "");
     if (!items) return;
-    shown = rank(q);
+    var groups = group(rank(q));
     list.replaceChildren();
-    if (!shown.length) {
+    shown = [];
+    if (!groups.length) {
       message("Nothing matches “" + q.trim() + "”. Type fewer letters, or open the search page.");
       return;
     }
     empty.hidden = true;
-    for (var i = 0; i < shown.length; i++) {
-      var li = document.createElement("li");
-      li.id = "palette-opt-" + i;
-      li.setAttribute("role", "option");
-      li.setAttribute("aria-selected", "false");
-      li.dataset.index = String(i);
-      var main = document.createElement("span");
-      main.className = "palette-label";
-      setText(main, shown[i].label);
-      li.appendChild(main);
-      if (shown[i].hint) {
-        var hint = document.createElement("span");
-        hint.className = "palette-hint";
-        setText(hint, shown[i].hint);
-        li.appendChild(hint);
+    // A group (role="group") with a heading inside the listbox. The rows are numbered in the order on the screen,
+    // so the arrow keys go from one group to the next.
+    for (var g = 0; g < groups.length; g++) {
+      var box = document.createElement("div");
+      box.setAttribute("role", "group");
+      box.className = "palette-sec";
+      box.setAttribute("aria-labelledby", "palette-g-" + g);
+      var head = document.createElement("div");
+      head.id = "palette-g-" + g;
+      head.className = "palette-heading";
+      head.setAttribute("role", "presentation");
+      setText(head, groups[g].name);
+      box.appendChild(head);
+      for (var r = 0; r < groups[g].rows.length; r++) {
+        var row = groups[g].rows[r], i = shown.length;
+        shown.push(row);
+        var li = document.createElement("div");
+        li.id = "palette-opt-" + i;
+        li.setAttribute("role", "option");
+        li.setAttribute("aria-selected", "false");
+        li.dataset.index = String(i);
+        var main = document.createElement("span");
+        main.className = "palette-label";
+        setText(main, row.label);
+        li.appendChild(main);
+        if (row.hint) {
+          var hint = document.createElement("span");
+          hint.className = "palette-hint";
+          setText(hint, row.hint);
+          li.appendChild(hint);
+        }
+        box.appendChild(li);
       }
-      var group = document.createElement("span");
-      group.className = "pill palette-group";
-      setText(group, shown[i].group);
-      li.appendChild(group);
-      list.appendChild(li);
+      list.appendChild(box);
     }
     setText(count, shown.length === 1 ? "1 result" : (shown.length === LIMIT ? "The first " + LIMIT + " results" : shown.length + " results"));
     select(0);

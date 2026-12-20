@@ -154,7 +154,7 @@ func TestFleetTiles(t *testing.T) {
 	}
 	html := draw(v)
 	for _, want := range []string{
-		`<div class="banner bad health">`, `<b class="banner-title">4 things need attention now</b><span class="banner-cause">d is down. <a href="/kernels/d">Open d</a></span>`,
+		`<div class="banner bad health">`, `<b class="banner-title" data-announce="fleet">4 things need attention now</b><span class="banner-cause">d is down. <a href="/kernels/d">Open d</a></span>`,
 		`<div class="tile warn">`, `<section class="tiles fleet-tiles"`, `<span class="label">Kernels up</span>`, `<span class="value">3 / 4</span><span class="pill warn">needs attention</span>`, `<span class="sub">1 not up</span>`,
 		`<span class="value">30.0</span>`, `aria-label="Calls a second, last 2 minutes, highest 30.00"`, `<svg class="trend bad"`,
 		`<span class="label">Alerts firing</span>`, `<span class="value">3</span><span class="pill bad">needs attention</span></div>`,

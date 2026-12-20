@@ -53,7 +53,7 @@
 
 {{define "d_calls"}}{{$k := .Kernel}}
 {{if .Edges}}  <div class="scroll"><table>
-    <thead><tr><th>From feature</th><th>To operation</th><th class="num">Calls</th><th class="num">Client errors (4xx)</th><th class="num">Server errors (5xx)</th><th class="num">Mean time</th></tr></thead>
+    <thead><tr><th scope="col">From feature</th><th scope="col">To operation</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Client errors (4xx)</th><th scope="col" class="num">Server errors (5xx)</th><th scope="col" class="num">Mean time</th></tr></thead>
     <tbody>{{range .Edges}}<tr><td class="mono">{{.From}}</td><td><a class="op-link mono" href="/operations/{{.Feature}}/{{.Op}}?kernel={{$k}}"><span class="op-feature">{{.Feature}}.</span>{{.Op}}</a></td><td class="num">{{num .Calls}}</td><td class="num">{{num .C4}}</td><td class="num">{{if .C5}}<span class="badtext">{{num .C5}}</span>{{else}}0{{end}}</td><td class="num">{{dur .Mean}}</td></tr>{{end}}</tbody>
   </table></div>
   <p class="card-foot">Totals since the kernel started, most calls first. The kernel keeps at most {{.MaxEdges}} pairs.</p>
@@ -70,7 +70,7 @@
   </dl>
 {{if .Topics}}  <h3 class="data-sub">Topics</h3>
   <div class="scroll"><table>
-    <thead><tr><th>Topic</th><th class="num">Waiting</th><th class="num">Retries</th><th class="num">Dead letters</th><th>Subscribers</th></tr></thead>
+    <thead><tr><th scope="col">Topic</th><th scope="col" class="num">Waiting</th><th scope="col" class="num">Retries</th><th scope="col" class="num">Dead letters</th><th scope="col">Subscribers</th></tr></thead>
     <tbody>{{range .Topics}}<tr><td class="mono">{{.Topic}}</td><td class="num">{{num .Waiting}}</td><td class="num">{{num .Retries}}</td><td class="num">{{if .DeadLetters}}<span class="badtext">{{num .DeadLetters}}</span>{{else}}0{{end}}</td><td>{{template "tags" .Subscribers}}</td></tr>{{end}}</tbody>
   </table></div>
 {{else}}  <p class="empty">No topics yet. A topic shows here after its first event.</p>{{end}}
@@ -80,13 +80,13 @@
 {{if .Note}}  <p class="hint">The kernel says: {{.Note}}.</p>{{end}}
   <h3 class="data-sub">Backends</h3>
 {{if .Backends}}  <div class="scroll"><table>
-    <thead><tr><th>Kind</th><th>Address</th><th>State</th><th class="num">Check took</th><th class="num">Connections</th><th class="num">Consumer lag</th><th>Problem</th></tr></thead>
+    <thead><tr><th scope="col">Kind</th><th scope="col">Address</th><th scope="col">State</th><th scope="col" class="num">Check took</th><th scope="col" class="num">Connections</th><th scope="col" class="num">Consumer lag</th><th scope="col">Problem</th></tr></thead>
     <tbody>{{range .Backends}}<tr><td><b>{{.Kind}}</b></td><td class="mono">{{.Address}}</td><td>{{if .Healthy}}<span class="pill ok">healthy</span>{{else}}<span class="pill bad">not healthy</span>{{end}}</td><td class="num">{{if .LatencyMs}}{{dur (div1000 .LatencyMs)}}{{else}}{{template "none" "not known"}}{{end}}</td><td class="num">{{if .Max}}{{.Open}} of {{.Max}}{{else if .Open}}{{.Open}}{{else}}{{template "none" "not known"}}{{end}}</td><td class="num">{{with .Lag}}{{num .}}{{else}}{{template "none" "not known"}}{{end}}</td><td>{{with .Error}}<span class="err-text">{{.}}</span>{{end}}{{with .Detail}} <span class="small muted">{{.}}</span>{{end}}</td></tr>{{end}}</tbody>
   </table></div>
 {{else}}  <p class="empty">This kernel has no backend to check.</p>{{end}}
   <h3 class="data-sub">Migrations</h3>
 {{if .Migrations}}  <div class="scroll"><table>
-    <thead><tr><th>Feature</th><th>File</th><th>Checksum</th><th>Applied (UTC)</th></tr></thead>
+    <thead><tr><th scope="col">Feature</th><th scope="col">File</th><th scope="col">Checksum</th><th scope="col">Applied (UTC)</th></tr></thead>
     <tbody>{{range .Migrations}}<tr><td><b>{{.Feature}}</b></td><td class="mono">{{.File}}</td><td><span class="mono" title="{{.Checksum}}">{{hash .Checksum}}</span></td><td>{{if .AppliedAt.IsZero}}<span class="pill warn">waiting</span>{{else}}{{ts .AppliedAt}}{{end}}</td></tr>{{end}}</tbody>
   </table></div>
 {{else}}  <p class="empty">No migration ran on this kernel.</p>{{end}}
@@ -94,7 +94,7 @@
 
 {{define "d_processes"}}
 {{if .Rows}}  <div class="scroll"><table>
-    <thead><tr><th>Process</th><th>Since (UTC)</th><th>Features</th></tr></thead>
+    <thead><tr><th scope="col">Process</th><th scope="col">Since (UTC)</th><th scope="col">Features</th></tr></thead>
     <tbody>{{range .Rows}}<tr><td class="mono"><b>{{.Name}}</b></td><td>{{if .Since.IsZero}}{{template "none" "not known"}}{{else}}{{ts .Since}}{{end}}</td><td>{{template "tags" .Features}}</td></tr>{{end}}</tbody>
   </table></div>
 {{else}}  <p class="empty">This kernel runs all its features in its own process.</p>{{end}}
@@ -103,7 +103,7 @@
 
 {{define "d_runners"}}
 {{if .Rows}}  <div class="scroll"><table>
-    <thead><tr><th>Runner</th><th>State</th><th>Ready</th><th class="num">Restarts</th><th>Last start (UTC)</th><th>Last error</th></tr></thead>
+    <thead><tr><th scope="col">Runner</th><th scope="col">State</th><th scope="col">Ready</th><th scope="col" class="num">Restarts</th><th scope="col">Last start (UTC)</th><th scope="col">Last error</th></tr></thead>
     <tbody>{{range .Rows}}<tr><td><span class="mono"><span class="muted">{{.Feature}}.</span><b>{{.Name}}</b></span>{{if .Process}} <span class="small muted">in {{.Process}}</span>{{end}}</td>
     <td><span class="cell-pills"><span class="pill {{tone .State}}">{{.State}}</span>{{if .Off}}<span class="pill off">switched off</span>{{end}}{{if .Exclusive}}<span class="pill">exclusive</span>{{end}}</span></td>
     <td>{{template "yesno" .Ready}}{{if .Required}} <span class="small muted">needed for ready</span>{{end}}</td>
@@ -115,7 +115,7 @@
 
 {{define "d_workflows"}}
 {{if .Rows}}  <div class="scroll"><table>
-    <thead><tr><th>Workflow</th><th>Name</th><th>Status</th><th>Started (UTC)</th><th>Ended (UTC)</th><th>Error</th></tr></thead>
+    <thead><tr><th scope="col">Workflow</th><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Started (UTC)</th><th scope="col">Ended (UTC)</th><th scope="col">Error</th></tr></thead>
     <tbody>{{range .Rows}}<tr><td class="mono">{{.ID}}</td><td><b>{{.Name}}</b></td><td><span class="pill {{tone .Status}}">{{.Status}}</span></td><td>{{if .Start.IsZero}}{{template "none" "not known"}}{{else}}{{ts .Start}}{{end}}</td><td>{{if .End.IsZero}}{{template "none" "not ended"}}{{else}}{{ts .End}}{{end}}</td><td>{{with .Error}}<span class="err-text">{{.}}</span>{{else}}{{template "none" "none"}}{{end}}</td></tr>{{end}}</tbody>
   </table></div>
 {{else}}  <p class="empty">This kernel has no workflows now.</p>{{end}}
@@ -124,7 +124,7 @@
 
 {{define "d_catalog"}}
 {{if .Rows}}  <div class="scroll"><table>
-    <thead><tr><th>Feature</th><th>Version</th><th>State</th><th>Operations</th><th class="num">Key spaces</th></tr></thead>
+    <thead><tr><th scope="col">Feature</th><th scope="col">Version</th><th scope="col">State</th><th scope="col">Operations</th><th scope="col" class="num">Key spaces</th></tr></thead>
     <tbody>{{range .Rows}}<tr><td><b>{{.Name}}</b></td><td class="mono">{{or .Version "–"}}</td><td>{{if .Enabled}}<span class="pill ok">on</span>{{else}}<span class="pill off">off</span>{{end}}</td>
     <td><span class="tags">{{range .Ops}}<span class="tag">{{.Name}}{{if not .Enabled}} (off){{end}}</span>{{end}}</span></td><td class="num">{{len .KeySpaces}}</td></tr>{{end}}</tbody>
   </table></div>
@@ -155,7 +155,7 @@
 
 {{define "d_tokens"}}
 {{if .Rows}}  <div class="scroll"><table>
-    <thead><tr><th>Token</th><th>Scopes</th><th>Last used (UTC)</th><th>Ends (UTC)</th><th>State</th></tr></thead>
+    <thead><tr><th scope="col">Token</th><th scope="col">Scopes</th><th scope="col">Last used (UTC)</th><th scope="col">Ends (UTC)</th><th scope="col">State</th></tr></thead>
     <tbody>{{range .Rows}}<tr><td><b>{{.Name}}</b></td><td>{{template "tags" .Scopes}}</td>
     <td>{{with .LastUsed}}{{ts .}}{{else}}<span class="muted">never</span>{{end}}{{with .LastFrom}} <span class="small muted">from {{.}}</span>{{end}}</td>
     <td>{{with .Expires}}{{ts .}}{{else}}<span class="muted">no end date</span>{{end}}</td>
@@ -167,7 +167,7 @@
 
 {{define "d_keys"}}
 {{if .Rows}}  <div class="scroll"><table>
-    <thead><tr><th>Key</th><th>Provider</th><th>Subject</th><th>Tenant</th><th>Scopes</th><th class="num">Requests</th><th>Last used (UTC)</th><th>State</th></tr></thead>
+    <thead><tr><th scope="col">Key</th><th scope="col">Provider</th><th scope="col">Subject</th><th scope="col">Tenant</th><th scope="col">Scopes</th><th scope="col" class="num">Requests</th><th scope="col">Last used (UTC)</th><th scope="col">State</th></tr></thead>
     <tbody>{{range .Rows}}<tr><td><b>{{.Name}}</b></td><td>{{.Provider}}</td><td class="mono">{{.Subject}}</td><td>{{or .Tenant "–"}}</td><td><span class="cell-pills">{{template "tags" .Scopes}}{{if .Operator}}<span class="pill">operator</span>{{end}}</span></td>
     <td class="num">{{num .Requests}}</td><td>{{with .LastUsed}}{{ts .}}{{else}}<span class="muted">never</span>{{end}}</td>
     <td>{{if .Revoked}}<span class="pill bad">revoked</span>{{else}}<span class="pill ok">active</span>{{end}}</td></tr>{{end}}</tbody>
@@ -185,7 +185,7 @@
   </dl>
 {{if .OpRates}}  <h3 class="data-sub">Rate limits of operations</h3>
   <div class="scroll"><table>
-    <thead><tr><th>Operation</th><th class="num">Calls a second</th><th class="num">Burst</th></tr></thead>
+    <thead><tr><th scope="col">Operation</th><th scope="col" class="num">Calls a second</th><th scope="col" class="num">Burst</th></tr></thead>
     <tbody>{{range .OpRates}}<tr><td class="mono">{{.Op}}</td><td class="num">{{fnum .PerSecond}}</td><td class="num">{{.Burst}}</td></tr>{{end}}</tbody>
   </table></div>
 {{else}}  <p class="hint">No operation has a rate limit of its own.</p>{{end}}
@@ -198,7 +198,7 @@
     <dt>Checksum</dt><dd class="mono">{{or .SHA "–"}}</dd>
   </dl>
 {{if .Rules}}  <div class="scroll"><table>
-    <thead><tr><th>Operation</th><th>Access</th><th>Scopes needed</th></tr></thead>
+    <thead><tr><th scope="col">Operation</th><th scope="col">Access</th><th scope="col">Scopes needed</th></tr></thead>
     <tbody>{{range .Rules}}<tr><td class="mono">{{.Op}}</td><td>{{with .Access}}<span class="pill">{{.}}</span>{{else}}{{template "none" "not changed"}}{{end}}</td><td>{{template "tags" .Requires}}</td></tr>{{end}}</tbody>
   </table></div>
 {{else}}  <p class="empty">The policy changes no operation.</p>{{end}}
@@ -209,8 +209,8 @@
 {{end}}
 
 {{define "d_audit"}}
-{{if .Rows}}  <div class="scroll tall"><table>
-    <thead><tr><th>Time (UTC)</th><th>Who</th><th>Action</th><th>Feature</th><th>Result</th><th>From</th><th>Request</th><th>Detail</th></tr></thead>
+{{if .Rows}}  <div class="scroll tall" tabindex="0" role="region" aria-label="Table of the audit events"><table>
+    <thead><tr><th scope="col">Time (UTC)</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Feature</th><th scope="col">Result</th><th scope="col">From</th><th scope="col">Request</th><th scope="col">Detail</th></tr></thead>
     <tbody>{{range .Rows}}<tr><td class="nowrap">{{ts .Time}}</td><td>{{.Actor}}{{with .OnBehalf}} <span class="muted">for</span> <b>{{.}}</b>{{end}}</td><td class="mono">{{.Action}}</td><td>{{or .Feature "–"}}</td><td><span class="pill {{if eq .Outcome "ok"}}ok{{else if eq .Outcome "denied" "error"}}bad{{else}}off{{end}}">{{.Outcome}}</span></td><td class="mono">{{or .Remote "–"}}</td><td class="mono">{{or .RequestID "–"}}</td><td class="small wrap">{{range $k, $v := .Detail}}<span class="kvpair"><span class="muted">{{$k}}</span> {{$v}}</span> {{else}}–{{end}}</td></tr>{{end}}</tbody>
   </table></div>
   <p class="card-foot">{{if eq (len .Rows) 1}}1 event{{else}}The newest {{len .Rows}} events, newest first{{end}}.</p>

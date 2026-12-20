@@ -1,7 +1,7 @@
 {{/* fleet_body is the part that the live stream /live/fleet draws again every second: the health banner,
      the tiles, the table and the "Needs attention" list. It reads no database. */}}
 {{define "fleet_body"}}
-{{with .V.Health}}<div class="banner{{with .Class}} {{.}}{{end}} health">{{template "icon" .Icon}}<p><b class="banner-title">{{.Title}}</b>{{if .Cause}}<span class="banner-cause">{{.Cause}}{{if .Href}} <a href="{{.Href}}">{{.Link}}</a>{{end}}</span>{{end}}</p></div>{{end}}
+{{with .V.Health}}<div class="banner{{with .Class}} {{.}}{{end}} health">{{template "icon" .Icon}}<p><b class="banner-title" data-announce="fleet">{{.Title}}</b>{{if .Cause}}<span class="banner-cause">{{.Cause}}{{if .Href}} <a href="{{.Href}}">{{.Link}}</a>{{end}}</span>{{end}}</p></div>{{end}}
 {{if .V.Rows}}
 <section class="tiles fleet-tiles" aria-label="Fleet numbers">
   <div class="tile{{if eq .V.Up 0}} bad{{else if lt .V.Up .V.Total}} warn{{end}}">
@@ -37,7 +37,7 @@
   <div class="card-head"><h2 id="fleet-table-title">Kernels</h2>{{if .V.Rows}}<span class="muted small">{{.V.Up}} of {{.V.Total}} up</span>{{end}}</div>
 {{if not .V.Rows}}<p class="empty">Add kernels to the file that <code>DASHBOARD_KERNELS_FILE</code> names, or to <code>DASHBOARD_KERNELS</code>.</p>
 {{else}}<div class="scroll"><table>
-<thead><tr><th>Kernel</th><th>Status</th><th>Version</th><th>Config</th><th class="num">Calls/s</th><th class="num">5xx/s</th><th class="num">In flight</th><th class="num">Features on</th><th class="num">Alerts</th><th>Last 2 minutes</th><th>Up for</th></tr></thead>
+<thead><tr><th scope="col">Kernel</th><th scope="col">Status</th><th scope="col">Version</th><th scope="col">Config</th><th scope="col" class="num">Calls/s</th><th scope="col" class="num">5xx/s</th><th scope="col" class="num">In flight</th><th scope="col" class="num">Features on</th><th scope="col" class="num">Alerts</th><th scope="col">Last 2 minutes</th><th scope="col">Up for</th></tr></thead>
 <tbody>
 {{range .V.Rows}}
 <tr>

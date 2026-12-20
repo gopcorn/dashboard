@@ -19,14 +19,14 @@
   <div class="card-head"><h2 id="acc-passkeys">Passkeys</h2></div>
   <p class="hint">A passkey signs you in with your device: a fingerprint, your face, a PIN or a security key. Your password still works.</p>
   {{if .Passkeys}}
-  <div class="scroll"><table><thead><tr><th>Name</th><th>Added (UTC)</th><th>Last used (UTC)</th><th><span class="sr-only">Remove</span></th></tr></thead><tbody>
+  <div class="scroll"><table><thead><tr><th scope="col">Name</th><th scope="col">Added (UTC)</th><th scope="col">Last used (UTC)</th><th scope="col"><span class="sr-only">Remove</span></th></tr></thead><tbody>
   {{range .Passkeys}}<tr><td><b>{{.Name}}</b></td><td>{{ts .CreatedAt}}</td><td>{{if .LastUsed}}{{ts .LastUsed}}{{else}}<span class="muted">never</span>{{end}}</td>
-  <td class="actions"><form method="post" action="/account/passkeys/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link danger-text">Remove</button></form></td></tr>{{end}}
+  <td class="actions"><form method="post" action="/account/passkeys/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link danger-text">Remove<span class="sr-only"> the passkey {{.Name}}</span></button></form></td></tr>{{end}}
   </tbody></table></div>
   {{else}}<p class="empty">You have no passkeys yet.</p>{{end}}
   <form id="passkey-form" class="inline" hidden>
     <label>Name of the passkey <input id="passkey-name" placeholder="Laptop" maxlength="80"></label>
-    <button id="passkey-add" class="btn primary" type="button">{{template "icon" "passkey"}}Add a passkey</button>
+    <button id="passkey-add" class="btn primary" type="button" aria-describedby="passkey-msg">{{template "icon" "passkey"}}Add a passkey</button>
   </form>
   <p id="passkey-msg" class="err" role="alert"></p>
 </section>

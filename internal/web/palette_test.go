@@ -334,7 +334,7 @@ func TestPaletteSearchAndFlash(t *testing.T) {
 		}
 	}
 	// The top bar search is a form that works with no script.
-	if !strings.Contains(page, `<form class="search-box" method="get" action="/search" role="search" data-palette-form>`) || !strings.Contains(page, `<dialog class="palette" id="palette"`) {
+	if !strings.Contains(page, `<form class="search-box" method="get" action="/search" role="search" aria-label="Quick search" data-palette-form>`) || !strings.Contains(page, `<dialog class="palette" id="palette"`) {
 		t.Error("the layout has no search form or no palette")
 	}
 

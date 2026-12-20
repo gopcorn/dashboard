@@ -63,7 +63,7 @@ func writeVal(b *strings.Builder, v any, depth int) {
 		if rows, cols, ok := tableOf(t); ok {
 			b.WriteString(`<table class="grid"><thead><tr>`)
 			for _, c := range cols {
-				b.WriteString("<th>" + html.EscapeString(c) + "</th>")
+				b.WriteString(`<th scope="col">` + html.EscapeString(c) + "</th>")
 			}
 			b.WriteString("</tr></thead><tbody>")
 			for _, r := range rows {

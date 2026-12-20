@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -9,8 +10,10 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gopcorn/dashboard/internal/config"
+	"github.com/gopcorn/dashboard/internal/fleet"
 )
 
 // bareServer has no database: it is enough for the headers and the static files.
@@ -66,7 +69,7 @@ func TestStylesheetsAndFontsAreServed(t *testing.T) {
 // loaded with defer, and use no eval, no inline HTML and no dialog boxes of the browser.
 func TestScriptsAreFilesWithNoEval(t *testing.T) {
 	h := bareServer(t)
-	for _, name := range []string{"palette.js", "toast.js", "prefs.js"} {
+	for _, name := range []string{"palette.js", "toast.js", "prefs.js", "live.js"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", "/static/"+name, nil))
 		if rec.Code != 200 || !strings.Contains(rec.Header().Get("Content-Type"), "javascript") || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
@@ -80,7 +83,7 @@ func TestScriptsAreFilesWithNoEval(t *testing.T) {
 		}
 	}
 	b, _ := fs.ReadFile(templateFS, "templates/_layout.html")
-	for _, want := range []string{`<script src="/static/toast.js" defer></script>`, `<script src="/static/palette.js" defer></script>`} {
+	for _, want := range []string{`<script src="/static/toast.js" defer></script>`, `<script src="/static/palette.js" defer></script>`, `<script src="/static/live.js" defer></script>`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("the layout does not load %s", want)
 		}
@@ -125,6 +128,115 @@ func TestTemplatesHaveNoInlineStyleOrScript(t *testing.T) {
 			if !strings.Contains(string(tag), " src=") {
 				t.Errorf("%s has a script without src: %q", f, tag)
 			}
+		}
+	}
+}
+
+var (
+	firstControlRE = regexp.MustCompile(`(?i)<(a|button|select|textarea)[\s>]|<input(?:\s[^>]*)?>`)
+	thRE           = regexp.MustCompile(`(?i)<th[\s>][^>]*>|<th>`)
+	roleImgRE      = regexp.MustCompile(`(?i)<[a-z]+[^>]*\srole="img"[^>]*>`)
+	imgRE          = regexp.MustCompile(`(?i)<img\s[^>]*>`)
+	styleAttrRE    = regexp.MustCompile(`(?i)<[a-z][^>]*\sstyle\s*=`)
+)
+
+// checkPageStructure checks the parts of a page that a keyboard and a screen reader need: the skip link first, one
+// main landmark that it points to, one h1, table heads with a scope, a name for each image, and no style attribute.
+func checkPageStructure(t *testing.T, path, page string) {
+	t.Helper()
+	const skip = `<a class="skip" href="#main">Skip to the main content</a>`
+	if i := strings.Index(page, "<body"); i < 0 {
+		t.Errorf("%s: no body", path)
+	} else {
+		body := page[i:]
+		for _, m := range firstControlRE.FindAllStringIndex(body, -1) {
+			tag := body[m[0]:m[1]]
+			if strings.Contains(tag, `type="hidden"`) {
+				continue
+			}
+			if !strings.HasPrefix(body[m[0]:], skip) {
+				t.Errorf("%s: the first control is %q, not the skip link", path, body[m[0]:min(len(body), m[0]+80)])
+			}
+			break
+		}
+	}
+	if n := strings.Count(page, "<h1"); n != 1 {
+		t.Errorf("%s: %d h1 elements, want 1", path, n)
+	}
+	if n := strings.Count(page, "<main"); n != 1 || !regexp.MustCompile(`<main [^>]*id="main"`).MatchString(page) {
+		t.Errorf("%s: %d main elements, or main has no id=\"main\"", path, n)
+	}
+	for _, th := range thRE.FindAllString(page, -1) {
+		if !strings.Contains(th, "scope=") {
+			t.Errorf("%s: a table head with no scope: %q", path, th)
+			break
+		}
+	}
+	for _, el := range roleImgRE.FindAllString(page, -1) {
+		if !strings.Contains(el, "aria-label=") && !strings.Contains(el, "aria-labelledby=") {
+			t.Errorf("%s: an image with no name: %q", path, el)
+		}
+	}
+	for _, el := range imgRE.FindAllString(page, -1) {
+		if !strings.Contains(el, "alt=") {
+			t.Errorf("%s: an img with no alt: %q", path, el)
+		}
+	}
+	if loc := styleAttrRE.FindStringIndex(page); loc != nil {
+		t.Errorf("%s: a style attribute: %q", path, page[loc[0]:min(len(page), loc[1]+40)])
+	}
+	// The live parts change every second: only the toasts, the palette count and #live-status speak.
+	if n := strings.Count(page, "aria-live="); n > 2 {
+		t.Errorf("%s: %d aria-live attributes", path, n)
+	}
+}
+
+// The signed-out page has the same structure.
+func TestSignInPageStructure(t *testing.T) {
+	rec := httptest.NewRecorder()
+	pageServer(t).ServeHTTP(rec, httptest.NewRequest("GET", "/login", nil))
+	checkPageStructure(t, "/login", rec.Body.String())
+}
+
+// Every page of a signed-in admin, with two kernels: skip link, landmarks, headings, table heads, names.
+func TestPagesStructureForKeyboardAndScreenReaders(t *testing.T) {
+	k1, k2 := newOpsKernel(t, "k1", false), newOpsKernel(t, "k2", false)
+	fl := fleet.NewFleet(nil)
+	var nodes []*fleet.Node
+	for _, o := range []fleet.Options{{Name: "k1", URL: k1.URL}, {Name: "k2", URL: k2.URL}} {
+		o.Token, o.Insecure = "secret-kernel-token-0123", true
+		n, err := fleet.New(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fl.Add(n)
+		nodes = append(nodes, n)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go fl.Run(ctx)
+	ts, st := testServerWith(t, fl)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && !(nodes[0].State().Connected && nodes[1].State().Connected) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	admin, _ := signIn(t, ts, st, "ada", RoleAdmin)
+	paths := []string{"/", "/kernels/k1", "/kernels/nope", "/features", "/features?feature=shop", "/operations", "/operations/shop/buy",
+		"/failures", "/kernel-audit", "/alerts", "/history", "/audit", "/actions", "/users", "/account", "/account/password",
+		"/search", "/search?q=shop"}
+	for _, d := range []string{"info", "features", "catalog", "calls", "processes", "runners", "workflows", "events", "storage",
+		"security", "tokens", "keys", "limits", "log-level", "policy", "audit", "metrics"} {
+		paths = append(paths, "/data/"+d)
+	}
+	for _, p := range paths {
+		res, page := get(admin, ts.URL, p)
+		if res.StatusCode != 200 && p != "/kernels/nope" {
+			t.Errorf("%s: %d", p, res.StatusCode)
+			continue
+		}
+		checkPageStructure(t, p, page)
+		if !strings.Contains(page, `<p class="sr-only" id="live-status" role="status"></p>`) {
+			t.Errorf("%s: no #live-status region", p)
 		}
 	}
 }
