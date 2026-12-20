@@ -20,6 +20,7 @@ import (
 type fleetRow struct {
 	S             fleet.State
 	Status        string // up, stale, down, draining, not ready
+	Reason        string // why the kernel is not up; "" when it is up
 	Spark         []float64
 	VersionDrift  bool
 	ConfigDrift   bool
@@ -31,8 +32,38 @@ type fleetView struct {
 	Rows                     []fleetRow
 	Up, Total, Firing, Drift int
 	Calls, C5                float64
+	CallsTrend, C5Trend      []float64 // the totals of the kernels that are up, one point a second, the last 2 minutes
 	MajVersion, MajConfig    string
 	Now                      time.Time
+	Attention                []attention // what needs attention, the most serious first
+	Health                   banner
+}
+
+// trendPoints is the length of the trend lines: 2 minutes, one point a second.
+const trendPoints = 120
+
+// docsKernels is the docs page that tells how to set up kernels.
+const docsKernels = "https://gopcorn.github.io/dashboard/kernels/"
+
+// attention is one line of the "Needs attention" list.
+type attention struct {
+	Kind   string // the pill text: down, alerts, stale, not ready, draining, differs
+	Class  string // bad or warn
+	Kernel string
+	Text   string // one sentence
+	Detail string // a second line, may be ""
+	Href   string // where to fix it
+	Link   string // the text of the link
+}
+
+// banner is the health banner at the top of the fleet page.
+type banner struct {
+	Class string // ok, warn, bad; "" when no kernel is set up, which is not an error
+	Icon  string // a name for the "icon" template
+	Title string
+	Cause string // the first cause, one sentence; "" when all is well
+	Href  string // where to fix the first cause
+	Link  string // the text of the link
 }
 
 func sparkOf(h []fleet.Point, n int) []float64 {
@@ -60,6 +91,132 @@ func statusOf(st fleet.State, now time.Time) string {
 	return "up"
 }
 
+// reasonOf says in one sentence why a kernel is not up.
+func reasonOf(st fleet.State, status string, now time.Time) string {
+	switch status {
+	case "down":
+		if st.LastError != "" {
+			return st.LastError
+		}
+		return "The dashboard cannot reach this kernel."
+	case "stale":
+		return fmt.Sprintf("No numbers came for %d seconds.", int(now.Sub(st.LastSeen).Seconds()))
+	case "draining":
+		return "The kernel is draining: it takes no new calls."
+	case "not ready":
+		return "The kernel is not ready to take calls."
+	}
+	return ""
+}
+
+// sumTrend adds the series of several kernels, point by point. Series of different lengths are aligned
+// at their newest point. The result has at most n points.
+func sumTrend(series [][]fleet.Point, n int, pick func(fleet.Point) float64) []float64 {
+	size := 0
+	for _, h := range series {
+		size = max(size, min(len(h), n))
+	}
+	out := make([]float64, size)
+	for _, h := range series {
+		for i := 0; i < min(len(h), size); i++ {
+			out[size-1-i] += pick(h[len(h)-1-i])
+		}
+	}
+	return out
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
+}
+
+// attentionOf lists what needs attention: kernels that are down, alerts that fire, kernels that are stale,
+// not ready or draining, and kernels that run another version or config than most. The most serious come first;
+// inside each kind the kernels keep their order.
+func attentionOf(v fleetView) []attention {
+	var out []attention
+	add := func(status string, a func(r fleetRow) attention) {
+		for _, r := range v.Rows {
+			if r.Status == status {
+				out = append(out, a(r))
+			}
+		}
+	}
+	kernelLine := func(kind, class, text string) func(r fleetRow) attention {
+		return func(r fleetRow) attention {
+			n := r.S.Name
+			return attention{Kind: kind, Class: class, Kernel: n, Text: n + " " + text, Detail: r.Reason, Href: "/kernels/" + n, Link: "Open " + n}
+		}
+	}
+	add("down", kernelLine("down", "bad", "is down."))
+	for _, r := range v.Rows {
+		// Only kernels that are up count, as in the tile: the numbers of the others are old.
+		if r.Status == "up" && r.S.Snap.Firing > 0 {
+			n := r.S.Name
+			verb := "fire"
+			if r.S.Snap.Firing == 1 {
+				verb = "fires"
+			}
+			out = append(out, attention{Kind: "alerts", Class: "bad", Kernel: n, Text: plural(r.S.Snap.Firing, "alert", "alerts") + " " + verb + " on " + n + ".",
+				Detail: "The alerts page shows which rule fires.", Href: "/alerts", Link: "Open the alerts"})
+		}
+	}
+	add("stale", kernelLine("stale", "warn", "sends no numbers."))
+	add("not ready", kernelLine("not ready", "bad", "is not ready."))
+	add("draining", kernelLine("draining", "warn", "is draining."))
+	for _, r := range v.Rows {
+		if !r.VersionDrift && !r.ConfigDrift {
+			continue
+		}
+		n := r.S.Name
+		what := "another version"
+		switch {
+		case r.VersionDrift && r.ConfigDrift:
+			what = "another version and config"
+		case r.ConfigDrift:
+			what = "another config"
+		}
+		cfg := v.MajConfig
+		if len(cfg) > 10 {
+			cfg = cfg[:10]
+		}
+		out = append(out, attention{Kind: "differs", Class: "warn", Kernel: n, Text: n + " runs " + what + " than most kernels.",
+			Detail: "Most kernels run " + v.MajVersion + " with config " + cfg + ".", Href: "/kernels/" + n, Link: "Open " + n})
+	}
+	return out
+}
+
+// healthOf gives the health banner of the fleet page. It counts the lines of the "Needs attention" list
+// (v.Attention) and names the first, the most serious one.
+func healthOf(v fleetView) banner {
+	switch {
+	case v.Total == 0:
+		return banner{Icon: "info", Title: "No kernels are set up", Cause: "Add the kernels to the kernels file of the dashboard.",
+			Href: docsKernels, Link: "Read how to set up kernels"}
+	case len(v.Attention) == 0:
+		return banner{Class: "ok", Icon: "check", Title: "All kernels are healthy"}
+	}
+	b := banner{Class: "warn", Icon: "warn"}
+	for _, a := range v.Attention {
+		if a.Class == "bad" {
+			b.Class, b.Icon = "bad", "alert"
+		}
+	}
+	if n := len(v.Attention); n == 1 {
+		b.Title = "1 thing needs attention now"
+	} else {
+		b.Title = strconv.Itoa(n) + " things need attention now"
+	}
+	first := v.Attention[0]
+	b.Cause, b.Href, b.Link = first.Text, first.Href, first.Link
+	if first.Kind == "differs" {
+		b.Href, b.Link = "#fleet-table", "See the table"
+	}
+	return b
+}
+
 // majority returns the value most kernels have; ties go to the first in order.
 func majority(vals []string) string {
 	count := map[string]int{}
@@ -85,8 +242,10 @@ func buildFleet(states []fleet.State, now time.Time) fleetView {
 		}
 	}
 	v.MajVersion, v.MajConfig = majority(versions), majority(configs)
+	var upHistory [][]fleet.Point
 	for _, st := range states {
-		r := fleetRow{S: st, Status: statusOf(st, now), Spark: sparkOf(st.History, 120)}
+		r := fleetRow{S: st, Status: statusOf(st, now), Spark: sparkOf(st.History, trendPoints)}
+		r.Reason = reasonOf(st, r.Status, now)
 		if st.Connected {
 			r.VersionDrift = st.Hello.Version != v.MajVersion
 			r.ConfigDrift = st.Hello.ConfigHash != v.MajConfig
@@ -102,18 +261,49 @@ func buildFleet(states []fleet.State, now time.Time) fleetView {
 			v.Calls += st.Total.Calls
 			v.C5 += st.Total.C5
 			v.Firing += st.Snap.Firing
+			upHistory = append(upHistory, st.History)
 		}
 		if r.VersionDrift || r.ConfigDrift {
 			v.Drift++
 		}
 		v.Rows = append(v.Rows, r)
 	}
+	v.CallsTrend = sumTrend(upHistory, trendPoints, func(p fleet.Point) float64 { return p.Rate.Calls })
+	v.C5Trend = sumTrend(upHistory, trendPoints, func(p fleet.Point) float64 { return p.Rate.C5 })
+	v.Attention = attentionOf(v)
+	v.Health = healthOf(v)
 	return v
 }
 
+// changesData is the "Recent changes" card: the newest entries of the dashboard's audit log.
+func (s *Server) changesData(ctx context.Context) map[string]any {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	rows, err := s.st.ListAudit(ctx, "", "", 8)
+	if err != nil {
+		s.log.Error("recent changes", "err", err)
+	}
+	return map[string]any{"Changes": rows, "ChangesErr": err != nil}
+}
+
+// The fleet page. The live stream redraws the banner, the tiles, the table and the "Needs attention" list
+// every second. The "Recent changes" card reads the database: it comes with the page and then asks for
+// /fragments/changes every 10 seconds, so the stream never touches the database.
 func (s *Server) fleetPage(c *Ctx) {
-	v := buildFleet(s.fleet.States(), s.now())
-	c.Render("fleet", map[string]any{"Title": "Fleet", "V": v})
+	data := s.changesData(c.R.Context())
+	data["Title"], data["V"] = "Fleet", buildFleet(s.fleet.States(), s.now())
+	c.Render("fleet", data)
+}
+
+// changesFragment gives the "Recent changes" card again. Like the rail fragment, it sends someone who must
+// change the password to that page, and does not let htmx swap in a redirect.
+func (s *Server) changesFragment(c *Ctx) {
+	if c.User.MustChange {
+		c.W.Header().Set("HX-Redirect", "/account/password")
+		c.W.WriteHeader(http.StatusNoContent)
+		return
+	}
+	c.Fragment("fleet", "changes_card", s.changesData(c.R.Context()))
 }
 
 func (s *Server) liveFleet(c *Ctx) {

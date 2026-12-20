@@ -106,8 +106,9 @@ var funcs = template.FuncMap{
 		}
 		return nil
 	},
-	"list": func(s ...string) []string { return s },
-	"add":  func(a, b int) int { return a + b },
+	"list":  func(s ...string) []string { return s },
+	"add":   func(a, b int) int { return a + b },
+	"minus": func(a, b int) int { return a - b },
 	"seq": func(n int) []int {
 		out := make([]int, n)
 		for i := range out {
@@ -123,8 +124,42 @@ var funcs = template.FuncMap{
 		}
 		return false
 	},
+	"iso":   func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
 	"spark": spark,
+	"trend": trend,
 	"json":  renderJSON,
+}
+
+// trend draws the line of a tile: an SVG that fills the width of the tile, with a soft area under the line.
+// class may add "bad" for a line in the colour of errors. The highest value is in the accessible name.
+func trend(vals []float64, label, class string) template.HTML {
+	const w, h = 200, 40
+	cls := "trend"
+	if class != "" {
+		cls += " " + class
+	}
+	if len(vals) < 2 {
+		return template.HTML(fmt.Sprintf(`<svg class="%s" viewBox="0 0 %d %d" preserveAspectRatio="none" role="img" aria-label="%s: no data yet"></svg>`,
+			template.HTMLEscapeString(cls), w, h, template.HTMLEscapeString(label)))
+	}
+	hi := 0.0
+	for _, v := range vals {
+		hi = math.Max(hi, v)
+	}
+	top := hi
+	if top == 0 {
+		top = 1
+	}
+	var pts strings.Builder
+	for i, v := range vals {
+		x := float64(i) / float64(len(vals)-1) * w
+		y := (h - 2) - v/top*(h-6)
+		fmt.Fprintf(&pts, "%.1f,%.1f ", x, y)
+	}
+	line := strings.TrimSpace(pts.String())
+	return template.HTML(fmt.Sprintf(`<svg class="%s" viewBox="0 0 %d %d" preserveAspectRatio="none" role="img" aria-label="%s, highest %.2f">`+
+		`<polygon class="area" points="0,%d %s %d,%d"/><polyline fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" points="%s"/></svg>`,
+		template.HTMLEscapeString(cls), w, h, template.HTMLEscapeString(label), hi, h, line, w, h, line))
 }
 
 // spark draws a small line chart of values as inline SVG. It is made here, so the page needs no script.

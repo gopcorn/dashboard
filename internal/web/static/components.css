@@ -32,6 +32,12 @@
 .tile.bad .value, .stat.bad > b { color: var(--bad); }
 .tile.warn, .stat.warn { border-color: var(--warn-bar); }
 .tile.warn .value, .stat.warn > b { color: var(--warn); }
+/* The value of a tile, and the text mark of a problem ("needs attention") next to it when there is one. */
+.tile-value { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+/* The trend line of a tile fills its width. */
+.trend { display: block; width: 100%; height: 40px; margin: 4px 0 2px; color: var(--accent); overflow: visible; }
+.trend.bad { color: var(--bad); }
+.trend .area { fill: currentColor; opacity: 0.12; }
 
 /* Tables. A table sits in .scroll, which gives the frame and scrolls sideways when it is too wide. */
 .scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
@@ -85,6 +91,40 @@ dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .banner.bad > .icon, .note.bad > .icon { color: var(--bad); }
 .banner > p, .note > p { flex: 1 1 0; min-width: 0; }
 .banner.warn .pill.warn, .note.warn .pill.warn { background: var(--surface); box-shadow: inset 0 0 0 1px var(--warn-bar); }
+/* The health banner of the fleet page: a title, then the first cause and a link. */
+.banner.health { align-items: center; padding: 16px 20px 16px 18px; gap: 12px; }
+.banner.health > .icon { align-self: center; margin-top: 0; width: 24px; height: 24px; }
+.banner-title { display: block; font-size: 17px; line-height: 1.35; }
+.banner-cause { display: block; color: var(--text-2); }
+
+/* Lists in a card: one line for each item, with an optional pill first and a link or a time last. */
+ul.list { list-style: none; margin: -12px -20px -20px; padding: 0; }
+.list > li { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--line-soft); }
+.list > li:first-child { border-top: 0; }
+.list > li > .pill { flex: none; min-width: 76px; text-align: center; }
+.list-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.list-link, .list > li > time { flex: none; font-size: 14px; white-space: nowrap; }
+:root[data-density="compact"] .list > li { padding-top: 7px; padding-bottom: 7px; }
+
+/* The reason under the status of a kernel that is not up. */
+.reason { margin-top: 4px; min-width: 24ch; max-width: 32ch; white-space: normal; overflow-wrap: break-word; color: var(--text-2); }
+
+/* The fleet page: the live part spans the page, and the two lists stand side by side under it.
+   The live element itself takes no box (display: contents), so its cards join this grid. */
+.fleet-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+.fleet-grid > #live { display: contents; }
+.fleet-grid > #live > *, .fleet-grid > .fleet-note { grid-column: 1 / -1; }
+.fleet-grid > #live > .attention { grid-column: 1; }
+.fleet-grid > .changes { grid-column: 2; }
+/* The five tiles stay on one row down to small screens. */
+.tiles.fleet-tiles { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+/* The table of kernels sits flush under the card head and on the bottom edge of the card. */
+.fleet-table { scroll-margin-top: 80px; } /* "See the table" jumps here; the top bar must not hide the head */
+.fleet-table > .card-head + .scroll { margin-top: -12px; }
+.fleet-table > .scroll:last-child { margin-bottom: -20px; }
+@media (max-width: 1099px) {
+  .fleet-grid > #live > .attention, .fleet-grid > .changes { grid-column: 1 / -1; }
+}
 /* An error block: a round "!" mark, then the text. passkey.js writes its messages into an empty one. */
 p.err { display: flex; align-items: flex-start; gap: 10px; padding: 12px 16px; border-radius: var(--radius-sm); border-left: 4px solid var(--bad); background: var(--bad-bg); color: var(--bad); font-weight: 600; }
 p.err::before { content: "!"; flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; background: var(--bad); color: var(--bad-bg); font-size: 14px; font-weight: 800; line-height: 20px; text-align: center; }
@@ -180,4 +220,9 @@ figcaption b { font-size: 15px; }
   .card { padding: 16px; }
   .card .scroll { margin: 0 -16px; }
   .card-head { margin: -16px -16px 0; padding: 14px 16px; }
+  .card-foot { margin: 0 -16px -16px; padding: 12px 16px; }
+  ul.list { margin: -12px -16px -16px; }
+  .list > li { padding-left: 16px; padding-right: 16px; }
+  .fleet-grid { gap: 16px; }
+  .fleet-table > .scroll:last-child { margin-bottom: -16px; }
 }

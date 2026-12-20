@@ -119,7 +119,8 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /live/kernel-audit", s.page(RoleViewer, true, s.liveKernelAudit))
 	m.HandleFunc("GET /alerts", s.page(RoleViewer, true, s.alertsPage))
 	m.HandleFunc("GET /fragments/alerts", s.page(RoleViewer, true, s.alertsFragment))
-	m.HandleFunc("GET /fragments/rail", s.page(RoleViewer, false, s.railFragment)) // it refuses a one-time password itself, without a redirect that htmx would swap in
+	m.HandleFunc("GET /fragments/rail", s.page(RoleViewer, false, s.railFragment))       // it refuses a one-time password itself, without a redirect that htmx would swap in
+	m.HandleFunc("GET /fragments/changes", s.page(RoleViewer, false, s.changesFragment)) // the same
 	m.HandleFunc("POST /alerts/silence", s.page(RoleOperator, true, s.silenceAdd))
 	m.HandleFunc("POST /alerts/silence/{id}/delete", s.page(RoleOperator, true, s.silenceDelete))
 	m.HandleFunc("GET /history", s.page(RoleViewer, true, s.historyPage))
