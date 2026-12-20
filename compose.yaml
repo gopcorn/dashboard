@@ -30,6 +30,6 @@ services:
       DASHBOARD_SECRET_KEY: "0000000000000000000000000000000000000000000000000000000000000000" # a trial value: make your own with openssl rand -hex 32
       DASHBOARD_ADMIN_PASSWORD: change-me-please-0123
       DASHBOARD_KERNELS_FILE: /etc/dashboard/kernels.yaml
-    volumes: ["./kernels.example.yaml:/etc/dashboard/kernels.yaml:ro"]
+    volumes: ["./kernels.yaml:/etc/dashboard/kernels.yaml:ro"]
 volumes:
   dashboard-db: {}
