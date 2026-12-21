@@ -275,6 +275,9 @@ func TestPaletteSearchAndFlash(t *testing.T) {
 			t.Errorf("the viewer's list holds %q", no)
 		}
 	}
+	if !strings.Contains(strings.Join(g[groupPages], "|"), "History /history|Metrics /metrics|Version and config /data/info") {
+		t.Errorf("the pages do not list Metrics after History, as the rail does: %v", g[groupPages])
+	}
 	for grp, want := range map[string]string{groupPages: "Fleet /", groupKernels: "k1 /kernels/k1", groupFeatures: "shop /features?feature=shop"} {
 		if !strings.Contains(strings.Join(g[grp], "|"), want) {
 			t.Errorf("group %s has no %q: %v", grp, want, g[grp])
@@ -324,7 +327,14 @@ func TestPaletteSearchAndFlash(t *testing.T) {
 	if !strings.Contains(page, "No results for “&lt;b&gt;zz”") || strings.Contains(page, "<b>zz") {
 		t.Error("an unknown query: no message, or not escaped")
 	}
+	_, page = get(viewer, ts.URL, "/search?q=metr")
+	if !strings.Contains(page, `<a href="/metrics">Metrics</a>`) {
+		t.Error("the search page does not find the Metrics page")
+	}
 	_, page = get(viewer, ts.URL, "/search")
+	if !strings.Contains(page, `<a href="/metrics">Metrics</a>`) {
+		t.Error("the search page with no query does not list the Metrics page")
+	}
 	if !strings.Contains(page, "All pages") || !strings.Contains(page, `<a href="/data/info">Version and config</a>`) || strings.Contains(page, `<a href="/users">`) {
 		t.Error("the search page with no query")
 	}

@@ -42,6 +42,7 @@ var palettePages = []struct{ label, href, hint, role string }{
 	{"Failures", "/failures", "Monitor", RoleViewer},
 	{"Alerts", "/alerts", "Monitor", RoleViewer},
 	{"History", "/history", "Monitor", RoleViewer},
+	{"Metrics", "/metrics", "Monitor", RoleViewer},
 	{"Version and config", "/data/info", "Run", RoleViewer},
 	{"Operations", "/operations", "Run", RoleViewer},
 	{"Calls", "/data/calls", "Run", RoleViewer},

@@ -87,7 +87,7 @@
 {{if .Err}}<p class="err">The dashboard cannot read the metrics now. It tries again in 60 seconds.</p>
 {{else if not .HasData}}<p class="empty">{{if .Enabled}}No metrics in the last hour yet. The dashboard reads the metrics of each kernel once a minute.{{else}}History is switched off, so the dashboard stores no metrics.{{end}}</p>
 {{else}}<dl class="strip">
-  <div><dt>Calls</dt><dd>{{num .Calls}}</dd><span class="muted small"><span class="num">{{rate .Rate}}</span> a second over {{.Covered}}</span></div>
+  <div><dt>Calls</dt><dd>{{num .Calls}}</dd><dd class="strip-sub"><span class="num">{{rate .Rate}}</span> a second over {{.Covered}}</dd></div>
   <div><dt>Error rate (5xx)</dt><dd>{{share .ErrRate}}{{if .High}}<span class="pill bad">high</span>{{end}}</dd></div>
   <div><dt>p95</dt><dd title="{{.P95.Note}}">{{nbsp .P95.Text}}</dd></div>
   <div><dt>Slowest bucket reached</dt><dd>{{nbsp .Slowest}}</dd></div>

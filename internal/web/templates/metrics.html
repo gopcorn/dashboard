@@ -98,9 +98,9 @@
   {{with .Q.Code}}<p class="filter-chip">Showing only operations with the error <b class="mono">{{.}}</b>. <a href="{{$.M.ClearHref}}">Show all</a></p>{{end}}
   {{if .Ops}}<div class="scroll"><table class="ops-table">
   <thead><tr>
-    {{range $i, $s := .SortLinks}}{{if eq $i 2}}<th class="num">Calls/s</th>{{end}}{{if eq $i 3}}<th class="num pcol">p50</th>{{end}}
-    <th{{with .Class}} class="{{.}}"{{end}}{{if .Current}} aria-sort="{{if eq .Dir "asc"}}ascending{{else}}descending{{end}}"{{end}}><a href="{{.Href}}">{{.Label}}{{if .Current}} <span aria-hidden="true">{{if eq .Dir "asc"}}↑{{else}}↓{{end}}</span>{{end}}</a></th>{{if eq $i 3}}<th class="num pcol">p99</th>{{end}}{{end}}
-    <th>Slowest bucket</th>
+    {{range $i, $s := .SortLinks}}{{if eq $i 2}}<th scope="col" class="num">Calls/s</th>{{end}}{{if eq $i 3}}<th scope="col" class="num pcol">p50</th>{{end}}
+    <th scope="col"{{with .Class}} class="{{.}}"{{end}} aria-sort="{{if not .Current}}none{{else if eq .Dir "asc"}}ascending{{else}}descending{{end}}"><a class="sort" href="{{.Href}}">{{.Label}}{{if .Current}} <span aria-hidden="true">{{if eq .Dir "asc"}}↑{{else}}↓{{end}}</span>{{end}}</a></th>{{if eq $i 3}}<th scope="col" class="num pcol">p99</th>{{end}}{{end}}
+    <th scope="col">Slowest bucket</th>
   </tr></thead>
   <tbody>{{range .Ops}}
   <tr{{if .Current}} class="current"{{end}}>
@@ -123,7 +123,7 @@
 <section class="card metrics-codes" aria-labelledby="codes-title">
   <div class="card-head"><h2 id="codes-title">Top error codes</h2>{{if .CodesAll}}<span class="muted small"><span class="num">{{num .CodesAll}}</span> error responses with a code{{with .Op}} for {{.}}{{end}}</span>{{end}}</div>
   {{if .Codes}}<div class="scroll"><table>
-  <thead><tr><th>Status</th><th>Code</th><th class="num">Count</th><th class="num">Share</th><th>Operations</th></tr></thead>
+  <thead><tr><th scope="col">Status</th><th scope="col">Code</th><th scope="col" class="num">Count</th><th scope="col" class="num">Share</th><th scope="col">Operations</th></tr></thead>
   <tbody>{{range .Codes}}
   <tr>
     <td class="mono">{{.Status}}</td>
@@ -173,7 +173,7 @@
     <li><svg class="legend-key mark" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><polygon points="2,13 14,13 8,3"/></svg>A kernel restart</li>
   </ul>
   <div class="scroll"><table class="kernel-table">
-  <thead><tr><th>Kernel</th><th class="num">Calls</th><th class="num">Error rate</th><th class="num">p50</th><th class="num">p95</th><th class="num">p99</th><th>Compared with the others</th></tr></thead>
+  <thead><tr><th scope="col">Kernel</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Error rate</th><th scope="col" class="num">p50</th><th scope="col" class="num">p95</th><th scope="col" class="num">p99</th><th scope="col">Compared with the others</th></tr></thead>
   <tbody>{{range .KernelRows}}
   <tr>
     <td><a class="mono" href="{{.Href}}">{{.Name}}</a>{{if not .Charted}} <span class="muted small">not in the charts</span>{{end}}</td>

@@ -436,7 +436,8 @@ func TestMetricsPage(t *testing.T) {
 		{"kernel=mk1&op=shop.nothing", []string{`<b>shop.nothing has no calls in this range.</b>`, `Choose a longer range, or show all operations.`}, nil},
 		{"kernel=mk1&op=nodot", []string{`<h2 id="metrics-title">mk1</h2>`, `<b>Latency</b>`}, []string{`class="filter-chip"`}},
 		// Sorting and filters of the table.
-		{"kernel=mk1&sort=name&dir=asc", []string{`<th aria-sort="ascending"><a href="/metrics?dir=desc&amp;kernel=mk1&amp;range=1h&amp;sort=name#ops">Operation <span aria-hidden="true">↑</span></a></th>`}, nil},
+		{"kernel=mk1&sort=name&dir=asc", []string{`<th scope="col" aria-sort="ascending"><a class="sort" href="/metrics?dir=desc&amp;kernel=mk1&amp;range=1h&amp;sort=name#ops">Operation <span aria-hidden="true">↑</span></a></th>`,
+			`<th scope="col" class="num" aria-sort="none"><a class="sort" href="/metrics?kernel=mk1&amp;range=1h#ops">Calls</a></th>`}, nil},
 		{"kernel=mk1&q=BUY", []string{`<span class="muted small">1 of 2</span>`, `Clear the filters`}, []string{`>shop.browse</a>`}},
 		{"kernel=mk1&feature=nope", []string{`No operation matches the filters.`, `<option selected>nope</option>`}, nil},
 		{"kernel=mk1&code=429+rate_limited", []string{`Showing only operations with the error <b class="mono">429 rate_limited</b>.`, `>shop.browse</a>`}, []string{`>shop.buy</a>`}},

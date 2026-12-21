@@ -401,8 +401,8 @@ button.link:hover { background: none; color: var(--accent-ink); text-decoration:
 td button.link { font-size: 14px; }
 /* Links that stand alone in a table, a card head or a list get a hit area 40px tall at least: an empty box over
    and under the text takes the click. The link itself keeps its size, so the focus ring stays close to the text. */
-td a:not(.btn), th a, .card-head a:not(.btn), .list-main a, .list-link, .other-views a { position: relative; }
-td a:not(.btn)::after, th a::after, .card-head a:not(.btn)::after, .list-main a::after, .list-link::after, .other-views a::after { content: ""; position: absolute; left: -2px; right: -2px; top: 50%; height: 40px; margin-top: -20px; }
+td a:not(.btn), th a, .card-head a:not(.btn), .list-main a, .list-link, .other-views a, .strip-ops a { position: relative; }
+td a:not(.btn)::after, th a::after, .card-head a:not(.btn)::after, .list-main a::after, .list-link::after, .other-views a::after, .strip-ops a::after { content: ""; position: absolute; left: -2px; right: -2px; top: 50%; height: 40px; margin-top: -20px; }
 td button.link { min-height: 40px; }
 
 /* Switch: a real checkbox with a visible label. */
@@ -589,6 +589,8 @@ figcaption b { font-size: 15px; }
 .strip dt { font-size: 14px; color: var(--muted); }
 .strip dd { margin: 0; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .strip dd .pill { font-size: 13px; vertical-align: middle; margin-left: 6px; }
+/* The line under a number: a second dd of the same term (a dl holds only dt and dd), in the look of .muted.small. */
+.strip dd.strip-sub { font-size: 13px; font-weight: 400; color: var(--muted); }
 .strip-ops { display: flex; flex-wrap: wrap; gap: 6px 32px; margin: 0; padding: 12px 0 0; list-style: none; border-top: 1px solid var(--line); font-size: 14px; }
 .strip-ops li { overflow-wrap: anywhere; }
 @media (max-width: 1099px) { .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } .strip > .strip-spark { grid-column: 1 / -1; } }

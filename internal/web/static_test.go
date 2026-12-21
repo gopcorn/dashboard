@@ -14,6 +14,7 @@ import (
 
 	"github.com/gopcorn/dashboard/internal/config"
 	"github.com/gopcorn/dashboard/internal/fleet"
+	"github.com/gopcorn/dashboard/internal/store"
 )
 
 // bareServer has no database: it is enough for the headers and the static files.
@@ -237,6 +238,140 @@ func TestPagesStructureForKeyboardAndScreenReaders(t *testing.T) {
 		checkPageStructure(t, p, page)
 		if !strings.Contains(page, `<p class="sr-only" id="live-status" role="status"></p>`) {
 			t.Errorf("%s: no #live-status region", p)
+		}
+	}
+}
+
+// sortHeadRE finds the head of a column that sorts: a th with a sort link in it.
+var sortHeadRE = regexp.MustCompile(`<th[^>]*><a class="sort"[^>]*>`)
+
+// checkSortHeads checks the heads that sort a table: each says its state in aria-sort, and one says the order.
+func checkSortHeads(t *testing.T, path, page string, want int) {
+	t.Helper()
+	heads := sortHeadRE.FindAllString(page, -1)
+	if len(heads) != want {
+		t.Errorf("%s: %d sortable heads, want %d", path, len(heads), want)
+	}
+	sorted := 0
+	for _, th := range heads {
+		switch {
+		case strings.Contains(th, `aria-sort="ascending"`), strings.Contains(th, `aria-sort="descending"`):
+			sorted++
+		case !strings.Contains(th, `aria-sort="none"`):
+			t.Errorf("%s: a sortable head with no aria-sort: %q", path, th)
+		}
+	}
+	if want > 0 && sorted != 1 {
+		t.Errorf("%s: %d heads say the order, want 1", path, sorted)
+	}
+}
+
+// The metrics pages (every range, both comparisons, one operation, the filters, the empty states), the fleet page
+// with the metrics strip, and the strip itself follow the same rules as the other pages.
+func TestMetricsPagesStructure(t *testing.T) {
+	ts, st := testServerWith(t, metricsFleet(t, "ck1", "ck2"))
+	cleanOps(t, st)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Minute)
+	var in []store.OpSample
+	var ks []store.KernelSample
+	for i := 0; i < 26*60; i++ { // the 24 hours range and 24 hours ago for the first two hours of it
+		m := now.Add(-time.Duration(i) * time.Minute)
+		in = append(in,
+			store.OpSample{Kernel: "ck1", Feature: "shop", Op: "buy", Minute: m, SpanSeconds: 60, Calls: 120, E4: 2, E5: 6, SumSeconds: 4, Bounds: testBounds, Buckets: tb(4, 120),
+				Codes: map[string]int64{"503 ledger_unavailable": 6, "409 insufficient_funds": 2}},
+			store.OpSample{Kernel: "ck1", Feature: "shop", Op: "browse", Minute: m, SpanSeconds: 60, Calls: 60, E4: 3, SumSeconds: 0.3, Bounds: testBounds, Buckets: tb(1, 60),
+				Codes: map[string]int64{"429 rate_limited": 3}})
+		ks = append(ks, store.KernelSample{Kernel: "ck1", Minute: m, UptimeSeconds: 1e6 - float64(i)*60, AlertsFiring: map[bool]int{true: 1}[i < 5]})
+		if i < 90 {
+			in = append(in, store.OpSample{Kernel: "ck2", Feature: "shop", Op: "buy", Minute: m, SpanSeconds: 60, Calls: 50, SumSeconds: 8, Bounds: testBounds, Buckets: tb(6, 50)})
+			ks = append(ks, store.KernelSample{Kernel: "ck2", Minute: m, UptimeSeconds: float64(90-i) * 60})
+		}
+	}
+	if err := st.AddOpSamples(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddKernelSamples(ctx, ks); err != nil {
+		t.Fatal(err)
+	}
+	viewer, _ := signIn(t, ts, st, "vic", RoleViewer)
+
+	paths := []string{"/", "/metrics", "/metrics?kernel=all", "/metrics?kernel=ck1&op=shop.buy", "/metrics?kernel=ck1&op=shop.buy&compare=yesterday",
+		"/metrics?kernel=ck1&sort=p95&dir=asc", "/metrics?kernel=ck1&q=nothing", "/metrics?kernel=ck1&code=503+ledger_unavailable",
+		"/metrics?kernel=ck2&range=15m&compare=yesterday", "/metrics?kernel=ck1&op=shop.nothing"}
+	for _, r := range []string{"15m", "1h", "6h", "24h"} {
+		paths = append(paths, "/metrics?kernel=ck1&range="+r, "/metrics?kernel=ck1&compare=yesterday&range="+r, "/metrics?compare=kernels&range="+r)
+	}
+	for _, p := range paths {
+		res, page := get(viewer, ts.URL, p)
+		if res.StatusCode != 200 {
+			t.Errorf("%s: %d", p, res.StatusCode)
+			continue
+		}
+		checkPageStructure(t, p, page)
+		if !strings.Contains(page, `<p class="sr-only" id="live-status" role="status"></p>`) {
+			t.Errorf("%s: no #live-status region", p)
+		}
+		if strings.HasPrefix(p, "/metrics") {
+			want := 5 // operation, calls, error rate, p95, mean
+			if strings.Contains(p, "q=nothing") {
+				want = 0 // no operation matches: no table
+			}
+			checkSortHeads(t, p, page, want)
+			if !strings.Contains(page, `<a href="/metrics" aria-current="page">`) {
+				t.Errorf("%s: the rail does not mark Metrics", p)
+			}
+		}
+	}
+
+	// The strip, as htmx asks for it: a heading, names for the chart, no live region, no style.
+	req, _ := http.NewRequest("GET", ts.URL+"/fragments/metrics-strip", nil)
+	req.Header.Set("HX-Request", "true")
+	res, err := viewer.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	strip := string(b)
+	if res.StatusCode != 200 || !strings.Contains(strip, `<h2 id="strip-title">`) || !strings.Contains(strip, `<dl class="strip">`) {
+		t.Fatalf("strip: %d %s", res.StatusCode, strip)
+	}
+	for _, el := range roleImgRE.FindAllString(strip, -1) {
+		if !strings.Contains(el, "aria-label=") {
+			t.Errorf("strip: an image with no name: %q", el)
+		}
+	}
+	// A dl holds only dt and dd (in a div): the line under a number is a second dd.
+	if dl := strip[strings.Index(strip, `<dl class="strip">`):]; regexp.MustCompile(`</d[dt]>\s*<(?:[^d/]|d[^dt])`).MatchString(dl[:strings.Index(dl, "</dl>")]) {
+		t.Errorf("strip: the dl holds an element that is not dt or dd: %s", dl)
+	}
+	if strings.Contains(strip, "aria-live=") || styleAttrRE.MatchString(strip) || strings.Contains(strip, "<h1") {
+		t.Errorf("strip: a live region, a style attribute or an h1: %s", strip)
+	}
+
+	// The CSV export: a file to save, with the headers of every answer; a wrong query gets plain text.
+	for _, tc := range []struct{ path, ctype, disp string }{
+		{"/metrics.csv?kernel=ck1&range=1h", "text/csv; charset=utf-8", `attachment; filename="metrics-ck1-1h-`},
+		{"/metrics.csv?kernel=all&range=15m&op=shop.buy", "text/csv; charset=utf-8", `attachment; filename="metrics-all-15m-`},
+		{"/metrics.csv?compare=kernels&range=6h&feature=shop", "text/csv; charset=utf-8", `attachment; filename="metrics-ck1-6h-`},
+		{"/metrics.csv?kernel=nope", "text/plain; charset=utf-8", ""},
+		{"/metrics.csv?range=2d", "text/plain; charset=utf-8", ""},
+		{"/metrics.csv?op=nodot", "text/plain; charset=utf-8", ""},
+	} {
+		res, body := get(viewer, ts.URL, tc.path)
+		h := res.Header
+		if h.Get("Content-Type") != tc.ctype || !strings.HasPrefix(h.Get("Content-Disposition"), tc.disp) || (tc.disp == "") != (h.Get("Content-Disposition") == "") {
+			t.Errorf("%s: %d %q %q", tc.path, res.StatusCode, h.Get("Content-Type"), h.Get("Content-Disposition"))
+		}
+		if tc.disp != "" && (res.StatusCode != 200 || !strings.HasSuffix(h.Get("Content-Disposition"), `.csv"`) || !strings.HasPrefix(body, "time_utc,step_seconds,kernel,operation,")) {
+			t.Errorf("%s: %d, the file does not start with the header row: %.80q", tc.path, res.StatusCode, body)
+		}
+		if tc.disp == "" && res.StatusCode != 400 && res.StatusCode != 404 {
+			t.Errorf("%s: %d, want 400 or 404", tc.path, res.StatusCode)
+		}
+		if h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Cache-Control") != "no-store" || !strings.HasPrefix(h.Get("Content-Security-Policy"), "default-src 'none'") {
+			t.Errorf("%s: the headers of every answer are missing: %v", tc.path, h)
 		}
 	}
 }
