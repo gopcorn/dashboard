@@ -1,0 +1,13 @@
+{{/* Small parts of the operations pages. */}}
+
+{{/* le is a percentile in a table: the upper bound of a latency bucket, "≤ 50 ms". A screen reader says "up to". */}}
+{{define "le"}}{{if ge . 10.0}}over 5 s{{else}}<span aria-hidden="true">≤ </span><span class="sr-only">up to </span>{{bound .}}{{end}}{{end}}
+
+{{/* none is an empty cell: a dash on screen, words for a screen reader. */}}
+{{define "none"}}<span class="muted" aria-hidden="true">–</span><span class="sr-only">{{.}}</span>{{end}}
+
+{{/* ebar is the error rate as a thin bar, 64 units wide. The text next to it says the number. */}}
+{{define "ebar"}}<svg class="ebar" width="64" height="6" viewBox="0 0 64 6" aria-hidden="true" focusable="false"><rect class="bar-track" width="64" height="6" rx="3"/><rect class="bar-fill bad" width="{{scale . 64}}" height="6" rx="3"/></svg>{{end}}
+
+{{/* access says in words who may call an operation. */}}
+{{define "access_words"}}{{if eq . "public"}}Anyone may call it.{{else if eq . "user"}}Only a caller who signed in may call it.{{else if eq . "admin"}}Only an admin caller may call it.{{else if eq . "internal"}}Only the other features of this kernel may call it.{{end}}{{end}}

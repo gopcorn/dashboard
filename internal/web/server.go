@@ -56,15 +56,19 @@ func roleRank(r string) int {
 
 // Server is the dashboard's web server.
 type Server struct {
-	cfg    *config.Config
-	st     *store.Store
-	fleet  *fleet.Fleet
-	policy *auth.Policy
-	wa     *webauthn.WebAuthn
-	log    *slog.Logger
-	pages  map[string]*template.Template
-	now    func() time.Time
-	mux    *http.ServeMux
+	cfg      *config.Config
+	st       *store.Store
+	fleet    *fleet.Fleet
+	policy   *auth.Policy
+	wa       *webauthn.WebAuthn
+	log      *slog.Logger
+	pages    map[string]*template.Template
+	now      func() time.Time
+	mux      *http.ServeMux
+	finfo    featureInfoCache // the rollouts and tenant switches of the features, as the kernels told them last
+	kcache   kernelCache      // short-lived GET answers of the kernels, for the operations pages
+	flashKey []byte           // signs the flash cookie (flash.go)
+	stripC   stripCache       // the metrics strip of the fleet page, kept for 30 seconds
 }
 
 // New builds the server.
@@ -73,7 +77,7 @@ func New(cfg *config.Config, st *store.Store, fl *fleet.Fleet, policy *auth.Poli
 	if err != nil {
 		return nil, fmt.Errorf("passkeys: %w", err)
 	}
-	s := &Server{cfg: cfg, st: st, fleet: fl, policy: policy, wa: wa, log: log, now: time.Now}
+	s := &Server{cfg: cfg, st: st, fleet: fl, policy: policy, wa: wa, log: log, now: time.Now, flashKey: flashKeyFrom(cfg.SecretKey)}
 	if s.pages, err = parseTemplates(); err != nil {
 		return nil, err
 	}
@@ -113,18 +117,29 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /live/kernels/{name}", s.page(RoleViewer, true, s.liveKernel))
 	m.HandleFunc("GET /features", s.page(RoleViewer, true, s.featuresPage))
 	m.HandleFunc("GET /live/features", s.page(RoleViewer, true, s.liveFeatures))
+	m.HandleFunc("GET /operations", s.page(RoleViewer, true, s.operationsPage))
+	m.HandleFunc("GET /operations/{feature}/{op}", s.page(RoleViewer, true, s.operationPage))
+	m.HandleFunc("GET /fragments/operations", s.page(RoleViewer, false, s.operationsFragment))               // like the rail fragment: it refuses a one-time password itself
+	m.HandleFunc("GET /fragments/operations/{feature}/{op}", s.page(RoleViewer, false, s.operationFragment)) // the same
 	m.HandleFunc("GET /failures", s.page(RoleViewer, true, s.failuresPage))
 	m.HandleFunc("GET /live/failures", s.page(RoleViewer, true, s.liveFailures))
 	m.HandleFunc("GET /kernel-audit", s.page(RoleViewer, true, s.kernelAuditPage))
 	m.HandleFunc("GET /live/kernel-audit", s.page(RoleViewer, true, s.liveKernelAudit))
 	m.HandleFunc("GET /alerts", s.page(RoleViewer, true, s.alertsPage))
 	m.HandleFunc("GET /fragments/alerts", s.page(RoleViewer, true, s.alertsFragment))
+	m.HandleFunc("GET /fragments/rail", s.page(RoleViewer, false, s.railFragment))           // it refuses a one-time password itself, without a redirect that htmx would swap in
+	m.HandleFunc("GET /fragments/changes", s.page(RoleViewer, false, s.changesFragment))     // the same
+	m.HandleFunc("GET /fragments/metrics-strip", s.page(RoleViewer, false, s.stripFragment)) // the same
 	m.HandleFunc("POST /alerts/silence", s.page(RoleOperator, true, s.silenceAdd))
 	m.HandleFunc("POST /alerts/silence/{id}/delete", s.page(RoleOperator, true, s.silenceDelete))
 	m.HandleFunc("GET /history", s.page(RoleViewer, true, s.historyPage))
+	m.HandleFunc("GET /metrics", s.page(RoleViewer, true, s.metricsPage))
+	m.HandleFunc("GET /metrics.csv", s.page(RoleViewer, true, s.metricsCSV))
 	m.HandleFunc("GET /audit", s.page(RoleViewer, true, s.auditPage))
 	m.HandleFunc("GET /data/{what}", s.page(RoleViewer, true, s.dataPage))
 	m.HandleFunc("GET /fragments/data/{what}", s.page(RoleViewer, true, s.dataFragment))
+	m.HandleFunc("GET /palette.json", s.page(RoleViewer, true, s.paletteJSON))
+	m.HandleFunc("GET /search", s.page(RoleViewer, true, s.searchPage))
 	m.HandleFunc("GET /actions", s.page(RoleOperator, true, s.actionsPage))
 	m.HandleFunc("POST /act/{id}", s.page(RoleOperator, true, s.act))
 
@@ -157,7 +172,7 @@ func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 func (s *Server) secure(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		// Not "no-referrer": with that policy a browser sends "Origin: null" on a form post,
@@ -345,8 +360,17 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ss *store.Sessio
 	}
 	if ss != nil {
 		data["User"], data["CSRF"] = &ss.User, ss.CSRF
+		if !ss.User.MustChange && s.fleet != nil {
+			data["Rail"] = s.rail()
+		}
 	}
-	data["Path"] = r.URL.Path
+	data["Theme"], data["Density"] = prefs(r)
+	if f := s.takeFlash(w, r); f != nil {
+		data["Flash"] = f
+	}
+	if _, ok := data["Path"]; !ok { // a page may name its path: the result of a change shows the features page
+		data["Path"] = r.URL.Path
+	}
 	data["Dev"] = s.cfg.Dev
 	var buf bytes.Buffer
 	if err := t.ExecuteTemplate(&buf, "layout", data); err != nil {

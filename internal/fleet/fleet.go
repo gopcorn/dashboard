@@ -75,6 +75,7 @@ type AuditEvent struct {
 	Feature  string            `json:"feature,omitempty"`
 	Outcome  string            `json:"outcome"`
 	Remote   string            `json:"remote,omitempty"`
+	Request  string            `json:"request_id,omitempty"`
 	Detail   map[string]string `json:"detail,omitempty"`
 }
 
@@ -103,6 +104,8 @@ type State struct {
 	History   []Point // the last hour, one point a second
 	Failures  []Failure
 	Audit     []AuditEvent
+	Dropped   int64 // stream events that the kernel dropped for this dashboard, summed since the dashboard started
+	Restarts  int64 // restarts seen since the dashboard started: a hello with another instance or start time
 }
 
 // Stale reports whether the numbers are old: nothing arrived for 5 seconds.
@@ -118,10 +121,11 @@ type Sample struct {
 
 // Node is one kernel.
 type Node struct {
-	Name, URL string
-	token     string
-	hc        *http.Client // for calls
-	sc        *http.Client // for the stream, with no overall timeout
+	Name, URL   string
+	MetricsPath string // where the kernel serves its Prometheus text
+	token       string
+	hc          *http.Client // for calls
+	sc          *http.Client // for the stream, with no overall timeout
 
 	mu sync.RWMutex
 	st State
@@ -132,6 +136,7 @@ type Options struct {
 	Name, URL, Token  string
 	CAFile, Cert, Key string
 	Insecure          bool
+	MetricsPath       string // "" means /metrics
 }
 
 // New builds a node. It does not connect.
@@ -169,7 +174,10 @@ func New(o Options) (*Node, error) {
 		}
 		tr.TLSClientConfig = cfg
 	}
-	n := &Node{Name: o.Name, URL: strings.TrimRight(o.URL, "/"), token: o.Token,
+	if o.MetricsPath == "" {
+		o.MetricsPath = "/metrics"
+	}
+	n := &Node{Name: o.Name, URL: strings.TrimRight(o.URL, "/"), MetricsPath: o.MetricsPath, token: o.Token,
 		hc: &http.Client{Transport: tr, Timeout: 20 * time.Second},
 		sc: &http.Client{Transport: tr.Clone()}}
 	n.st = State{Name: o.Name, URL: n.URL, LastError: "not connected yet"}
@@ -243,6 +251,60 @@ func (n *Node) Call(ctx context.Context, method, path string, body []byte, actor
 	}
 	return res
 }
+
+// GetJSON sends GET path to the admin API and decodes the JSON answer into into. The error says in words
+// why there is no value: no answer, a status that is not 2xx, or a body that does not decode.
+func (n *Node) GetJSON(ctx context.Context, path string, into any) error {
+	r := n.Call(ctx, "GET", path, nil, "")
+	if !r.OK() {
+		if r.Error == "" {
+			r.Error = fmt.Sprintf("the kernel answered %d", r.Status)
+		}
+		return errors.New(r.Error)
+	}
+	if err := json.Unmarshal(r.Body, into); err != nil {
+		return fmt.Errorf("the kernel sent an answer that the dashboard cannot read: %w", err)
+	}
+	return nil
+}
+
+// Fetch reads a path of the kernel as it is (for example the Prometheus text), up to 8 MiB.
+// An answer other than 200 is an error that says the status and the kernel's error text.
+func (n *Node) Fetch(ctx context.Context, path string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", n.URL+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	n.setHeaders(req, "")
+	resp, err := n.hc.Do(req)
+	if err != nil {
+		return nil, err // it names the address, and errors.Is finds a deadline in it
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if resp.StatusCode != http.StatusOK {
+		msg := fmt.Sprintf("the kernel answered %d", resp.StatusCode)
+		var e struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(b, &e) == nil && e.Error != "" {
+			msg += ": " + e.Error
+		}
+		return nil, &StatusError{Status: resp.StatusCode, Msg: msg}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+// StatusError is an answer of the kernel with a status other than 200.
+type StatusError struct {
+	Status int
+	Msg    string
+}
+
+func (e *StatusError) Error() string { return e.Msg }
 
 func (n *Node) setHeaders(req *http.Request, actor string) {
 	req.Header.Set("Authorization", "Bearer "+n.token)
@@ -445,6 +507,9 @@ func (f *Fleet) handle(n *Node, event string, data []byte, prev **Snapshot) {
 	case "hello":
 		var h Hello
 		if json.Unmarshal(data, &h) == nil {
+			if old := n.st.Hello; (old.Instance != "" || !old.StartedAt.IsZero()) && (old.Instance != h.Instance || !old.StartedAt.Equal(h.StartedAt)) {
+				n.st.Restarts++
+			}
 			n.st.Hello, n.st.Connected, n.st.Since, n.st.LastError = h, true, now, ""
 			*prev = nil
 		}
@@ -454,6 +519,7 @@ func (f *Fleet) handle(n *Node, event string, data []byte, prev **Snapshot) {
 			break
 		}
 		n.st.Connected, n.st.LastError = true, ""
+		n.st.Dropped += s.Dropped // each snapshot says how many events were dropped since the one before
 		rates, total := map[string]Rate{}, Rate{}
 		if p := *prev; p != nil && s.Time.After(p.Time) {
 			secs := s.Time.Sub(p.Time).Seconds()

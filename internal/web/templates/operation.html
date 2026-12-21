@@ -1,0 +1,195 @@
+{{/* The page of one operation on one kernel. The header has the switch; op_body (the tiles and the cards) asks for
+     /fragments/operations/FEATURE/OP?kernel=NAME every 10 seconds, so an open confirm box in the header stays open. */}}
+
+{{define "op_tile_bound"}}{{if not .}}{{template "none" "no calls yet"}}{{else if ge . 10.0}}<span class="value-pre">over</span> 5 s{{else}}<span class="value-pre">up to</span> {{bound .}}{{end}}{{end}}
+
+{{define "op_body"}}{{$p := .P}}
+<div class="op-body" id="op-body" hx-get="{{$p.FragmentURL}}" hx-trigger="every 10s" hx-swap="outerHTML">
+{{if $p.Found}}
+{{if $p.MetricsErr}}<section class="card" aria-labelledby="numbers-title"><div class="card-head"><h2 id="numbers-title">Numbers</h2></div><p class="empty">The kernel did not send its numbers: {{$p.MetricsErr}}</p></section>
+{{else}}{{$n := $p.N}}
+<section class="tiles op-tiles" aria-label="Numbers of the operation">
+  <div class="tile">
+    <span class="label">Calls</span>
+    <div class="tile-value"><span class="value">{{num $n.Calls}}</span></div>
+    <span class="sub">since the kernel started</span>
+  </div>
+  <div class="tile">
+    <span class="label">Error rate</span>
+    <div class="tile-value"><span class="value">{{if $n.Calls}}{{share $n.ErrRate}}{{else}}{{template "none" "no calls yet"}}{{end}}</span></div>
+    <span class="sub">{{if $n.Calls}}{{num $n.C4}} with status 4xx, {{num $n.C5}} with 5xx{{else}}No calls yet.{{end}}</span>
+  </div>
+  <div class="tile">
+    <span class="label">p50</span>
+    <div class="tile-value"><span class="value">{{template "op_tile_bound" $n.P50}}</span></div>
+    <span class="sub">{{if $n.Calls}}Half of the calls took this long or less.{{else}}No calls yet.{{end}}</span>
+  </div>
+  <div class="tile">
+    <span class="label">p95</span>
+    <div class="tile-value"><span class="value">{{template "op_tile_bound" $n.P95}}</span></div>
+    <span class="sub">{{if $n.Calls}}95 of 100 calls took this long or less.{{else}}No calls yet.{{end}}</span>
+  </div>
+  <div class="tile">
+    <span class="label">Slowest</span>
+    <div class="tile-value"><span class="value">{{if $n.Calls}}{{dur $n.Slowest}}{{else}}{{template "none" "no calls yet"}}{{end}}</span></div>
+    <span class="sub">{{if $n.Calls}}the longest call since the start{{else}}No calls yet.{{end}}</span>
+  </div>
+  <div class="tile">
+    <span class="label">Mean</span>
+    <div class="tile-value"><span class="value">{{if $n.Calls}}{{dur $n.Mean}}{{else}}{{template "none" "no calls yet"}}{{end}}</span></div>
+    <span class="sub">{{if $n.Calls}}all the time divided by the calls{{else}}No calls yet.{{end}}</span>
+  </div>
+</section>
+{{end}}
+{{end}}
+
+{{template "op_compare" $p}}
+
+{{if $p.Found}}
+<div class="op-grid">
+{{/* c. Responses by status */}}
+<section class="card op-status" aria-labelledby="status-title">
+  <div class="card-head"><h2 id="status-title">Responses by status</h2>{{if and (not $p.MetricsErr) $p.N.Calls}}<span class="muted small">{{num $p.N.Calls}} {{if eq $p.N.Calls 1}}call{{else}}calls{{end}}</span>{{end}}</div>
+{{if $p.MetricsErr}}<p class="empty">The kernel did not send its numbers: {{$p.MetricsErr}}</p>
+{{else if not $p.Statuses}}<p class="empty">No calls yet. The kernel counts each call by its status.</p>
+{{else}}<div class="scroll"><table class="status-table">
+<thead><tr><th scope="col">Status</th><th scope="col">Meaning</th><th scope="col"><span class="sr-only">Share as a bar</span></th><th scope="col" class="num">Calls</th><th scope="col" class="num">Share</th></tr></thead>
+<tbody>{{range $p.Statuses}}<tr>
+  <td class="mono">{{.Status}}</td><td>{{.Class}}</td>
+  <td class="bar-cell"><svg class="hbar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect class="bar-track" width="100" height="8"/><rect class="bar-fill {{.Kind}}" width="{{.Bar}}" height="8"/></svg></td>
+  <td class="num">{{num .Count}}</td><td class="num">{{share .Share}}</td>
+</tr>{{end}}</tbody></table></div>
+{{if $p.Codes}}<h3 class="sub-title">Error codes</h3>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Status</th><th scope="col">Code</th><th scope="col" class="num">Calls</th></tr></thead>
+<tbody>{{range $p.Codes}}<tr><td class="mono">{{.Status}}</td><td class="mono">{{.Code}}</td><td class="num">{{num .Count}}</td></tr>{{end}}</tbody></table></div>
+<p class="hint">The kernel counts the codes of status 400 or more. It keeps at most 20 codes for each operation and counts the rest as “other”.</p>{{end}}
+{{end}}
+</section>
+
+{{/* g. Refusals */}}
+<section class="card op-refused" aria-labelledby="refused-title">
+  <div class="card-head"><h2 id="refused-title">Refused by the kernel</h2>{{if and (not $p.MetricsErr) $p.N.Calls}}<span class="muted small">{{num $p.RefusedSum}} of {{num $p.N.Calls}} calls</span>{{end}}</div>
+{{if $p.MetricsErr}}<p class="empty">The kernel did not send its numbers: {{$p.MetricsErr}}</p>
+{{else if not $p.Refused}}<p class="empty">No call has a code that the checks of the kernel give.</p>
+{{else}}<div class="scroll"><table>
+<thead><tr><th scope="col">Code</th><th scope="col">Check</th><th scope="col" class="num">Calls</th></tr></thead>
+<tbody>{{range $p.Refused}}<tr><td><span class="mono">{{.Status}} {{.Code}}</span><div class="small muted">{{.Why}}</div></td><td>{{.Check}}</td><td class="num">{{num .Count}}</td></tr>{{end}}</tbody></table></div>{{end}}
+  <p class="hint">These are counts of the codes that the checks of the kernel give. A handler can return the same code, and the kernel cannot tell the two apart. The kernel does not count “503 overloaded” (too many calls in flight). It keeps no list of refused calls.</p>
+</section>
+
+{{/* d. Checks */}}
+<section class="card op-checks" aria-labelledby="checks-title">
+  <div class="card-head"><h2 id="checks-title">Checks</h2></div>
+  <dl class="kv checks">
+    <dt>Access</dt><dd><span class="pill">{{$p.Access}}</span> {{template "access_words" $p.Access}}{{if $p.ByPolicy}} <span class="muted">The policy file raised it from {{$p.Cat.Access}}.</span>{{end}}</dd>
+    <dt>Scopes</dt><dd>{{if $p.Cat.Requires}}The caller needs <span class="mono">{{joined $p.Cat.Requires}}</span>.{{else}}None.{{end}}</dd>
+    <dt>Policy file</dt><dd>{{if $p.PolicyErr}}<span class="err-text">The kernel did not send its policy: {{$p.PolicyErr}}</span>{{if or $p.Cat.PolicyAccess $p.Cat.PolicyRequires}} The catalog says: {{with $p.Cat.PolicyAccess}}access {{.}}. {{end}}{{with $p.Cat.PolicyRequires}}Scopes <span class="mono">{{joined .}}</span>.{{end}}{{end}}
+      {{else if $p.PolicyRule}}{{with $p.PolicyRule.Access}}Raises the access to {{.}}. {{end}}{{with $p.PolicyRule.Requires}}Adds the scopes <span class="mono">{{joined .}}</span>.{{end}}
+      {{else if $p.Policy.File}}No rule for this operation.{{else}}The kernel has no policy file.{{end}}
+      {{if and (not $p.PolicyErr) $p.Policy.File}}<div class="small muted">File <span class="mono">{{$p.Policy.File}}</span>{{with $p.Policy.SHA256}}, sha256 <span class="mono">{{.}}</span>{{end}}{{if not $p.Policy.LoadedAt.IsZero}}, loaded {{ts $p.Policy.LoadedAt}} UTC{{end}}.</div>{{end}}</dd>
+    <dt>Guards</dt><dd>{{if $p.Cat.Guards}}<span class="mono">{{joined $p.Cat.Guards}}</span>. The kernel never shows the keys.{{else}}None.{{end}}</dd>
+    <dt>Headers</dt><dd>{{if $p.Cat.Headers}}<span class="mono">{{joined $p.Cat.Headers}}</span>. The kernel gives these request headers to the handler. A call without them is not refused.{{else}}None. The handler gets no request headers.{{end}}</dd>
+    <dt>Request fields</dt><dd>{{if $p.Cat.Request}}{{range $i, $f := $p.Cat.Request}}{{if $i}}, {{end}}<span class="mono">{{$f.Name}}</span> <span class="muted">{{$f.Type}}</span>{{end}}{{else}}Not declared.{{end}}</dd>
+    <dt>Response fields</dt><dd>{{if $p.Cat.Response}}{{range $i, $f := $p.Cat.Response}}{{if $i}}, {{end}}<span class="mono">{{$f.Name}}</span> <span class="muted">{{$f.Type}}</span>{{end}}{{else}}Not declared.{{end}}</dd>
+    <dt>Rate limit</dt><dd>{{if $p.LimitsErr}}<span class="err-text">The kernel did not send its limits: {{$p.LimitsErr}}</span>
+      {{else if $p.OpRate}}{{fnum $p.OpRate.PerSecond}} calls a second, burst {{$p.OpRate.Burst}}. This rule is for this operation only.
+      {{else if $p.DefaultRate}}{{fnum $p.DefaultRate.PerSecond}} calls a second, burst {{$p.DefaultRate.Burst}}. This rule is for every operation of the kernel.
+      {{else}}None.{{end}}</dd>
+    <dt>Timeout</dt><dd>{{if $p.LimitsErr}}<span class="muted">Not known.</span>{{else if $p.TimeoutMs}}{{$p.TimeoutMs}} ms. The timeout is the same for every operation of the kernel.{{else}}None.{{end}}</dd>
+    <dt>Feature</dt><dd>{{if $p.FeaturesErr}}<span class="err-text">The kernel did not send its features: {{$p.FeaturesErr}}</span>
+      {{else if $p.FInfo}}<span class="cell-pills">{{if $p.FInfo.Enabled}}<span class="pill ok">on</span>{{else}}<span class="pill off">off</span>{{end}}{{if and $p.FInfo.Circuit (ne $p.FInfo.Circuit "closed")}}<span class="pill c" data-c="{{$p.FInfo.Circuit}}">circuit {{$p.FInfo.Circuit}}</span>{{end}}</span>
+        {{if $p.FInfo.Percent}}For {{$p.FInfo.Percent}} % of callers.{{else}}For all callers.{{end}}{{if $p.FInfo.Circuit}} Circuit {{$p.FInfo.Circuit}}.{{end}}{{with $p.FInfo.Tenants}} {{len .}} {{if eq (len .) 1}}tenant has{{else}}tenants have{{end}} a switch of their own.{{end}} <a href="/features?feature={{$p.Feature}}">Open the feature</a>
+      {{else}}Not known.{{end}}</dd>
+  </dl>
+  <p class="hint">The kernel runs the checks in this order: feature on, operation on, access, scopes, policy scopes, body size, guards, circuit, then the handler with the timeout. The rate limit comes before all of them. No route tells the body size limit.</p>
+</section>
+
+{{/* e. Who calls it */}}
+<section class="card op-callers" aria-labelledby="callers-title">
+  <div class="card-head"><h2 id="callers-title">Who calls it</h2></div>
+{{if $p.CallsErr}}<p class="empty">The kernel did not send its calls between features: {{$p.CallsErr}}</p>
+{{else if not $p.Callers}}<p class="empty">No other feature called this operation since the kernel started.</p>
+{{else}}<div class="scroll"><table>
+<thead><tr><th scope="col">Calling feature</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Client errors</th><th scope="col" class="num">Server errors</th><th scope="col" class="num">Mean time</th></tr></thead>
+<tbody>{{range $p.Callers}}<tr><td class="mono">{{.From}}</td><td class="num">{{num .Calls}}</td><td class="num">{{num .ClientErrors}}</td><td class="num">{{num .ServerErrors}}</td><td class="num">{{dur .MeanSeconds}}</td></tr>{{end}}</tbody></table></div>{{end}}
+  <p class="hint">The kernel records the calling feature, not the calling operation. Only calls from other features count here, not calls from outside.</p>
+</section>
+
+{{/* f. Latest failures */}}
+<section class="card op-failures" aria-labelledby="failures-title">
+  <div class="card-head"><h2 id="failures-title">Latest failures</h2><a href="/failures?kernel={{$p.Kernel}}&amp;feature={{$p.Feature}}">All failures of {{$p.Feature}}</a></div>
+{{if $p.FailuresErr}}<p class="empty">The kernel did not send its failures: {{$p.FailuresErr}}</p>
+{{else if not $p.Failures}}<p class="empty">No failed calls of this operation in the list of the kernel. A failed call has status 500 or more.</p>
+{{else}}<div class="scroll"><table>
+<thead><tr><th scope="col">Time (UTC)</th><th scope="col">Status</th><th scope="col">Code</th><th scope="col" class="num">Took</th><th scope="col">Caller</th><th scope="col">Tenant</th><th scope="col">Request</th></tr></thead>
+<tbody>{{range $p.Failures}}<tr><td class="nowrap">{{ts .Time}}</td><td class="mono">{{.Status}}</td><td class="mono">{{.Code}}</td><td class="num">{{ms .DurationMs}}</td><td>{{.Caller}}{{with .CallerFeature}} <span class="mono">{{.}}</span>{{end}}</td><td>{{if .Tenant}}{{.Tenant}}{{else}}{{template "none" "none"}}{{end}}</td><td><span class="mono">{{.RequestID}}</span></td></tr>{{end}}</tbody></table></div>{{end}}
+  <p class="hint">Only calls with status 500 or more. The kernel keeps the last {{if $p.Keep}}{{$p.Keep}}{{else}}200{{end}} failures of all its operations, so a busy operation can push out the failures of this one. A failed call and the calls that it made share the request id.</p>
+</section>
+</div>
+{{end}}
+<p class="muted small">The numbers are totals since {{$p.Kernel}} started{{if not $p.Started.IsZero}} ({{ts $p.Started}} UTC){{end}}. The times include the checks of the kernel and the calls to other features. This part of the page reads the kernel again every 10 seconds.</p>
+</div>
+{{end}}
+
+{{/* op_compare is the same operation on every kernel that has it. A row links to the page of the operation on that kernel. */}}
+{{define "op_compare"}}{{$p := .}}
+<section class="card op-compare" aria-labelledby="compare-title">
+  <div class="card-head"><h2 id="compare-title">Compare kernels</h2><span class="muted small">{{$p.Name}} on every kernel that has it</span></div>
+{{if not $p.Compare}}<p class="empty">No kernel has this operation.</p>
+{{else}}<div class="scroll"><table>
+<thead><tr><th scope="col">Kernel</th><th scope="col">Switch</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Error rate</th><th scope="col" class="num">p95</th><th scope="col" class="num">Slowest</th></tr></thead>
+<tbody>{{range $p.Compare}}<tr{{if .Selected}} class="selected"{{end}}>
+  <td><a href="/operations/{{$p.Feature}}/{{$p.Op}}?kernel={{.Kernel}}"{{if .Selected}} aria-current="page"{{end}}><b>{{.Kernel}}</b></a>{{if ne .Status "up"}} <span class="pill s" data-s="{{.Status}}">{{.Status}}</span>{{end}}{{if .Selected}} <span class="small muted">this page</span>{{end}}</td>
+{{if .Err}}  <td colspan="5" class="muted">The kernel did not answer: {{.Err}}</td>
+{{else}}  <td>{{if .Enabled}}<span class="pill ok">on</span>{{else}}<span class="pill off">off</span>{{end}}</td>
+{{if .NoNumbers}}  <td colspan="4" class="muted">The kernel did not send its numbers.</td>
+{{else if not .N.Calls}}  <td class="num">0</td><td class="num">{{template "none" "no calls yet"}}</td><td class="num">{{template "none" "no calls yet"}}</td><td class="num">{{template "none" "no calls yet"}}</td>
+{{else}}  <td class="num">{{num .N.Calls}}</td><td class="num"><span class="erate">{{template "ebar" .N.ErrBar}}<span>{{share .N.ErrRate}}</span></span></td><td class="num">{{template "le" .N.P95}}</td><td class="num">{{dur .N.Slowest}}</td>
+{{end}}{{end}}</tr>{{end}}
+</tbody></table></div>{{end}}
+{{with $p.Missing}}<div class="card-foot">{{range $i, $k := .}}{{if $i}}, {{end}}{{$k}}{{end}} {{if eq (len .) 1}}does{{else}}do{{end}} not have this operation.</div>{{end}}
+</section>
+{{end}}
+
+{{define "content"}}{{$p := .P}}{{$can := ne .User.Role "viewer"}}
+<p class="crumb"><a href="/operations{{if $p.Kernel}}?kernel={{$p.Kernel}}{{end}}">Operations</a> ›</p>
+<div class="op-page">
+{{with .Result}}{{template "act_results" .}}{{end}}
+{{if $p.NoKernel}}<p class="err">{{if $p.Kernel}}There is no kernel with the name {{$p.Kernel}}.{{else}}No kernels are set up.{{end}} <a href="/operations">Show the operations</a></p>
+{{else}}
+<section class="card op-head" aria-labelledby="op-title">
+  <div class="op-title">
+    <h1 id="op-title" class="mono">{{$p.Name}}</h1>
+    {{if $p.Found}}<span class="pill">{{$p.Access}}</span>{{if $p.Cat.Enabled}}<span class="pill ok">on</span>{{else}}<span class="pill off">off</span>{{end}}{{if not $p.FeatureOn}}<span class="pill off">feature off</span>{{end}}{{end}}
+  </div>
+  <dl class="kernel-facts">
+    <div><dt>Kernel</dt><dd><a href="/kernels/{{$p.Kernel}}">{{$p.Kernel}}</a>{{if ne $p.Status "up"}} <span class="pill s" data-s="{{$p.Status}}">{{$p.Status}}</span>{{end}}</dd></div>
+    {{if $p.Found}}<div><dt>Feature</dt><dd><a href="/features?feature={{$p.Feature}}" class="mono">{{$p.Feature}}</a>{{if $p.Version}} <span class="mono">{{$p.Version}}</span>{{else}} <span class="muted small">no version</span>{{end}}</dd></div>{{end}}
+  </dl>
+{{if $p.CatalogErr}}  <p class="err">The dashboard cannot read the catalog of {{$p.Kernel}}: {{$p.CatalogErr}}. The page tries again in 10 seconds.</p>
+{{else if not $p.Found}}  <p class="err">{{$p.Kernel}} has no operation {{$p.Name}}. <a href="/operations?kernel={{$p.Kernel}}">Show the operations of {{$p.Kernel}}</a></p>
+{{else}}  <div class="op-switch">
+{{if $can}}    <form method="post" action="/act/operation-set" class="op-switch-form">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="p_feature" value="{{$p.Feature}}">
+      <input type="hidden" name="p_op" value="{{$p.Op}}">
+      <input type="hidden" name="kernels" value="{{$p.Kernel}}">
+      <input type="hidden" name="from" value="operation">
+{{if $p.Cat.Enabled}}      <details class="confirm">
+        <summary class="btn">Turn off</summary>
+        <div class="confirm-box">
+          <p>Callers of <b class="mono">{{$p.Name}}</b> on {{$p.Kernel}} get the error 503 operation_off until you turn it on again.</p>
+          <button class="btn danger" name="body" value='{"enabled": false}'>Confirm turn off</button>
+        </div>
+      </details>
+{{else}}      <button class="btn primary" name="body" value='{"enabled": true}'>Turn on</button>
+{{end}}      <p class="hint">The operation is {{if $p.Cat.Enabled}}on{{else}}off{{end}}. The change goes to {{$p.Kernel}} only, with your name.</p>
+    </form>
+{{else}}    <p class="hint">The operation is {{if $p.Cat.Enabled}}on{{else}}off{{end}}. Your role cannot switch it. An operator or an admin can.</p>
+{{end}}  </div>
+{{end}}</section>
+{{template "op_body" .}}
+{{end}}
+</div>
+{{end}}

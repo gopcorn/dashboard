@@ -1,0 +1,248 @@
+# HELP kernel_requests_total Operation calls by feature, operation and status.
+# TYPE kernel_requests_total counter
+kernel_requests_total{feature="_unmatched",op="_unmatched",status="404"} 14
+kernel_requests_total{feature="orders",op="hook",status="204"} 72
+kernel_requests_total{feature="orders",op="hook",status="401"} 72
+kernel_requests_total{feature="orders",op="list",status="200"} 72
+kernel_requests_total{feature="orders",op="list",status="401"} 72
+kernel_requests_total{feature="orders",op="place",status="201"} 332
+kernel_requests_total{feature="orders",op="place",status="500"} 16
+kernel_requests_total{feature="shop",op="browse",status="200"} 731
+kernel_requests_total{feature="shop",op="browse",status="429"} 277
+kernel_requests_total{feature="shop",op="buy",status="201"} 332
+kernel_requests_total{feature="shop",op="buy",status="409"} 60
+kernel_requests_total{feature="shop",op="buy",status="502"} 16
+kernel_requests_total{feature="shop",op="buy",status="503"} 24
+kernel_requests_total{feature="shop",op="refund",status="200"} 72
+kernel_requests_total{feature="shop",op="refund",status="401"} 72
+kernel_requests_total{feature="shop",op="refund",status="403"} 72
+kernel_requests_total{feature="shop",op="report",status="200"} 72
+kernel_requests_total{feature="shop",op="report",status="504"} 6
+kernel_requests_total{feature="wallet",op="balance",status="200"} 72
+kernel_requests_total{feature="wallet",op="balance",status="403"} 72
+kernel_requests_total{feature="wallet",op="credit",status="200"} 67
+kernel_requests_total{feature="wallet",op="credit",status="422"} 5
+kernel_requests_total{feature="wallet",op="debit",status="200"} 348
+kernel_requests_total{feature="wallet",op="debit",status="404"} 72
+kernel_requests_total{feature="wallet",op="debit",status="409"} 60
+kernel_requests_total{feature="wallet",op="debit",status="503"} 24
+# HELP kernel_request_errors_total Failed calls (status 400 and up) by feature, operation, status and error code. A separate metric, so kernel_requests_total keeps its labels.
+# TYPE kernel_request_errors_total counter
+kernel_request_errors_total{feature="_unmatched",op="_unmatched",status="404",code="unknown_feature"} 14
+kernel_request_errors_total{feature="orders",op="hook",status="401",code="guard_failed"} 72
+kernel_request_errors_total{feature="orders",op="list",status="401",code="unauthorized"} 72
+kernel_request_errors_total{feature="orders",op="place",status="500",code="internal"} 16
+kernel_request_errors_total{feature="shop",op="browse",status="429",code="rate_limited"} 277
+kernel_request_errors_total{feature="shop",op="buy",status="409",code="insufficient_funds"} 60
+kernel_request_errors_total{feature="shop",op="buy",status="502",code="orders_down"} 16
+kernel_request_errors_total{feature="shop",op="buy",status="503",code="ledger_unavailable"} 24
+kernel_request_errors_total{feature="shop",op="refund",status="401",code="unauthorized"} 72
+kernel_request_errors_total{feature="shop",op="refund",status="403",code="missing_scope"} 72
+kernel_request_errors_total{feature="shop",op="report",status="504",code="timeout"} 6
+kernel_request_errors_total{feature="wallet",op="balance",status="403",code="missing_scope"} 72
+kernel_request_errors_total{feature="wallet",op="credit",status="422",code="invalid"} 5
+kernel_request_errors_total{feature="wallet",op="debit",status="404",code="unknown_op"} 72
+kernel_request_errors_total{feature="wallet",op="debit",status="409",code="insufficient_funds"} 60
+kernel_request_errors_total{feature="wallet",op="debit",status="503",code="ledger_unavailable"} 24
+# HELP kernel_request_duration_seconds Time spent in an operation call.
+# TYPE kernel_request_duration_seconds histogram
+kernel_request_duration_seconds_bucket{feature="_unmatched",op="_unmatched",le="0.001"} 14
+kernel_request_duration_seconds_bucket{feature="_unmatched",op="_unmatched",le="0.005"} 14
+kernel_request_duration_seconds_bucket{feature="_unmatched",op="_unmatched",le="0.01"} 14
+kernel_request_duration_seconds_bucket{feature="_unmatched",op="_unmatched",le="0.025"} 14
+kernel_request_duration_seconds_bucket{feature="_unmatched",op="_unmatched",le="0.05"} 14
+kernel_request_duration_seconds_bucket{feature="_unmatched",op="_unmatched",le="0.1"} 14
+kernel_request_duration_seconds_bucket{feature="_unmatched",op="_unmatched",le="0.25"} 14
+kernel_request_duration_seconds_bucket{feature="_unmatched",op="_unmatched",le="0.5"} 14
+kernel_request_duration_seconds_bucket{feature="_unmatched",op="_unmatched",le="1"} 14
+kernel_request_duration_seconds_bucket{feature="_unmatched",op="_unmatched",le="2.5"} 14
+kernel_request_duration_seconds_bucket{feature="_unmatched",op="_unmatched",le="5"} 14
+kernel_request_duration_seconds_bucket{feature="_unmatched",op="_unmatched",le="10"} 14
+kernel_request_duration_seconds_bucket{feature="_unmatched",op="_unmatched",le="+Inf"} 14
+kernel_request_duration_seconds_sum{feature="_unmatched",op="_unmatched"} 0.000105
+kernel_request_duration_seconds_count{feature="_unmatched",op="_unmatched"} 14
+kernel_request_duration_seconds_bucket{feature="orders",op="hook",le="0.001"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="hook",le="0.005"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="hook",le="0.01"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="hook",le="0.025"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="hook",le="0.05"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="hook",le="0.1"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="hook",le="0.25"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="hook",le="0.5"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="hook",le="1"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="hook",le="2.5"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="hook",le="5"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="hook",le="10"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="hook",le="+Inf"} 144
+kernel_request_duration_seconds_sum{feature="orders",op="hook"} 0.002303
+kernel_request_duration_seconds_count{feature="orders",op="hook"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="list",le="0.001"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="list",le="0.005"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="list",le="0.01"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="list",le="0.025"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="list",le="0.05"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="list",le="0.1"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="list",le="0.25"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="list",le="0.5"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="list",le="1"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="list",le="2.5"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="list",le="5"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="list",le="10"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="list",le="+Inf"} 144
+kernel_request_duration_seconds_sum{feature="orders",op="list"} 0.001342
+kernel_request_duration_seconds_count{feature="orders",op="list"} 144
+kernel_request_duration_seconds_bucket{feature="orders",op="place",le="0.001"} 0
+kernel_request_duration_seconds_bucket{feature="orders",op="place",le="0.005"} 35
+kernel_request_duration_seconds_bucket{feature="orders",op="place",le="0.01"} 152
+kernel_request_duration_seconds_bucket{feature="orders",op="place",le="0.025"} 348
+kernel_request_duration_seconds_bucket{feature="orders",op="place",le="0.05"} 348
+kernel_request_duration_seconds_bucket{feature="orders",op="place",le="0.1"} 348
+kernel_request_duration_seconds_bucket{feature="orders",op="place",le="0.25"} 348
+kernel_request_duration_seconds_bucket{feature="orders",op="place",le="0.5"} 348
+kernel_request_duration_seconds_bucket{feature="orders",op="place",le="1"} 348
+kernel_request_duration_seconds_bucket{feature="orders",op="place",le="2.5"} 348
+kernel_request_duration_seconds_bucket{feature="orders",op="place",le="5"} 348
+kernel_request_duration_seconds_bucket{feature="orders",op="place",le="10"} 348
+kernel_request_duration_seconds_bucket{feature="orders",op="place",le="+Inf"} 348
+kernel_request_duration_seconds_sum{feature="orders",op="place"} 3.702366
+kernel_request_duration_seconds_count{feature="orders",op="place"} 348
+kernel_request_duration_seconds_bucket{feature="shop",op="browse",le="0.001"} 507
+kernel_request_duration_seconds_bucket{feature="shop",op="browse",le="0.005"} 1006
+kernel_request_duration_seconds_bucket{feature="shop",op="browse",le="0.01"} 1008
+kernel_request_duration_seconds_bucket{feature="shop",op="browse",le="0.025"} 1008
+kernel_request_duration_seconds_bucket{feature="shop",op="browse",le="0.05"} 1008
+kernel_request_duration_seconds_bucket{feature="shop",op="browse",le="0.1"} 1008
+kernel_request_duration_seconds_bucket{feature="shop",op="browse",le="0.25"} 1008
+kernel_request_duration_seconds_bucket{feature="shop",op="browse",le="0.5"} 1008
+kernel_request_duration_seconds_bucket{feature="shop",op="browse",le="1"} 1008
+kernel_request_duration_seconds_bucket{feature="shop",op="browse",le="2.5"} 1008
+kernel_request_duration_seconds_bucket{feature="shop",op="browse",le="5"} 1008
+kernel_request_duration_seconds_bucket{feature="shop",op="browse",le="10"} 1008
+kernel_request_duration_seconds_bucket{feature="shop",op="browse",le="+Inf"} 1008
+kernel_request_duration_seconds_sum{feature="shop",op="browse"} 0.961126
+kernel_request_duration_seconds_count{feature="shop",op="browse"} 1008
+kernel_request_duration_seconds_bucket{feature="shop",op="buy",le="0.001"} 0
+kernel_request_duration_seconds_bucket{feature="shop",op="buy",le="0.005"} 0
+kernel_request_duration_seconds_bucket{feature="shop",op="buy",le="0.01"} 0
+kernel_request_duration_seconds_bucket{feature="shop",op="buy",le="0.025"} 76
+kernel_request_duration_seconds_bucket{feature="shop",op="buy",le="0.05"} 387
+kernel_request_duration_seconds_bucket{feature="shop",op="buy",le="0.1"} 432
+kernel_request_duration_seconds_bucket{feature="shop",op="buy",le="0.25"} 432
+kernel_request_duration_seconds_bucket{feature="shop",op="buy",le="0.5"} 432
+kernel_request_duration_seconds_bucket{feature="shop",op="buy",le="1"} 432
+kernel_request_duration_seconds_bucket{feature="shop",op="buy",le="2.5"} 432
+kernel_request_duration_seconds_bucket{feature="shop",op="buy",le="5"} 432
+kernel_request_duration_seconds_bucket{feature="shop",op="buy",le="10"} 432
+kernel_request_duration_seconds_bucket{feature="shop",op="buy",le="+Inf"} 432
+kernel_request_duration_seconds_sum{feature="shop",op="buy"} 15.361923
+kernel_request_duration_seconds_count{feature="shop",op="buy"} 432
+kernel_request_duration_seconds_bucket{feature="shop",op="refund",le="0.001"} 215
+kernel_request_duration_seconds_bucket{feature="shop",op="refund",le="0.005"} 216
+kernel_request_duration_seconds_bucket{feature="shop",op="refund",le="0.01"} 216
+kernel_request_duration_seconds_bucket{feature="shop",op="refund",le="0.025"} 216
+kernel_request_duration_seconds_bucket{feature="shop",op="refund",le="0.05"} 216
+kernel_request_duration_seconds_bucket{feature="shop",op="refund",le="0.1"} 216
+kernel_request_duration_seconds_bucket{feature="shop",op="refund",le="0.25"} 216
+kernel_request_duration_seconds_bucket{feature="shop",op="refund",le="0.5"} 216
+kernel_request_duration_seconds_bucket{feature="shop",op="refund",le="1"} 216
+kernel_request_duration_seconds_bucket{feature="shop",op="refund",le="2.5"} 216
+kernel_request_duration_seconds_bucket{feature="shop",op="refund",le="5"} 216
+kernel_request_duration_seconds_bucket{feature="shop",op="refund",le="10"} 216
+kernel_request_duration_seconds_bucket{feature="shop",op="refund",le="+Inf"} 216
+kernel_request_duration_seconds_sum{feature="shop",op="refund"} 0.004113
+kernel_request_duration_seconds_count{feature="shop",op="refund"} 216
+kernel_request_duration_seconds_bucket{feature="shop",op="report",le="0.001"} 0
+kernel_request_duration_seconds_bucket{feature="shop",op="report",le="0.005"} 0
+kernel_request_duration_seconds_bucket{feature="shop",op="report",le="0.01"} 0
+kernel_request_duration_seconds_bucket{feature="shop",op="report",le="0.025"} 0
+kernel_request_duration_seconds_bucket{feature="shop",op="report",le="0.05"} 0
+kernel_request_duration_seconds_bucket{feature="shop",op="report",le="0.1"} 0
+kernel_request_duration_seconds_bucket{feature="shop",op="report",le="0.25"} 0
+kernel_request_duration_seconds_bucket{feature="shop",op="report",le="0.5"} 58
+kernel_request_duration_seconds_bucket{feature="shop",op="report",le="1"} 58
+kernel_request_duration_seconds_bucket{feature="shop",op="report",le="2.5"} 78
+kernel_request_duration_seconds_bucket{feature="shop",op="report",le="5"} 78
+kernel_request_duration_seconds_bucket{feature="shop",op="report",le="10"} 78
+kernel_request_duration_seconds_bucket{feature="shop",op="report",le="+Inf"} 78
+kernel_request_duration_seconds_sum{feature="shop",op="report"} 50.43611
+kernel_request_duration_seconds_count{feature="shop",op="report"} 78
+kernel_request_duration_seconds_bucket{feature="wallet",op="balance",le="0.001"} 144
+kernel_request_duration_seconds_bucket{feature="wallet",op="balance",le="0.005"} 144
+kernel_request_duration_seconds_bucket{feature="wallet",op="balance",le="0.01"} 144
+kernel_request_duration_seconds_bucket{feature="wallet",op="balance",le="0.025"} 144
+kernel_request_duration_seconds_bucket{feature="wallet",op="balance",le="0.05"} 144
+kernel_request_duration_seconds_bucket{feature="wallet",op="balance",le="0.1"} 144
+kernel_request_duration_seconds_bucket{feature="wallet",op="balance",le="0.25"} 144
+kernel_request_duration_seconds_bucket{feature="wallet",op="balance",le="0.5"} 144
+kernel_request_duration_seconds_bucket{feature="wallet",op="balance",le="1"} 144
+kernel_request_duration_seconds_bucket{feature="wallet",op="balance",le="2.5"} 144
+kernel_request_duration_seconds_bucket{feature="wallet",op="balance",le="5"} 144
+kernel_request_duration_seconds_bucket{feature="wallet",op="balance",le="10"} 144
+kernel_request_duration_seconds_bucket{feature="wallet",op="balance",le="+Inf"} 144
+kernel_request_duration_seconds_sum{feature="wallet",op="balance"} 0.00136
+kernel_request_duration_seconds_count{feature="wallet",op="balance"} 144
+kernel_request_duration_seconds_bucket{feature="wallet",op="credit",le="0.001"} 72
+kernel_request_duration_seconds_bucket{feature="wallet",op="credit",le="0.005"} 72
+kernel_request_duration_seconds_bucket{feature="wallet",op="credit",le="0.01"} 72
+kernel_request_duration_seconds_bucket{feature="wallet",op="credit",le="0.025"} 72
+kernel_request_duration_seconds_bucket{feature="wallet",op="credit",le="0.05"} 72
+kernel_request_duration_seconds_bucket{feature="wallet",op="credit",le="0.1"} 72
+kernel_request_duration_seconds_bucket{feature="wallet",op="credit",le="0.25"} 72
+kernel_request_duration_seconds_bucket{feature="wallet",op="credit",le="0.5"} 72
+kernel_request_duration_seconds_bucket{feature="wallet",op="credit",le="1"} 72
+kernel_request_duration_seconds_bucket{feature="wallet",op="credit",le="2.5"} 72
+kernel_request_duration_seconds_bucket{feature="wallet",op="credit",le="5"} 72
+kernel_request_duration_seconds_bucket{feature="wallet",op="credit",le="10"} 72
+kernel_request_duration_seconds_bucket{feature="wallet",op="credit",le="+Inf"} 72
+kernel_request_duration_seconds_sum{feature="wallet",op="credit"} 0.000453
+kernel_request_duration_seconds_count{feature="wallet",op="credit"} 72
+kernel_request_duration_seconds_bucket{feature="wallet",op="debit",le="0.001"} 72
+kernel_request_duration_seconds_bucket{feature="wallet",op="debit",le="0.005"} 202
+kernel_request_duration_seconds_bucket{feature="wallet",op="debit",le="0.01"} 410
+kernel_request_duration_seconds_bucket{feature="wallet",op="debit",le="0.025"} 504
+kernel_request_duration_seconds_bucket{feature="wallet",op="debit",le="0.05"} 504
+kernel_request_duration_seconds_bucket{feature="wallet",op="debit",le="0.1"} 504
+kernel_request_duration_seconds_bucket{feature="wallet",op="debit",le="0.25"} 504
+kernel_request_duration_seconds_bucket{feature="wallet",op="debit",le="0.5"} 504
+kernel_request_duration_seconds_bucket{feature="wallet",op="debit",le="1"} 504
+kernel_request_duration_seconds_bucket{feature="wallet",op="debit",le="2.5"} 504
+kernel_request_duration_seconds_bucket{feature="wallet",op="debit",le="5"} 504
+kernel_request_duration_seconds_bucket{feature="wallet",op="debit",le="10"} 504
+kernel_request_duration_seconds_bucket{feature="wallet",op="debit",le="+Inf"} 504
+kernel_request_duration_seconds_sum{feature="wallet",op="debit"} 3.016447
+kernel_request_duration_seconds_count{feature="wallet",op="debit"} 504
+# HELP kernel_in_flight Requests running now.
+# TYPE kernel_in_flight gauge
+kernel_in_flight 0
+# HELP kernel_rate_backend_failures_total Calls that could not reach the shared rate limit backend.
+# TYPE kernel_rate_backend_failures_total counter
+kernel_rate_backend_failures_total 0
+# HELP kernel_circuit_state Circuit state per feature: 0 closed, 1 open, 2 half-open.
+# TYPE kernel_circuit_state gauge
+kernel_circuit_state{feature="orders"} 0
+kernel_circuit_state{feature="shop"} 0
+kernel_circuit_state{feature="wallet"} 0
+# HELP kernel_feature_enabled 1 when the feature is switched on, 0 when it is off.
+# TYPE kernel_feature_enabled gauge
+kernel_feature_enabled{feature="orders"} 1
+kernel_feature_enabled{feature="shop"} 1
+kernel_feature_enabled{feature="wallet"} 1
+# HELP kernel_feature_processes Features processes connected over the socket.
+# TYPE kernel_feature_processes gauge
+kernel_feature_processes 0
+# HELP kernel_build_info Version of the binary and hash of its config; the value is always 1.
+# TYPE kernel_build_info gauge
+kernel_build_info{version="v1.7.0",config_hash="cfg-ops",go_version="go1.27.5",instance="ops-1"} 1
+# HELP kernel_feature_calls_to_scoped_ops_total Calls between features to an operation that requires scopes. The scope check is skipped for them.
+# TYPE kernel_feature_calls_to_scoped_ops_total counter
+# HELP kernel_feature_calls_total Calls from one feature to an operation of another, by result class.
+# TYPE kernel_feature_calls_total counter
+kernel_feature_calls_total{from="shop",feature="orders",op="place",class="2xx"} 332
+kernel_feature_calls_total{from="shop",feature="orders",op="place",class="5xx"} 16
+kernel_feature_calls_total{from="shop",feature="wallet",op="debit",class="2xx"} 348
+kernel_feature_calls_total{from="shop",feature="wallet",op="debit",class="4xx"} 60
+kernel_feature_calls_total{from="shop",feature="wallet",op="debit",class="5xx"} 24
+# HELP kernel_feature_call_seconds_sum Time spent in calls from one feature to another.
+# TYPE kernel_feature_call_seconds_sum counter
+kernel_feature_call_seconds_sum{from="shop",feature="orders",op="place"} 3.702961322
+kernel_feature_call_seconds_sum{from="shop",feature="wallet",op="debit"} 3.016441507000001

@@ -1,27 +1,110 @@
+{{/* features_body is the part that the live stream /live/features draws again every second: the table of features,
+     one row for each feature and one column for each kernel. The panel of the selected feature is not in it. */}}
 {{define "features_body"}}
-<div class="scroll"><table class="matrix">
-<thead><tr><th>Feature</th>{{range .M.Kernels}}<th><a href="/kernels/{{.}}">{{.}}</a></th>{{end}}</tr></thead>
-<tbody>{{range .M.Rows}}<tr><td><b>{{.Name}}</b></td>
-{{range .Cells}}<td>{{if not .Present}}<span class="muted">–</span>{{else}}{{if .Enabled}}<span class="pill ok">on</span>{{else}}<span class="pill off">off</span>{{end}}{{if .Circuit}}{{if ne .Circuit "closed"}} <span class="pill c" data-c="{{.Circuit}}">{{.Circuit}}</span>{{end}}{{end}}<div class="muted small">{{rate .Rate}}/s{{if gt .Err5 0.0}} · <span class="badtext">{{rate .Err5}} 5xx/s</span>{{end}}</div>{{end}}</td>{{end}}
-</tr>{{end}}</tbody></table></div>
-{{end}}
-{{define "content"}}
-<h1>Features</h1>
-<div id="live" hx-ext="sse" sse-connect="/live/features" sse-swap="update">{{template "features_body" .}}</div>
-{{if ne .User.Role "viewer"}}
-<section class="card">
-  <h2>Change a feature</h2>
-  <p class="muted">The change goes to every kernel that you tick. Each kernel answers for itself and you see each answer. Each kernel records your name in its audit log.</p>
-  <form method="post" action="/act/feature-set">
-    <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <label>Feature
-      <select name="p_name" required>{{range .M.Rows}}<option>{{.Name}}</option>{{end}}</select></label>
-    <fieldset><legend>Kernels</legend>
-      {{range .M.Kernels}}<label class="check"><input type="checkbox" name="kernels" value="{{.}}" checked> {{.}}</label>{{end}}
-    </fieldset>
-    <label>Share of callers (1 to 100, optional) <input name="b_percent" inputmode="numeric" pattern="[0-9]*" size="4"></label>
-    <div class="row"><button class="primary" name="b_enabled" value="true">Turn on</button> <button class="danger" name="b_enabled" value="false">Turn off</button></div>
-  </form>
+<section class="card features-table" aria-labelledby="features-title">
+  <div class="card-head"><h2 id="features-title">All features</h2>{{if .M.Rows}}<span class="muted small">{{len .M.Rows}} {{if eq (len .M.Rows) 1}}feature{{else}}features{{end}} on {{len .M.Kernels}} {{if eq (len .M.Kernels) 1}}kernel{{else}}kernels{{end}}</span>{{end}}</div>
+{{if not .M.Rows}}<p class="empty">No features yet. The kernels send their features when they connect.</p>
+{{else}}<div class="scroll"><table class="matrix">
+<thead><tr><th scope="col">Feature</th>{{range .M.Kernels}}<th scope="col"><a href="/kernels/{{.Name}}">{{.Name}}</a>{{if ne .Status "up"}} <span class="pill s" data-s="{{.Status}}">{{.Status}}</span>{{end}}</th>{{end}}</tr></thead>
+<tbody>{{range .M.Rows}}
+<tr{{if .Selected}} class="selected"{{end}}>
+  <td><a class="feature-link mono" href="/features?feature={{.Name}}"{{if .Selected}} aria-current="true"{{end}}>{{.Name}}</a></td>
+{{range .Cells}}  <td>{{if not .Present}}<span class="muted" aria-hidden="true">–</span><span class="sr-only">not on this kernel</span>{{else}}<div class="fcell">
+    <div class="fcell-top">{{if .Enabled}}<span class="pill ok">on</span>{{else}}<span class="pill off">off</span>{{end}}{{if and .Circuit (ne .Circuit "closed")}}<span class="pill c" data-c="{{.Circuit}}">circuit {{.Circuit}}</span>{{end}}{{if .Tenants}}<span class="small muted">{{.Tenants}} {{if eq .Tenants 1}}tenant switch{{else}}tenant switches{{end}}</span>{{end}}</div>
+    {{if and .Known .Enabled}}<div class="rollout">{{template "bar" .Percent}}<span class="small">{{if eq .Percent 100}}All callers{{else}}{{.Percent}} % of callers{{end}}</span></div>{{end}}
+    <div class="muted small">{{rate .Rate}}/s{{if gt .Err5 0.0}} · <span class="badtext">{{rate .Err5}} 5xx/s</span>{{end}}</div>
+  </div>{{end}}</td>
+{{end}}</tr>{{end}}
+</tbody></table></div>{{end}}
 </section>
 {{end}}
+
+{{/* bar draws the rollout of a feature: a thin bar, 80 units wide. The text next to it says the share. */}}
+{{define "bar"}}<svg class="bar" width="80" height="6" viewBox="0 0 80 6" aria-hidden="true" focusable="false"><rect class="bar-track" width="80" height="6" rx="3"/><rect class="bar-fill" width="{{part . 80}}" height="6" rx="3"/></svg>{{end}}
+
+{{/* kernel_state is the state of one feature on one kernel, in the panel: status of the kernel, switch, share, circuit. */}}
+{{define "kernel_state"}}<span class="kstate">{{if ne .Status "up"}}<span class="pill s" data-s="{{.Status}}">{{.Status}}</span>{{end}}{{if .Enabled}}<span class="pill ok">on</span>{{else}}<span class="pill off">off</span>{{end}}{{if and .Known .Enabled (ne .Percent 100)}}<span class="small">{{.Percent}} %</span>{{end}}{{if and .Circuit (ne .Circuit "closed")}}<span class="pill c" data-c="{{.Circuit}}">circuit {{.Circuit}}</span>{{end}}</span>{{end}}
+
+{{/* panel is the side panel of the selected feature. An operator or an admin gets one form with the kernel picker and
+     every change; each button says where it goes. A viewer gets the same facts, with no controls. */}}
+{{define "panel"}}{{$p := .P}}{{$can := ne .User.Role "viewer"}}
+<aside class="card feature-panel" id="panel" aria-labelledby="panel-title">
+  <div class="card-head"><div class="panel-title"><h2 id="panel-title" class="mono">{{$p.Name}}</h2><span class="muted small">On in {{$p.On}} of {{len $p.Kernels}} {{if eq (len $p.Kernels) 1}}kernel{{else}}kernels{{end}}</span></div><a href="/features">Close<span class="sr-only"> the panel of {{$p.Name}}</span></a></div>
+{{if $can}}
+  <form method="post" action="/act/feature-set" class="panel-form">
+    {{/* The first button of a form is the one that Enter presses. This one is disabled, so Enter in a field sends nothing. */}}
+    <button type="submit" class="sr-only" disabled tabindex="-1" aria-hidden="true">Nothing</button>
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="p_name" value="{{$p.Name}}">
+    <input type="hidden" name="from" value="features">
+    <fieldset class="kernel-pick">
+      <legend>Kernels</legend>
+      <p class="hint">The change goes to every kernel that you tick. You see the answer of each kernel.</p>
+      <div class="pick-list">{{range $p.Kernels}}<label class="check"><input type="checkbox" name="kernels" value="{{.Name}}"{{if .Checked}} checked{{end}}><span class="kname">{{.Name}}</span>{{template "kernel_state" .}}</label>{{end}}</div>
+      <p class="pick-links small"><a href="/features?feature={{$p.Name}}">Tick all</a><a href="/features?feature={{$p.Name}}&amp;pick=none">Tick none</a></p>
+    </fieldset>
+{{else}}
+  <div class="panel-form">
+    <p class="hint">Your role can see the settings of the feature, but cannot change them. An operator or an admin can.</p>
+    <section class="panel-sec" aria-labelledby="sec-kernels"><h3 id="sec-kernels">Kernels</h3>
+      <ul class="plain-list">{{range $p.Kernels}}<li><span class="kname">{{.Name}}</span>{{template "kernel_state" .}}</li>{{end}}</ul>
+    </section>
+{{end}}
+    <section class="panel-sec" aria-labelledby="sec-switch"><h3 id="sec-switch">Global switch</h3>
+      <p class="hint">The switch applies to all callers, except tenants that have their own switch.</p>
+{{if $can}}      <div class="row">
+        <button class="btn primary" name="body" value='{"enabled": true}' formnovalidate>Turn on</button>
+        <details class="confirm">
+          <summary class="btn">Turn off</summary>
+          <div class="confirm-box">
+            <p>Callers of <b class="mono">{{$p.Name}}</b> on the ticked kernels get an error until you turn it on again.</p>
+            <button class="btn danger" name="body" value='{"enabled": false}' formnovalidate>Confirm turn off</button>
+          </div>
+        </details>
+      </div>
+{{end}}    </section>
+    <section class="panel-sec" aria-labelledby="sec-rollout"><h3 id="sec-rollout">Rollout</h3>
+      <p class="hint">Only this share of callers gets the feature. The same callers always get the same answer. 100 % means all callers.</p>
+      <p class="small">{{if and (ge $p.Percent 0) $p.AllTold}}Now: {{$p.Percent}} % on every kernel.{{else if ge $p.Percent 0}}Now: {{$p.Percent}} % on the kernels that told their share.{{else}}Now: the kernels have different shares, or did not tell their share.{{end}}</p>
+{{if $can}}      <div class="seg" role="group" aria-labelledby="sec-rollout">
+        {{range list "0" "10" "50" "100"}}<button class="btn{{if eq (print $p.Percent) .}} current{{end}}" name="body" value='{"percent": {{.}}}' formnovalidate>{{.}} %{{if eq (print $p.Percent) .}}<span class="sr-only"> (now)</span>{{end}}</button>{{end}}
+      </div>
+      <div class="share-row">
+        <label>Other share, in percent<input type="number" name="b_percent" min="0" max="100" step="1" inputmode="numeric" required></label>
+        <button class="btn">Set share</button>
+      </div>
+{{end}}    </section>
+    <section class="panel-sec" aria-labelledby="sec-tenants"><h3 id="sec-tenants">Tenant switches</h3>
+      <p class="hint">The switch of a tenant beats the global switch, in both directions.</p>
+{{if $p.Tenants}}      <ul class="plain-list">{{range $p.Tenants}}<li><span class="mono">{{.Tenant}}</span>{{with .On}}<span class="pill ok">on</span><span class="small muted">in {{range $i, $k := .}}{{if $i}}, {{end}}{{$k}}{{end}}</span>{{end}}{{with .Off}}<span class="pill off">off</span><span class="small muted">in {{range $i, $k := .}}{{if $i}}, {{end}}{{$k}}{{end}}</span>{{end}}</li>{{end}}</ul>
+{{else}}      <p class="small muted">No tenant has its own switch.</p>
+{{end}}{{if $can}}      <label>Tenant<input name="p_tenant" maxlength="64" autocomplete="off" spellcheck="false"></label>
+      <div class="tenant-actions">
+        <button class="btn" formaction="/act/tenant-set" name="body" value='{"enabled": true}' formnovalidate>Turn on for tenant</button>
+        <button class="btn" formaction="/act/tenant-set" name="body" value='{"enabled": false}' formnovalidate>Turn off for tenant</button>
+        <button class="btn wide" formaction="/act/tenant-set" name="body" value='{"enabled": null}' formnovalidate>Use the global switch for tenant</button>
+      </div>
+{{end}}    </section>
+    <section class="panel-sec" aria-labelledby="sec-circuit"><h3 id="sec-circuit">Circuit</h3>
+{{if $p.Circuits}}      <ul class="plain-list">{{range $p.Kernels}}<li><span class="kname">{{.Name}}</span>{{if .Circuit}}<span class="pill c" data-c="{{.Circuit}}">{{.Circuit}}</span>{{else}}<span class="small muted">circuit breakers are off</span>{{end}}</li>{{end}}</ul>
+      <p class="hint">The kernels have no admin call to reset a circuit. An open circuit closes by itself when calls work again.</p>
+{{else}}      <p class="small muted">Circuit breakers are off on these kernels.</p>
+{{end}}    </section>
+{{if $p.LimitsSeen}}    <section class="panel-sec" aria-labelledby="sec-limits"><h3 id="sec-limits">Limits</h3>
+      <ul class="plain-list limits">{{range $p.Kernels}}<li><span class="kname">{{.Name}}</span>{{with .Limits}}{{if .Known}}<span class="small">{{if .TimeoutMs}}Timeout {{.TimeoutMs}} ms. {{end}}{{if .MaxInFlight}}At most {{.MaxInFlight}} calls in flight.{{else}}No limit on calls in flight.{{end}} {{if .HasRate}}Rate limit {{rate .Rate.PerSecond}} a second, burst {{.Rate.Burst}}.{{else}}No rate limit.{{end}}</span>{{range .Ops}}<span class="small"><span class="mono">{{$p.Name}}.{{.Op}}</span>: {{rate .PerSecond}} a second, burst {{.Burst}}.</span>{{end}}{{else}}<span class="small err">{{if .Err}}{{.Err}}{{else}}The kernel did not tell its limits.{{end}}</span>{{end}}{{end}}</li>{{end}}</ul>
+      <p class="hint">The limits apply to the whole kernel. <a href="/data/limits">See all limits</a>{{if eq $.User.Role "admin"}} or <a href="/actions#limits">change them</a>{{end}}.</p>
+    </section>
+{{end}}{{if $can}}  </form>{{else}}  </div>{{end}}
+</aside>
+{{end}}
+
+{{define "content"}}
+<h1>Features</h1>
+<p class="muted intro">{{if ne .User.Role "viewer"}}Switch features on or off, roll them out to a share of callers, or give one tenant its own switch. Choose a feature in the table to change it.{{else}}See which features are on in each kernel. Choose a feature in the table to see its settings.{{end}}</p>
+{{with .Result}}{{template "act_results" .}}{{end}}
+{{if .Unknown}}<p class="err">No kernel has a feature with this name. <a href="/features">Show all features</a></p>{{end}}
+<div class="features-layout{{if .Sel}} with-panel{{end}}">
+  <div id="live" hx-ext="sse" sse-connect="/live/features{{.LiveQuery}}" sse-swap="update">{{template "features_body" .}}</div>
+{{if .Sel}}{{template "panel" .}}{{end}}
+</div>
 {{end}}

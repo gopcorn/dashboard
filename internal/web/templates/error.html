@@ -1,1 +1,13 @@
-{{define "content"}}<h1>{{.Title}}</h1><p class="err">{{.Message}}</p><p><a href="/">Back to the fleet</a></p>{{end}}
+{{define "content"}}
+{{if and .User (not .User.MustChange)}}<h1>{{.Title}}</h1>
+<section class="card error-card">
+  <p class="err" role="alert">{{.Message}}</p>
+  <p>Check the address, or go back and try again.</p>
+  <p><a class="btn" href="/">{{template "icon" "back"}}Back to the fleet</a></p>
+</section>
+{{else}}<section class="card narrow auth-card" aria-labelledby="err-title">
+  <div class="auth-head"><h1 id="err-title">{{.Title}}</h1></div>
+  <p class="err" role="alert">{{.Message}}</p>
+  <p><a class="btn full" href="/">Go to the start page</a></p>
+</section>{{end}}
+{{end}}

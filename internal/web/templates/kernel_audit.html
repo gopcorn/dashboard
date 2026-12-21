@@ -1,10 +1,22 @@
 {{define "kernel_audit_body"}}
-{{if .Events}}<div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Kernel</th><th>Who</th><th>Action</th><th>Feature</th><th>Result</th><th>From</th></tr></thead><tbody>
-{{range .Events}}<tr><td>{{ts .Time}}</td><td><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a></td><td>{{.Actor}}{{if .OnBehalf}} <span class="muted">for</span> <b>{{.OnBehalf}}</b>{{end}}</td><td>{{.Action}}</td><td>{{.Feature}}</td><td>{{.Outcome}}</td><td>{{.Remote}}</td></tr>{{end}}</tbody></table></div>
-{{else}}<p class="muted">No audit events since the dashboard connected.</p>{{end}}
+{{if .Events}}<div class="scroll tall" tabindex="0" role="region" aria-label="Table of the audit events"><table><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Kernel</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Feature</th><th scope="col">Result</th><th scope="col">From</th><th scope="col">Request</th></tr></thead><tbody>
+{{range .Events}}<tr><td class="nowrap">{{ts .Time}}</td><td><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a></td><td>{{.Actor}}{{if .OnBehalf}} <span class="muted">for</span> <b>{{.OnBehalf}}</b>{{end}}</td><td class="mono">{{.Action}}</td><td>{{or .Feature "–"}}</td><td><span class="pill {{if eq .Outcome "ok"}}ok{{else if eq .Outcome "denied" "error"}}bad{{else}}off{{end}}">{{.Outcome}}</span></td><td class="mono">{{or .Remote "–"}}</td><td class="mono">{{or .Request "–"}}</td></tr>{{end}}</tbody></table></div>
+<p class="card-foot">{{len .Events}} {{if eq (len .Events) 1}}event{{else}}events{{end}}, newest first. The list updates live.</p>
+{{else}}<p class="empty">{{if .Filtered}}No audit event matches the filter. <a href="/kernel-audit">Show all events</a>{{else}}No audit events since the dashboard connected.{{end}}</p>{{end}}
 {{end}}
 {{define "content"}}
 <h1>Kernel audit events, live</h1>
-<div id="live" hx-ext="sse" sse-connect="/live/kernel-audit" sse-swap="update">{{template "kernel_audit_body" .}}</div>
-<p class="muted small">Every audit event of every kernel, as it happens. For the whole 1,000 events that a kernel keeps, use <a href="/data/audit">Kernel audit logs</a>.</p>
+<p class="muted intro">Every audit event of every kernel, as it happens. A kernel keeps its last 1,000 events. To see them all, open <a href="/data/audit">Kernel audit</a>.</p>
+<section class="card filter-card" aria-label="Filter">
+<form method="get" action="/kernel-audit" class="filters">
+  <label>Kernel <select name="kernel"><option value="">All kernels</option>{{range .Kernels}}<option{{if eq . $.Kernel}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Action starts with <input name="action" value="{{.Action}}" autocomplete="off" spellcheck="false" placeholder="flag, op, alert"></label>
+  <button class="btn">Filter</button>
+  {{if .Filtered}}<a class="clear-link" href="/kernel-audit">Clear the filter</a>{{end}}
+</form>
+</section>
+<section class="card table-card" aria-labelledby="kaudit-title">
+  <div class="card-head"><h2 id="kaudit-title">Audit events</h2><span class="live-note muted small">Live</span></div>
+  <div id="live" hx-ext="sse" sse-connect="/live/kernel-audit{{with .LiveQuery}}?{{.}}{{end}}" sse-swap="update">{{template "kernel_audit_body" .}}</div>
+</section>
 {{end}}

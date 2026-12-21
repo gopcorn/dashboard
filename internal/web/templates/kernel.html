@@ -1,37 +1,111 @@
-{{define "kernel_body"}}
-{{with .V.Row}}
-<section class="stats">
-  <div class="stat"><span>Status</span><b><span class="pill s" data-s="{{.Status}}">{{.Status}}</span></b></div>
-  <div class="stat"><span>Version</span><b>{{.S.Hello.Version}}</b></div>
-  <div class="stat"><span>Config</span><b><code>{{short .S.Hello.ConfigHash}}</code></b></div>
-  <div class="stat"><span>Calls a second</span><b>{{rate .S.Total.Calls}}</b></div>
-  <div class="stat {{if gt .S.Total.C5 0.0}}bad{{end}}"><span>5xx a second</span><b>{{rate .S.Total.C5}}</b></div>
-  <div class="stat"><span>In flight</span><b>{{.S.Snap.InFlight}}</b></div>
-  <div class="stat"><span>Up for</span><b>{{uptime .S.Snap.UptimeSeconds}}</b></div>
+{{/* The page of one kernel. The live stream /live/kernels/NAME draws kernel_body again every second: the header
+     (status, version, config, reason), and out of band the tiles and the lower cards (features, failed calls,
+     audit events). The history card reads the database, so the stream never draws it: it comes with the page. */}}
+{{define "kernel_body"}}{{template "kernel_head" .}}{{if .V.OOB}}
+{{template "kernel_tiles" .}}
+{{template "kernel_lower" .}}{{end}}{{end}}
+
+{{define "kernel_head"}}{{with .V}}{{$r := .Row}}
+<div class="kernel-title" data-announce="kernel">
+  <h1 id="kernel-title">{{$r.S.Name}}</h1>
+  <span class="pill s" data-s="{{$r.Status}}">{{$r.Status}}</span>
+</div>
+{{with $r.Reason}}<div class="banner {{if eq $r.Status "down" "not ready"}}bad{{else}}warn{{end}} kernel-reason">{{template "icon" "alert"}}<p>{{.}}</p></div>{{end}}
+<dl class="kernel-facts">
+  <div><dt>Version</dt><dd>{{if $r.S.Hello.Version}}<span class="mono">{{$r.S.Hello.Version}}</span>{{else}}<span class="muted">not known</span>{{end}}{{if $r.VersionDrift}} <span class="pill warn" title="Most kernels run {{.MajVersion}}">differs</span>{{end}}</dd></div>
+  <div><dt>Config</dt><dd>{{if $r.S.Hello.ConfigHash}}<span class="mono" title="{{$r.S.Hello.ConfigHash}}">{{short $r.S.Hello.ConfigHash}}</span>{{else}}<span class="muted">not known</span>{{end}}{{if $r.ConfigDrift}} <span class="pill warn" title="Most kernels run config {{short .MajConfig}}">differs</span>{{end}}</dd></div>
+</dl>
+{{if or $r.VersionDrift $r.ConfigDrift}}<p class="small kernel-drift">Most kernels run version <b class="mono">{{.MajVersion}}</b> with config <span class="mono">{{short .MajConfig}}</span>.</p>{{end}}
+<p class="muted small kernel-meta"><span>{{$r.S.URL}}</span>{{with $r.S.Hello.Instance}}<span>instance <span class="mono">{{.}}</span></span>{{end}}{{with $r.S.Hello.Hostname}}<span>host {{.}}</span>{{end}}{{if not $r.S.Hello.StartedAt.IsZero}}<span>started {{ts $r.S.Hello.StartedAt}} UTC</span>{{end}}</p>
+{{end}}{{end}}
+
+{{define "kernel_tiles"}}{{with .V}}{{$r := .Row}}{{$s := $r.S}}
+<section class="tiles kernel-tiles" id="kernel-tiles" aria-label="Kernel numbers"{{if .OOB}} hx-swap-oob="true"{{end}}>
+  <div class="tile">
+    <span class="label">Calls a second</span>
+    <div class="tile-value"><span class="value">{{rate $s.Total.Calls}}</span></div>
+    {{trend .CallsTrend "Calls a second, last 2 minutes" ""}}
+    <span class="sub">{{if eq $r.Status "down"}}{{if $s.History}}The last value. The kernel is down.{{else}}The kernel is down.{{end}}{{else}}last 2 minutes{{end}}</span>
+  </div>
+  <div class="tile">
+    <span class="label">Server errors a second</span>
+    <div class="tile-value"><span class="value">{{rate $s.Total.C5}}</span></div>
+    {{trend .C5Trend "Server errors a second, last 2 minutes" "bad"}}
+    <span class="sub">{{if eq $r.Status "down"}}{{if $s.History}}The last value. The kernel is down.{{else}}The kernel is down.{{end}}{{else}}last 2 minutes{{end}}</span>
+  </div>
+  <div class="tile">
+    <span class="label">In flight</span>
+    <div class="tile-value"><span class="value">{{$s.Snap.InFlight}}</span></div>
+    <span class="sub">{{if eq $r.Status "down"}}{{if $s.History}}The last value. The kernel is down.{{else}}The kernel is down.{{end}}{{else}}requests now{{end}}</span>
+  </div>
+  <div class="tile{{if $s.Snap.Firing}} bad{{end}}">
+    <span class="label">Alerts firing</span>
+    <div class="tile-value"><span class="value">{{$s.Snap.Firing}}</span>{{if $s.Snap.Firing}}<span class="pill bad">needs attention</span>{{end}}</div>
+    <span class="sub">{{if $s.Snap.Firing}}<a href="/alerts">Open the alerts</a>{{else}}No rule fires now.{{end}}</span>
+  </div>
+  <div class="tile{{if lt $r.FeaturesOn $r.FeaturesTotal}} warn{{end}}">
+    <span class="label">Features on</span>
+    <div class="tile-value"><span class="value">{{$r.FeaturesOn}} / {{$r.FeaturesTotal}}</span>{{if lt $r.FeaturesOn $r.FeaturesTotal}}<span class="pill warn">needs attention</span>{{end}}</div>
+    <span class="sub">{{if not $r.FeaturesTotal}}The kernel sends no features.{{else if lt $r.FeaturesOn $r.FeaturesTotal}}{{minus $r.FeaturesTotal $r.FeaturesOn}} off{{else}}All features are on.{{end}}</span>
+  </div>
+  <div class="tile">
+    <span class="label">Up for</span>
+    <div class="tile-value"><span class="value">{{if eq $r.Status "down"}}<span aria-hidden="true">–</span><span class="sr-only">down</span>{{else}}{{uptime $s.Snap.UptimeSeconds}}{{end}}</span></div>
+    <span class="sub">{{if eq $r.Status "down"}}The kernel is down.{{else}}since the last start{{end}}</span>
+  </div>
 </section>
-{{if .S.LastError}}{{if ne .Status "up"}}<p class="err">{{.S.LastError}}</p>{{end}}{{end}}
-<p>{{.S.URL}} · instance <code>{{.S.Hello.Instance}}</code> · host {{.S.Hello.Hostname}} · started {{ts .S.Hello.StartedAt}} UTC</p>
-<div>{{spark .Spark "calls a second"}} <span class="muted small">calls a second, last 2 minutes</span></div>
-{{end}}
-<h2>Features</h2>
-<div class="scroll"><table>
-<thead><tr><th>Feature</th><th>State</th><th>Circuit</th><th class="num">Calls/s</th><th class="num">4xx/s</th><th class="num">5xx/s</th><th class="num">Calls</th><th class="num">4xx</th><th class="num">5xx</th></tr></thead>
-<tbody>{{range .V.Features}}
-<tr><td><b>{{.T.Name}}</b></td><td>{{if .T.Enabled}}<span class="pill ok">on</span>{{else}}<span class="pill off">off</span>{{end}}</td>
-<td>{{if .T.Circuit}}<span class="pill c" data-c="{{.T.Circuit}}">{{.T.Circuit}}</span>{{end}}</td>
-<td class="num">{{rate .Rate.Calls}}</td><td class="num">{{rate .Rate.C4}}</td><td class="num {{if gt .Rate.C5 0.0}}badtext{{end}}">{{rate .Rate.C5}}</td>
-<td class="num">{{num .T.Calls}}</td><td class="num">{{num .T.C4xx}}</td><td class="num">{{num .T.C5xx}}</td></tr>{{end}}</tbody></table></div>
-<h2>Latest failed calls</h2>
-{{if .V.Failures}}<div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Operation</th><th class="num">Status</th><th>Code</th><th class="num">Took</th><th>Caller</th><th>Request</th></tr></thead><tbody>
-{{range .V.Failures}}<tr><td>{{ts .Time}}</td><td>{{.Feature}}.{{.Op}}</td><td class="num badtext">{{.Status}}</td><td>{{.Code}}</td><td class="num">{{ms .DurationMs}}</td><td>{{.Caller}}</td><td><code>{{.RequestID}}</code></td></tr>{{end}}</tbody></table></div>{{else}}<p class="muted">None since the dashboard connected.</p>{{end}}
-<h2>Latest audit events of this kernel</h2>
-{{if .V.Audit}}<div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Who</th><th>Action</th><th>Feature</th><th>Result</th></tr></thead><tbody>
-{{range .V.Audit}}<tr><td>{{ts .Time}}</td><td>{{.Actor}}{{if .OnBehalf}} <span class="muted">for</span> {{.OnBehalf}}{{end}}</td><td>{{.Action}}</td><td>{{.Feature}}</td><td>{{.Outcome}}</td></tr>{{end}}</tbody></table></div>{{else}}<p class="muted">None since the dashboard connected.</p>{{end}}
-{{end}}
+{{end}}{{end}}
+
+{{define "kernel_lower"}}{{with .V}}
+<div class="kernel-lower" id="kernel-lower"{{if .OOB}} hx-swap-oob="true"{{end}}>
+<section class="card kernel-features" aria-labelledby="features-title">
+  <div class="card-head"><h2 id="features-title">Features</h2>{{with .Features}}<span class="muted small">{{$.V.Row.FeaturesOn}} of {{len .}} on</span>{{end}}</div>
+{{if .Features}}<div class="scroll"><table>
+<thead><tr><th scope="col">Feature</th><th scope="col">State</th><th scope="col">Circuit</th><th scope="col" class="num">Calls/s</th><th scope="col" class="num">4xx/s</th><th scope="col" class="num">5xx/s</th><th scope="col" class="num">Total calls</th><th scope="col"><span class="sr-only">History</span></th></tr></thead>
+<tbody>{{range .Features}}
+<tr>
+  <td><b>{{.T.Name}}</b></td>
+  <td>{{if .T.Enabled}}<span class="pill ok">on</span>{{else}}<span class="pill off">off</span>{{end}}</td>
+  <td>{{if .T.Circuit}}<span class="pill c" data-c="{{.T.Circuit}}">{{.T.Circuit}}</span>{{else}}<span class="muted" aria-hidden="true">–</span><span class="sr-only">not known</span>{{end}}</td>
+  <td class="num">{{rate .Rate.Calls}}</td>
+  <td class="num">{{rate .Rate.C4}}</td>
+  <td class="num{{if gt .Rate.C5 0.0}} badtext{{end}}">{{rate .Rate.C5}}</td>
+  <td class="num">{{num .T.Calls}}</td>
+  <td class="link-cell"><a href="/history?kernel={{$.Name}}&amp;feature={{.T.Name}}&amp;range=1h">History<span class="sr-only"> of {{.T.Name}}</span></a></td>
+</tr>{{end}}
+</tbody></table></div>
+{{else}}<p class="empty">This kernel sends no features. A kernel sends its features once it runs.</p>{{end}}
+</section>
+<section class="card kernel-failures" aria-labelledby="failures-title">
+  <div class="card-head"><h2 id="failures-title">Latest failed calls</h2><a href="/failures?kernel={{$.Name}}">All failures</a></div>
+{{if .Failures}}<div class="scroll"><table><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Operation</th><th scope="col" class="num">Status</th><th scope="col">Code</th><th scope="col" class="num">Took</th><th scope="col">Caller</th><th scope="col">Request</th></tr></thead><tbody>
+{{range .Failures}}<tr><td>{{ts .Time}}</td><td>{{.Feature}}.{{.Op}}</td><td class="num badtext">{{.Status}}</td><td>{{.Code}}</td><td class="num">{{ms .DurationMs}}</td><td>{{.Caller}}</td><td><code>{{.RequestID}}</code></td></tr>{{end}}</tbody></table></div>
+{{else}}<p class="empty">No failed calls since the dashboard connected. A failed call has status 500 or more.</p>{{end}}
+</section>
+<section class="card kernel-audit" aria-labelledby="audit-title">
+  <div class="card-head"><h2 id="audit-title">Latest audit events</h2></div>
+{{if .Audit}}<div class="scroll"><table><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Feature</th><th scope="col">Result</th></tr></thead><tbody>
+{{range .Audit}}<tr><td>{{ts .Time}}</td><td>{{.Actor}}{{if .OnBehalf}} <span class="muted">for</span> {{.OnBehalf}}{{end}}</td><td><span class="mono">{{.Action}}</span></td><td>{{.Feature}}</td><td>{{.Outcome}}</td></tr>{{end}}</tbody></table></div>
+{{else}}<p class="empty">No audit events since the dashboard connected. The kernel sends an event for each admin change.</p>{{end}}
+</section>
+</div>
+{{end}}{{end}}
+
 {{define "content"}}
 <p class="crumb"><a href="/">Fleet</a> ›</p>
-<h1>{{.Name}}</h1>
-<div id="live" hx-ext="sse" sse-connect="/live/kernels/{{.Name}}" sse-swap="update">{{template "kernel_body" .}}</div>
-<p class="muted small">Data pages for this kernel:
-{{range $w := list "info" "features" "calls" "events" "storage" "security" "limits"}}<a href="/data/{{$w}}?kernel={{$.Name}}">{{$w}}</a> {{end}}</p>
+<div class="kernel-page" hx-ext="sse" sse-connect="/live/kernels/{{.Name}}">
+<section class="card kernel-head" aria-labelledby="kernel-title">
+  <div id="live" sse-swap="update">{{template "kernel_head" .}}</div>
+  <nav class="chips kernel-links" aria-label="Data pages for this kernel">
+    {{range $w := list "features" "calls" "events" "storage" "security" "limits"}}<a href="/data/{{$w}}?kernel={{$.Name}}">{{template "kernel_link" $w}}</a>{{end}}
+  </nav>
+</section>
+{{template "kernel_tiles" .}}
+{{if .HistoryErr}}<section class="card history" aria-labelledby="history-title"><div class="card-head"><h2 id="history-title">History</h2></div><p class="err">The dashboard cannot read the history now. Reload the page to try again.</p></section>
+{{else}}{{template "history_card" .H}}{{end}}
+{{template "kernel_lower" .}}
+</div>
+<p class="muted small">The numbers of the kernel update live, once a second. The history card does not: reload the page to see new points.</p>
 {{end}}
+
+{{define "kernel_link"}}{{if eq . "features"}}Features{{else if eq . "calls"}}Calls{{else if eq . "events"}}Events{{else if eq . "storage"}}Storage{{else if eq . "security"}}Security{{else if eq . "limits"}}Limits{{end}}{{end}}

@@ -1,15 +1,4 @@
 {{define "content"}}
 <h1>History</h1>
-{{if not .Enabled}}<p class="note">History is switched off (DASHBOARD_HISTORY=off).</p>{{end}}
-<form method="get" class="filters">
-  <label>Range <select name="range">{{range .Ranges}}<option {{if eq . $.Range}}selected{{end}}>{{.}}</option>{{end}}</select></label>
-  <label>Kernel <select name="kernel"><option value="">All kernels</option>{{range .Kernels}}<option {{if eq . $.Kernel}}selected{{end}}>{{.}}</option>{{end}}</select></label>
-  <label>Feature <input name="feature" value="{{.Feature}}" size="14" placeholder="all"></label>
-  <button class="secondary">Show</button>
-</form>
-{{if not .Points}}<p class="muted">No samples in this range yet.</p>{{end}}
-<div class="charts">{{range .Charts}}
-<figure><figcaption><b>{{.Title}}</b> <span class="muted">now {{printf "%.3g" .Last}}{{.Unit}} · highest {{printf "%.3g" .Max}}{{.Unit}}</span></figcaption>{{.SafeSVG}}</figure>
-{{end}}</div>
-<p class="muted small">Up to 1 hour is kept at one second, then as one-minute means for {{if .Enabled}}30{{end}} days. The numbers are summed over the kernels you choose.</p>
+{{template "history_card" .H}}
 {{end}}

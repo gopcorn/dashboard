@@ -1,0 +1,18 @@
+{{/* act_results is the answer of every kernel to one change (an *actView): a banner with the count, then one card
+     for each kernel. Each card says the result in words and with an icon, not with colour alone.
+     The features page and the result page of the actions both use it. */}}
+{{define "act_results"}}
+<section class="card act-result" id="result" aria-labelledby="result-title">
+  <div class="card-head"><h2 id="result-title">{{.Title}}</h2><span class="mono small muted">{{.Method}} {{.Path}}</span></div>
+  <div class="banner {{if eq .OK .Total}}ok{{else}}bad{{end}}" role="status">{{if eq .OK .Total}}{{template "icon" "check"}}{{else}}{{template "icon" "alert"}}{{end}}<p><b>{{.OK}} of {{.Total}} {{if eq .Total 1}}kernel{{else}}kernels{{end}}</b> accepted the change.{{if ne .OK .Total}} A kernel that failed did not change. Fix the cause, then send the change again to that kernel only.{{end}}</p></div>
+  <ul class="result-cards">
+{{range .Rows}}{{$ok := .Result.OK}}<li class="result-card {{if $ok}}ok{{else}}bad{{end}}">
+    <div class="result-head">{{if $ok}}{{template "icon" "check"}}{{else}}{{template "icon" "alert"}}{{end}}<a href="/kernels/{{.Result.Kernel}}">{{.Result.Kernel}}</a><span class="pill {{if $ok}}ok{{else}}bad{{end}}">{{if $ok}}done{{else}}failed{{end}}</span></div>
+    <p class="small muted">{{if .Result.Status}}Status {{.Result.Status}}{{else}}No answer{{end}} · {{.Result.TookMs}} ms</p>
+    {{if .Result.Error}}<p class="result-err">{{.Result.Error}}</p>{{end}}
+    {{if and $ok .Result.Body}}<details class="result-body"><summary>Answer of the kernel</summary>{{json .Result.Body}}</details>{{end}}
+  </li>
+{{end}}</ul>
+  {{if .Body}}<p class="small muted">The dashboard sent <code>{{.Body}}</code>.</p>{{end}}
+</section>
+{{end}}

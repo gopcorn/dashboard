@@ -1,0 +1,1 @@
+{"admin_tokens":2,"admin_tokens_all_scopes":1,"admin_tokens_with_expiry":0,"blocked_addresses":[],"default_admin_token":true,"facts":{"tls":false,"admin_separate":true,"client_cert":false,"socket_private":false,"sign_in":true,"storage_isolation":"role"},"failed_admin_signins_1h":0,"lockout_on":true}

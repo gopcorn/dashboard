@@ -26,6 +26,9 @@ type Kernel struct {
 	ClientCert string `yaml:"client_cert"` // the certificate that this dashboard shows to the kernel
 	ClientKey  string `yaml:"client_key"`
 	Insecure   bool   `yaml:"insecure_plain_http"` // allow http:// (development only)
+	// MetricsPath is where the kernel serves its Prometheus text (WithMetricsPath on the kernel).
+	// The dashboard reads it once a minute for the latency of each operation. Default /metrics.
+	MetricsPath string `yaml:"metrics_path"`
 }
 
 // Config is everything the dashboard needs to start.
@@ -212,6 +215,12 @@ func loadKernels(getenv func(string) string) ([]Kernel, error) {
 			return nil, fmt.Errorf("kernel %s: the address must start with https:// (set insecure_plain_http: true to allow http:// while developing)", k.Name)
 		}
 		k.URL = strings.TrimRight(k.URL, "/")
+		if k.MetricsPath == "" {
+			k.MetricsPath = "/metrics"
+		}
+		if !strings.HasPrefix(k.MetricsPath, "/") || strings.ContainsAny(k.MetricsPath, " ?#") {
+			return nil, fmt.Errorf("kernel %s: metrics_path %q must be a path that starts with /, for example /metrics", k.Name, k.MetricsPath)
+		}
 		if k.TokenFile != "" {
 			b, err := os.ReadFile(k.TokenFile)
 			if err != nil {

@@ -20,6 +20,7 @@ import (
 type fleetRow struct {
 	S             fleet.State
 	Status        string // up, stale, down, draining, not ready
+	Reason        string // why the kernel is not up; "" when it is up
 	Spark         []float64
 	VersionDrift  bool
 	ConfigDrift   bool
@@ -31,8 +32,38 @@ type fleetView struct {
 	Rows                     []fleetRow
 	Up, Total, Firing, Drift int
 	Calls, C5                float64
+	CallsTrend, C5Trend      []float64 // the totals of the kernels that are up, one point a second, the last 2 minutes
 	MajVersion, MajConfig    string
 	Now                      time.Time
+	Attention                []attention // what needs attention, the most serious first
+	Health                   banner
+}
+
+// trendPoints is the length of the trend lines: 2 minutes, one point a second.
+const trendPoints = 120
+
+// docsKernels is the docs page that tells how to set up kernels.
+const docsKernels = "https://gopcorn.github.io/dashboard/kernels/"
+
+// attention is one line of the "Needs attention" list.
+type attention struct {
+	Kind   string // the pill text: down, alerts, stale, not ready, draining, differs
+	Class  string // bad or warn
+	Kernel string
+	Text   string // one sentence
+	Detail string // a second line, may be ""
+	Href   string // where to fix it
+	Link   string // the text of the link
+}
+
+// banner is the health banner at the top of the fleet page.
+type banner struct {
+	Class string // ok, warn, bad; "" when no kernel is set up, which is not an error
+	Icon  string // a name for the "icon" template
+	Title string
+	Cause string // the first cause, one sentence; "" when all is well
+	Href  string // where to fix the first cause
+	Link  string // the text of the link
 }
 
 func sparkOf(h []fleet.Point, n int) []float64 {
@@ -60,6 +91,132 @@ func statusOf(st fleet.State, now time.Time) string {
 	return "up"
 }
 
+// reasonOf says in one sentence why a kernel is not up.
+func reasonOf(st fleet.State, status string, now time.Time) string {
+	switch status {
+	case "down":
+		if st.LastError != "" {
+			return st.LastError
+		}
+		return "The dashboard cannot reach this kernel."
+	case "stale":
+		return fmt.Sprintf("No numbers came for %d seconds.", int(now.Sub(st.LastSeen).Seconds()))
+	case "draining":
+		return "The kernel is draining: it takes no new calls."
+	case "not ready":
+		return "The kernel is not ready to take calls."
+	}
+	return ""
+}
+
+// sumTrend adds the series of several kernels, point by point. Series of different lengths are aligned
+// at their newest point. The result has at most n points.
+func sumTrend(series [][]fleet.Point, n int, pick func(fleet.Point) float64) []float64 {
+	size := 0
+	for _, h := range series {
+		size = max(size, min(len(h), n))
+	}
+	out := make([]float64, size)
+	for _, h := range series {
+		for i := 0; i < min(len(h), size); i++ {
+			out[size-1-i] += pick(h[len(h)-1-i])
+		}
+	}
+	return out
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
+}
+
+// attentionOf lists what needs attention: kernels that are down, alerts that fire, kernels that are stale,
+// not ready or draining, and kernels that run another version or config than most. The most serious come first;
+// inside each kind the kernels keep their order.
+func attentionOf(v fleetView) []attention {
+	var out []attention
+	add := func(status string, a func(r fleetRow) attention) {
+		for _, r := range v.Rows {
+			if r.Status == status {
+				out = append(out, a(r))
+			}
+		}
+	}
+	kernelLine := func(kind, class, text string) func(r fleetRow) attention {
+		return func(r fleetRow) attention {
+			n := r.S.Name
+			return attention{Kind: kind, Class: class, Kernel: n, Text: n + " " + text, Detail: r.Reason, Href: "/kernels/" + n, Link: "Open " + n}
+		}
+	}
+	add("down", kernelLine("down", "bad", "is down."))
+	for _, r := range v.Rows {
+		// Only kernels that are up count, as in the tile: the numbers of the others are old.
+		if r.Status == "up" && r.S.Snap.Firing > 0 {
+			n := r.S.Name
+			verb := "fire"
+			if r.S.Snap.Firing == 1 {
+				verb = "fires"
+			}
+			out = append(out, attention{Kind: "alerts", Class: "bad", Kernel: n, Text: plural(r.S.Snap.Firing, "alert", "alerts") + " " + verb + " on " + n + ".",
+				Detail: "The alerts page shows which rule fires.", Href: "/alerts", Link: "Open the alerts"})
+		}
+	}
+	add("stale", kernelLine("stale", "warn", "sends no numbers."))
+	add("not ready", kernelLine("not ready", "bad", "is not ready."))
+	add("draining", kernelLine("draining", "warn", "is draining."))
+	for _, r := range v.Rows {
+		if !r.VersionDrift && !r.ConfigDrift {
+			continue
+		}
+		n := r.S.Name
+		what := "another version"
+		switch {
+		case r.VersionDrift && r.ConfigDrift:
+			what = "another version and config"
+		case r.ConfigDrift:
+			what = "another config"
+		}
+		cfg := v.MajConfig
+		if len(cfg) > 10 {
+			cfg = cfg[:10]
+		}
+		out = append(out, attention{Kind: "differs", Class: "warn", Kernel: n, Text: n + " runs " + what + " than most kernels.",
+			Detail: "Most kernels run " + v.MajVersion + " with config " + cfg + ".", Href: "/kernels/" + n, Link: "Open " + n})
+	}
+	return out
+}
+
+// healthOf gives the health banner of the fleet page. It counts the lines of the "Needs attention" list
+// (v.Attention) and names the first, the most serious one.
+func healthOf(v fleetView) banner {
+	switch {
+	case v.Total == 0:
+		return banner{Icon: "info", Title: "No kernels are set up", Cause: "Add the kernels to the kernels file of the dashboard.",
+			Href: docsKernels, Link: "Read how to set up kernels"}
+	case len(v.Attention) == 0:
+		return banner{Class: "ok", Icon: "check", Title: "All kernels are healthy"}
+	}
+	b := banner{Class: "warn", Icon: "warn"}
+	for _, a := range v.Attention {
+		if a.Class == "bad" {
+			b.Class, b.Icon = "bad", "alert"
+		}
+	}
+	if n := len(v.Attention); n == 1 {
+		b.Title = "1 thing needs attention now"
+	} else {
+		b.Title = strconv.Itoa(n) + " things need attention now"
+	}
+	first := v.Attention[0]
+	b.Cause, b.Href, b.Link = first.Text, first.Href, first.Link
+	if first.Kind == "differs" {
+		b.Href, b.Link = "#fleet-table", "See the table"
+	}
+	return b
+}
+
 // majority returns the value most kernels have; ties go to the first in order.
 func majority(vals []string) string {
 	count := map[string]int{}
@@ -85,8 +242,10 @@ func buildFleet(states []fleet.State, now time.Time) fleetView {
 		}
 	}
 	v.MajVersion, v.MajConfig = majority(versions), majority(configs)
+	var upHistory [][]fleet.Point
 	for _, st := range states {
-		r := fleetRow{S: st, Status: statusOf(st, now), Spark: sparkOf(st.History, 120)}
+		r := fleetRow{S: st, Status: statusOf(st, now), Spark: sparkOf(st.History, trendPoints)}
+		r.Reason = reasonOf(st, r.Status, now)
 		if st.Connected {
 			r.VersionDrift = st.Hello.Version != v.MajVersion
 			r.ConfigDrift = st.Hello.ConfigHash != v.MajConfig
@@ -102,18 +261,49 @@ func buildFleet(states []fleet.State, now time.Time) fleetView {
 			v.Calls += st.Total.Calls
 			v.C5 += st.Total.C5
 			v.Firing += st.Snap.Firing
+			upHistory = append(upHistory, st.History)
 		}
 		if r.VersionDrift || r.ConfigDrift {
 			v.Drift++
 		}
 		v.Rows = append(v.Rows, r)
 	}
+	v.CallsTrend = sumTrend(upHistory, trendPoints, func(p fleet.Point) float64 { return p.Rate.Calls })
+	v.C5Trend = sumTrend(upHistory, trendPoints, func(p fleet.Point) float64 { return p.Rate.C5 })
+	v.Attention = attentionOf(v)
+	v.Health = healthOf(v)
 	return v
 }
 
+// changesData is the "Recent changes" card: the newest entries of the dashboard's audit log.
+func (s *Server) changesData(ctx context.Context) map[string]any {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	rows, err := s.st.ListAudit(ctx, "", "", 8)
+	if err != nil {
+		s.log.Error("recent changes", "err", err)
+	}
+	return map[string]any{"Changes": rows, "ChangesErr": err != nil}
+}
+
+// The fleet page. The live stream redraws the banner, the tiles, the table and the "Needs attention" list
+// every second. The "Recent changes" card reads the database: it comes with the page and then asks for
+// /fragments/changes every 10 seconds, so the stream never touches the database.
 func (s *Server) fleetPage(c *Ctx) {
-	v := buildFleet(s.fleet.States(), s.now())
-	c.Render("fleet", map[string]any{"Title": "Fleet", "V": v})
+	data := s.changesData(c.R.Context())
+	data["Title"], data["V"] = "Fleet", buildFleet(s.fleet.States(), s.now())
+	c.Render("fleet", data)
+}
+
+// changesFragment gives the "Recent changes" card again. Like the rail fragment, it sends someone who must
+// change the password to that page, and does not let htmx swap in a redirect.
+func (s *Server) changesFragment(c *Ctx) {
+	if c.User.MustChange {
+		c.W.Header().Set("HX-Redirect", "/account/password")
+		c.W.WriteHeader(http.StatusNoContent)
+		return
+	}
+	c.Fragment("fleet", "changes_card", s.changesData(c.R.Context()))
 }
 
 func (s *Server) liveFleet(c *Ctx) {
@@ -130,25 +320,42 @@ type featureRow struct {
 }
 
 type kernelView struct {
-	Row      fleetRow
-	Features []featureRow
-	Failures []fleet.Failure
-	Audit    []fleet.AuditEvent
+	Row                   fleetRow // with the marks "differs", against the whole fleet
+	Features              []featureRow
+	Failures              []fleet.Failure
+	Audit                 []fleet.AuditEvent
+	CallsTrend, C5Trend   []float64 // one point a second, the last 2 minutes
+	MajVersion, MajConfig string    // what most kernels run
+	OOB                   bool      // the live stream draws it: the tiles and the lower cards swap out of band
+}
+
+// buildKernel makes the view of one kernel from the states of the whole fleet, so that the marks "differs"
+// compare it with the other kernels, as on the fleet page.
+func buildKernel(states []fleet.State, name string, now time.Time) (*kernelView, bool) {
+	fv := buildFleet(states, now)
+	for _, r := range fv.Rows {
+		if r.S.Name != name {
+			continue
+		}
+		st := r.S
+		v := &kernelView{Row: r, MajVersion: fv.MajVersion, MajConfig: fv.MajConfig}
+		for _, f := range st.Snap.Features {
+			v.Features = append(v.Features, featureRow{f, st.Rates[f.Name]})
+		}
+		h := [][]fleet.Point{st.History}
+		v.CallsTrend = sumTrend(h, trendPoints, func(p fleet.Point) float64 { return p.Rate.Calls })
+		v.C5Trend = sumTrend(h, trendPoints, func(p fleet.Point) float64 { return p.Rate.C5 })
+		v.Failures, v.Audit = head(st.Failures, 15), head(st.Audit, 15)
+		return v, true
+	}
+	return nil, false
 }
 
 func (s *Server) kernelView(name string) (*kernelView, bool) {
-	n := s.fleet.Node(name)
-	if n == nil {
+	if s.fleet.Node(name) == nil {
 		return nil, false
 	}
-	st := n.State()
-	fv := buildFleet([]fleet.State{st}, s.now())
-	v := &kernelView{Row: fv.Rows[0]}
-	for _, f := range st.Snap.Features {
-		v.Features = append(v.Features, featureRow{f, st.Rates[f.Name]})
-	}
-	v.Failures, v.Audit = head(st.Failures, 15), head(st.Audit, 15)
-	return v, true
+	return buildKernel(s.fleet.States(), name, s.now())
 }
 
 func head[T any](x []T, n int) []T {
@@ -158,13 +365,21 @@ func head[T any](x []T, n int) []T {
 	return x
 }
 
+// The page of one kernel. The live stream draws the header, the tiles, the features and the latest failures
+// and audit events again every second. The history card reads the database: it comes with the page only.
 func (s *Server) kernelPage(c *Ctx) {
 	v, ok := s.kernelView(c.R.PathValue("name"))
 	if !ok {
 		c.Error(404, "There is no kernel with this name.")
 		return
 	}
-	c.Render("kernel", map[string]any{"Title": v.Row.S.Name, "V": v, "Name": v.Row.S.Name})
+	name := v.Row.S.Name
+	h, err := s.historyView(c.R.Context(), c.R.URL.Query(), "/kernels/"+url.PathEscape(name), name)
+	if err != nil {
+		s.log.Error("kernel: history", "kernel", name, "err", err)
+	}
+	h.Scope = "History" + strings.TrimPrefix(h.Scope, name) // the page names the kernel already: "History", "History / orders"
+	c.Render("kernel", map[string]any{"Title": name, "V": v, "Name": name, "H": h, "HistoryErr": err != nil})
 }
 
 func (s *Server) liveKernel(c *Ctx) {
@@ -174,83 +389,25 @@ func (s *Server) liveKernel(c *Ctx) {
 		return
 	}
 	c.live(func() string {
-		v, _ := s.kernelView(name)
+		v, ok := s.kernelView(name)
+		if !ok {
+			return `<p class="err">This kernel is no longer in the fleet. <a href="/">Go to the fleet</a>.</p>`
+		}
+		v.OOB = true
 		return c.fragmentHTML("kernel", "kernel_body", map[string]any{"V": v, "Name": name})
-	})
-}
-
-// ---------- features across kernels ----------
-
-type matrixRow struct {
-	Name  string
-	Cells []matrixCell
-}
-
-type matrixCell struct {
-	Kernel  string
-	Present bool
-	Enabled bool
-	Circuit string
-	Rate    float64
-	Err5    float64
-}
-
-type matrixView struct {
-	Kernels []string
-	Rows    []matrixRow
-}
-
-func buildMatrix(states []fleet.State) matrixView {
-	var v matrixView
-	names := map[string]bool{}
-	for _, st := range states {
-		v.Kernels = append(v.Kernels, st.Name)
-		for _, f := range st.Snap.Features {
-			names[f.Name] = true
-		}
-	}
-	var list []string
-	for n := range names {
-		list = append(list, n)
-	}
-	sort.Strings(list)
-	for _, name := range list {
-		row := matrixRow{Name: name}
-		for _, st := range states {
-			cell := matrixCell{Kernel: st.Name}
-			for _, f := range st.Snap.Features {
-				if f.Name == name {
-					r := st.Rates[name]
-					cell = matrixCell{Kernel: st.Name, Present: true, Enabled: f.Enabled, Circuit: f.Circuit, Rate: r.Calls, Err5: r.C5}
-				}
-			}
-			row.Cells = append(row.Cells, cell)
-		}
-		v.Rows = append(v.Rows, row)
-	}
-	return v
-}
-
-func (s *Server) featuresPage(c *Ctx) {
-	c.Render("features", map[string]any{"Title": "Features", "M": buildMatrix(s.fleet.States())})
-}
-
-func (s *Server) liveFeatures(c *Ctx) {
-	c.live(func() string {
-		return c.fragmentHTML("features", "features_body", map[string]any{"M": buildMatrix(s.fleet.States())})
 	})
 }
 
 // ---------- failures and the kernels' audit events, merged ----------
 
-func (s *Server) mergedFailures(kernel, feature string) []fleet.Failure {
+func (s *Server) mergedFailures(kernel, feature, op string) []fleet.Failure {
 	var all []fleet.Failure
 	for _, st := range s.fleet.States() {
 		if kernel != "" && st.Name != kernel {
 			continue
 		}
 		for _, f := range st.Failures {
-			if feature == "" || f.Feature == feature {
+			if (feature == "" || f.Feature == feature) && (op == "" || f.Op == op) {
 				all = append(all, f)
 			}
 		}
@@ -259,35 +416,63 @@ func (s *Server) mergedFailures(kernel, feature string) []fleet.Failure {
 	return head(all, 200)
 }
 
+// filterQuery is the query of a page filter, for the URL of its live stream.
+func filterQuery(q url.Values, keys ...string) string {
+	v := url.Values{}
+	for _, k := range keys {
+		if x := q.Get(k); x != "" {
+			v.Set(k, x)
+		}
+	}
+	return v.Encode()
+}
+
 func (s *Server) failuresPage(c *Ctx) {
 	q := c.R.URL.Query()
-	c.Render("failures", map[string]any{"Title": "Failed calls", "Failures": s.mergedFailures(q.Get("kernel"), q.Get("feature")),
-		"Kernels": s.kernelNames(), "Kernel": q.Get("kernel"), "Feature": q.Get("feature")})
+	c.Render("failures", map[string]any{"Title": "Failed calls", "Failures": s.mergedFailures(q.Get("kernel"), q.Get("feature"), q.Get("op")),
+		"Kernels": s.kernelNames(), "Kernel": q.Get("kernel"), "Feature": q.Get("feature"), "Op": q.Get("op"),
+		"LiveQuery": filterQuery(q, "kernel", "feature", "op"), "Filtered": q.Get("kernel") != "" || q.Get("feature") != "" || q.Get("op") != ""})
 }
 
 func (s *Server) liveFailures(c *Ctx) {
 	q := c.R.URL.Query()
+	filtered := q.Get("kernel") != "" || q.Get("feature") != "" || q.Get("op") != ""
 	c.live(func() string {
-		return c.fragmentHTML("failures", "failures_body", map[string]any{"Failures": s.mergedFailures(q.Get("kernel"), q.Get("feature"))})
+		return c.fragmentHTML("failures", "failures_body", map[string]any{"Failures": s.mergedFailures(q.Get("kernel"), q.Get("feature"), q.Get("op")), "Filtered": filtered})
 	})
 }
 
-func (s *Server) mergedAudit() []fleet.AuditEvent {
+// mergedAudit gives the newest audit events of the kernels. kernel keeps one kernel; action keeps the
+// actions that start with it, in any case.
+func (s *Server) mergedAudit(kernel, action string) []fleet.AuditEvent {
 	var all []fleet.AuditEvent
+	action = strings.ToLower(strings.TrimSpace(action))
 	for _, st := range s.fleet.States() {
-		all = append(all, st.Audit...)
+		if kernel != "" && st.Name != kernel {
+			continue
+		}
+		for _, e := range st.Audit {
+			if action == "" || strings.HasPrefix(strings.ToLower(e.Action), action) {
+				all = append(all, e)
+			}
+		}
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].Time.After(all[j].Time) })
 	return head(all, 200)
 }
 
 func (s *Server) kernelAuditPage(c *Ctx) {
-	c.Render("kernel_audit", map[string]any{"Title": "Kernel audit events", "Events": s.mergedAudit()})
+	q := c.R.URL.Query()
+	c.Render("kernel_audit", map[string]any{"Title": "Kernel audit events", "Events": s.mergedAudit(q.Get("kernel"), q.Get("action")),
+		"Kernels": s.kernelNames(), "Kernel": q.Get("kernel"), "Action": q.Get("action"),
+		"LiveQuery": filterQuery(q, "kernel", "action"), "Filtered": q.Get("kernel") != "" || q.Get("action") != ""})
 }
 
 func (s *Server) liveKernelAudit(c *Ctx) {
+	q := c.R.URL.Query()
+	filtered := q.Get("kernel") != "" || q.Get("action") != ""
 	c.live(func() string {
-		return c.fragmentHTML("kernel_audit", "kernel_audit_body", map[string]any{"Events": s.mergedAudit()})
+		return c.fragmentHTML("kernel_audit", "kernel_audit_body", map[string]any{"Events": s.mergedAudit(q.Get("kernel"), q.Get("action")), "Filtered": filtered})
 	})
 }
 
@@ -370,93 +555,141 @@ func (s *Server) alertRows(ctx context.Context) ([]alertRow, []store.Silence) {
 	return rows, silences
 }
 
+// alertHistory is one change of an alert rule, from the audit events of the kernels: it fired or it ended.
+type alertHistory struct {
+	Kernel, Rule, Metric, Value, State string
+	Time                               time.Time
+}
+
+// alertHistoryOf takes the alert events (alert.firing, alert.resolved) from the audit events of the kernels,
+// newest first. events holds the audit events of each kernel.
+func alertHistoryOf(events map[string][]fleet.AuditEvent, n int) []alertHistory {
+	var out []alertHistory
+	for kernel, list := range events {
+		for _, e := range list {
+			state, ok := strings.CutPrefix(e.Action, "alert.")
+			if !ok {
+				continue
+			}
+			val := e.Detail["value"]
+			if f, err := strconv.ParseFloat(val, 64); err == nil {
+				val = strconv.FormatFloat(f, 'g', 4, 64)
+			}
+			out = append(out, alertHistory{Kernel: kernel, Rule: e.Detail["rule"], Metric: e.Detail["metric"], Value: val, State: state, Time: e.Time})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if !out[i].Time.Equal(out[j].Time) {
+			return out[i].Time.After(out[j].Time)
+		}
+		return out[i].Kernel < out[j].Kernel
+	})
+	return head(out, n)
+}
+
+// alertEvents asks each kernel for its newest alert events. A kernel keeps its last 1,000 audit events.
+func (s *Server) alertEvents(ctx context.Context) map[string][]fleet.AuditEvent {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	out := map[string][]fleet.AuditEvent{}
+	for _, r := range s.fleet.FanOut(ctx, s.kernelNames(), "GET", "/admin/audit?action=alert.&limit=30", nil, "") {
+		var list []fleet.AuditEvent
+		if r.OK() && json.Unmarshal(r.Body, &list) == nil {
+			out[r.Kernel] = list
+		}
+	}
+	return out
+}
+
+// alertsData is the data of the alerts page and its fragment.
+func (s *Server) alertsData(ctx context.Context) map[string]any {
+	rows, sil := s.alertRows(ctx)
+	var firing, unreachable []alertRow
+	rules := map[string]bool{}
+	var ruleNames []string
+	for _, r := range rows {
+		switch {
+		case r.State == "unreachable":
+			unreachable = append(unreachable, r)
+			continue
+		case r.State == "firing":
+			firing = append(firing, r)
+		}
+		if !rules[r.Rule.Name] {
+			rules[r.Rule.Name] = true
+			ruleNames = append(ruleNames, r.Rule.Name)
+		}
+	}
+	sort.Strings(ruleNames)
+	until := map[string]time.Time{}
+	for _, x := range sil {
+		k := x.Kernel + "/" + x.Rule
+		if x.Until.After(until[k]) {
+			until[k] = x.Until
+		}
+	}
+	return map[string]any{"Rows": rows, "Silences": sil, "Firing": firing, "Unreachable": unreachable, "RuleNames": ruleNames,
+		"SilencedUntil": until, "History": alertHistoryOf(s.alertEvents(ctx), 30), "Kernels": s.kernelNames(), "Now": s.now()}
+}
+
 func (s *Server) alertsPage(c *Ctx) {
-	rows, sil := s.alertRows(c.R.Context())
-	c.Render("alerts", map[string]any{"Title": "Alerts", "Rows": rows, "Silences": sil})
+	data := s.alertsData(c.R.Context())
+	data["Title"] = "Alerts"
+	c.Render("alerts", data)
 }
 
 func (s *Server) alertsFragment(c *Ctx) {
-	rows, sil := s.alertRows(c.R.Context())
-	c.Fragment("alerts", "alerts_body", map[string]any{"Rows": rows, "Silences": sil})
+	c.Fragment("alerts", "alerts_body", s.alertsData(c.R.Context()))
 }
 
 func (s *Server) silenceAdd(c *Ctx) {
 	r := c.R
-	kernel, rule := r.PostFormValue("kernel"), r.PostFormValue("rule")
+	kernel, rule := r.PostFormValue("kernel"), strings.TrimSpace(r.PostFormValue("rule"))
+	reason := strings.TrimSpace(r.PostFormValue("reason"))
 	mins, _ := strconv.Atoi(r.PostFormValue("minutes"))
-	if s.fleet.Node(kernel) == nil || rule == "" || mins < 1 || mins > 7*24*60 {
+	if s.fleet.Node(kernel) == nil || rule == "" || len(rule) > 200 || mins < 1 || mins > 7*24*60 {
 		c.Error(400, "Choose a kernel, a rule and 1 minute to 7 days.")
 		return
 	}
+	if len(reason) > 300 {
+		c.Error(400, "Write a shorter reason: 300 characters at most.")
+		return
+	}
 	until := s.now().Add(time.Duration(mins) * time.Minute)
-	if err := s.st.AddSilence(r.Context(), kernel, rule, c.User.Username, until); err != nil {
+	if err := s.st.AddSilence(r.Context(), kernel, rule, c.User.Username, reason, until); err != nil {
 		c.Error(500, "Could not save the silence.")
 		return
 	}
-	c.audit("alert.silence", kernel+"/"+rule, map[string]any{"minutes": mins})
+	detail := map[string]any{"minutes": mins}
+	if reason != "" {
+		detail["reason"] = reason
+	}
+	c.audit("alert.silence", kernel+"/"+rule, detail)
+	c.done("Silenced the rule " + rule + " on " + kernel + " for " + minutesText(mins) + ".")
 	http.Redirect(c.W, r, "/alerts", http.StatusSeeOther)
 }
 
 func (s *Server) silenceDelete(c *Ctx) {
 	id, _ := strconv.ParseInt(c.R.PathValue("id"), 10, 64)
-	_ = s.st.DeleteSilence(c.R.Context(), id)
+	if err := s.st.DeleteSilence(c.R.Context(), id); err != nil {
+		c.failed("Could not remove the silence.")
+		http.Redirect(c.W, c.R, "/alerts", http.StatusSeeOther)
+		return
+	}
 	c.audit("alert.unsilence", strconv.FormatInt(id, 10), nil)
+	c.done("Removed the silence. The rule can alert again.")
 	http.Redirect(c.W, c.R, "/alerts", http.StatusSeeOther)
 }
 
-// ---------- history ----------
-
-var historyRanges = []struct {
-	Key string
-	D   time.Duration
-	Res int
-}{
-	{"15m", 15 * time.Minute, 1}, {"1h", time.Hour, 1}, {"6h", 6 * time.Hour, 60}, {"24h", 24 * time.Hour, 60},
-	{"7d", 7 * 24 * time.Hour, 60}, {"30d", 30 * 24 * time.Hour, 60},
-}
-
-type chart struct {
-	Title string
-	Unit  string
-	SVG   string
-	Max   float64
-	Last  float64
-}
-
-func (s *Server) historyPage(c *Ctx) {
-	q := c.R.URL.Query()
-	rng := historyRanges[1]
-	for _, x := range historyRanges {
-		if x.Key == q.Get("range") {
-			rng = x
-		}
+// minutesText says a time of whole minutes in the largest unit that fits: "30 minutes", "2 hours", "1 day".
+func minutesText(m int) string {
+	switch {
+	case m%1440 == 0:
+		return plural(m/1440, "day", "days")
+	case m%60 == 0:
+		return plural(m/60, "hour", "hours")
 	}
-	kernel, feature := q.Get("kernel"), q.Get("feature")
-	now := s.now()
-	pts, err := s.st.Series(c.R.Context(), kernel, feature, rng.Res, now.Add(-rng.D), now)
-	if err != nil {
-		c.Error(500, "Could not read the history.")
-		return
-	}
-	pick := func(f func(store.Point) float64) []float64 {
-		out := make([]float64, len(pts))
-		for i, p := range pts {
-			out[i] = f(p)
-		}
-		return out
-	}
-	charts := []chart{
-		lineChart("Calls a second", "/s", pick(func(p store.Point) float64 { return p.Calls })),
-		lineChart("Server errors a second (5xx)", "/s", pick(func(p store.Point) float64 { return p.C5 })),
-		lineChart("Client errors a second (4xx)", "/s", pick(func(p store.Point) float64 { return p.C4 })),
-		lineChart("Requests in flight", "", pick(func(p store.Point) float64 { return p.InFlight })),
-	}
-	var ranges []string
-	for _, x := range historyRanges {
-		ranges = append(ranges, x.Key)
-	}
-	c.Render("history", map[string]any{"Title": "History", "Charts": charts, "Range": rng.Key, "Ranges": ranges, "Kernel": kernel, "Feature": feature,
-		"Kernels": s.kernelNames(), "Points": len(pts), "Enabled": s.cfg.HistoryOn})
+	return plural(m, "minute", "minutes")
 }
 
 // ---------- the dashboard's own audit log ----------
@@ -474,7 +707,11 @@ func (s *Server) auditPage(c *Ctx) {
 	}
 	out := make([]row, len(rows))
 	for i, r := range rows {
-		out[i] = row{r, string(r.Detail)}
+		d := string(r.Detail)
+		if d == "null" || d == "{}" {
+			d = ""
+		}
+		out[i] = row{r, d}
 	}
 	c.Render("audit", map[string]any{"Title": "Dashboard audit log", "Rows": out, "Actor": q.Get("actor"), "Action": q.Get("action")})
 }
@@ -516,26 +753,6 @@ func (s *Server) dataNames() []string {
 	return out
 }
 
-type dataSection struct {
-	Kernel string
-	Result fleet.Result
-}
-
-func (s *Server) dataSections(ctx context.Context, what string, kernels []string) []dataSection {
-	src := dataSources[what]
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if len(kernels) == 0 {
-		kernels = s.kernelNames()
-	}
-	res := s.fleet.FanOut(ctx, kernels, "GET", src.Path, nil, "")
-	out := make([]dataSection, len(res))
-	for i, r := range res {
-		out[i] = dataSection{r.Kernel, r}
-	}
-	return out
-}
-
 func (s *Server) dataPage(c *Ctx) {
 	what := c.R.PathValue("what")
 	src, ok := dataSources[what]
@@ -544,8 +761,10 @@ func (s *Server) dataPage(c *Ctx) {
 		return
 	}
 	kernels := c.R.URL.Query()["kernel"]
-	c.Render("data", map[string]any{"Title": src.Title, "What": what, "Src": src, "Sections": s.dataSections(c.R.Context(), what, kernels),
-		"Query": dataQuery(kernels), "Names": s.dataNames(), "Sources": dataSources})
+	data := s.dataBody(c, what, kernels)
+	data["Title"], data["Query"], data["Names"], data["Sources"] = src.Title, dataQuery(kernels), s.dataNames(), dataSources
+	data["Choices"] = kernelChoices(what, s.kernelNames(), kernels)
+	c.Render("data", data)
 }
 
 func (s *Server) dataFragment(c *Ctx) {
@@ -554,7 +773,7 @@ func (s *Server) dataFragment(c *Ctx) {
 		http.NotFound(c.W, c.R)
 		return
 	}
-	c.Fragment("data", "data_body", map[string]any{"Sections": s.dataSections(c.R.Context(), what, c.R.URL.Query()["kernel"])})
+	c.Fragment("data", "data_body", s.dataBody(c, what, c.R.URL.Query()["kernel"]))
 }
 
 func dataQuery(kernels []string) string {
@@ -651,11 +870,6 @@ func buildBody(r *http.Request) ([]byte, error) {
 	return json.Marshal(obj)
 }
 
-type actResult struct {
-	Result fleet.Result
-	Pretty string
-}
-
 func (s *Server) act(c *Ctx) {
 	r := c.R
 	def, ok := findAction(r.PathValue("id"))
@@ -697,18 +911,27 @@ func (s *Server) act(c *Ctx) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
 	defer cancel()
 	results := s.fleet.FanOut(ctx, names, def.Method, path, body, c.User.Username)
-	okN := 0
+	v := &actView{Title: changeTitle(def, params, body), Method: def.Method, Path: path, Body: string(body), Total: len(results)}
 	summary := map[string]string{}
-	rows := make([]actResult, len(results))
-	for i, res := range results {
+	for _, res := range results {
 		if res.OK() {
-			okN++
+			v.OK++
 			summary[res.Kernel] = "ok"
 		} else {
 			summary[res.Kernel] = res.Error
 		}
-		rows[i] = actResult{Result: res, Pretty: string(res.Body)}
+		v.Rows = append(v.Rows, actResult{Result: res, Pretty: string(res.Body)})
 	}
 	c.audit("act."+def.ID, path, map[string]any{"kernels": summary, "params": params, "body": string(body)})
-	c.Render("act_result", map[string]any{"Title": def.Title, "Def": def, "KPath": path, "Body": string(body), "Rows": rows, "OK": okN, "Total": len(results)})
+	// A change from the panel of the features page shows its result on that page, under the same panel.
+	if r.PostFormValue("from") == "features" && (def.ID == "feature-set" || def.ID == "tenant-set") {
+		s.featureResult(c, params["name"], names, v)
+		return
+	}
+	// A change from the page of an operation shows its result on that page.
+	if r.PostFormValue("from") == "operation" && def.ID == "operation-set" {
+		s.operationResult(c, params["feature"], params["op"], names, v)
+		return
+	}
+	c.Render("act_result", map[string]any{"Title": v.Title, "V": v})
 }

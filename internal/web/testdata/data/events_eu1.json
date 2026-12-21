@@ -1,0 +1,1 @@
+{"waiting":3,"oldest_age_ms":1840,"retries":7,"dead_letters":2,"topics":[{"topic":"order.placed","waiting":2,"retries":5,"dead_letters":2},{"topic":"wallet.debited","waiting":1,"retries":2,"dead_letters":0}],"durable":true}

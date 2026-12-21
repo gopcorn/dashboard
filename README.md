@@ -8,17 +8,15 @@ renders its pages on the server. It needs kernel **v1.7.0 or later**.
 [connect your kernels](https://gopcorn.github.io/dashboard/kernels/). The whole guide is at
 [gopcorn.github.io/dashboard](https://gopcorn.github.io/dashboard/).
 
-- **Fleet**: status, version and config of each kernel (kernels that differ from the others are marked),
-  calls and errors a second, requests in flight, alerts, and a chart of the last two minutes.
+- **Fleet**: a health banner, tiles with trends, the kernels table (kernels that run another version or config are marked), a "Needs attention" list, the latest changes and a metrics strip.
+- **Kernel page**: status, version, config, tiles, a history card, features, failed calls and audit events of one kernel.
 - **Live**: the kernels send their numbers over a server-sent events stream every second, and the
   dashboard sends HTML to your browser over a second stream. There is no page to reload.
-- **Features, actions**: switch a feature on or off, limit it to a share of callers, switch an
-  operation, change the log level, revoke a token and more, on the kernels that you tick. You see each
-  kernel's answer. Each kernel records **your name** in its audit log.
-- **History**: one second detail for an hour, one minute detail for 30 days, kept in PostgreSQL.
-- **Failed calls, alerts, kernel audit events, storage, events, security** and the other admin views of
-  every kernel, side by side.
+- **Features and operations**: switch a feature on or off, set a share of callers, give a tenant its own switch, and switch an operation, on the kernels that you tick. You see each kernel's answer. Each kernel records **your name** in its audit log. The Operations pages show calls, errors, latency, checks and callers of each operation.
+- **History** (live, 15 minutes to 24 hours) and **Metrics** (latency percentiles from stored buckets, error rate, alerts, restarts, top error codes, compare with yesterday and between kernels, CSV export). The dashboard polls each kernel once a minute and keeps minute rows in PostgreSQL.
+- **Failed calls, alerts and silences, kernel audit events, storage, events, security** and the other admin views of every kernel, side by side.
 - **Sign-in** with a user name and password, and with passkeys. Roles: viewer, operator, admin.
+- **Look**: Atkinson Hyperlegible fonts, a left rail, light and dark themes, a compact density, a command palette (Ctrl K), toasts, and small-screen and keyboard support. The page rules of the strict Content-Security-Policy hold: no inline script or style.
 
 ## Try it
 

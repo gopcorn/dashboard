@@ -1,0 +1,1 @@
+{"file":"/private/tmp/claude-501/s/510656177696/scratchpad/opsdata/policy.yaml","loaded_at":"2026-12-20T11:22:20Z","operations":{"orders.list":{"access":"user"},"wallet.balance":{"requires":["wallet:read"]}},"sha256":"c3f9e0bcfb77"}
