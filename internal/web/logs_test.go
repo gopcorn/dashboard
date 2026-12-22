@@ -165,21 +165,21 @@ func TestLogsRows(t *testing.T) {
 		`<p class="empty">No entry matches the filter. <a href="/logs">Show every entry</a></p>`)
 	s := &Server{fleet: fleet.NewFleet(nil), now: func() time.Time { return logT0 }}
 	for f, want := range map[logFilter]string{
-		{}:                  "No entries yet. The list shows failed calls and audit entries. A failed call has status 500 or more.",
+		{}:                  "No entries yet. The list shows failed calls, audit entries and kernel log lines. A failed call has status 500 or more.",
 		{Level: levelError}: "No failed calls since the dashboard connected. A failed call has status 500 or more.",
 		{Level: levelAudit}: "No audit entries yet.",
 		{Kernel: "eu-1"}:    "No entry matches the filter.",
 	} {
-		html := renderLogs(t, "logs_body", s.logsData(f, nil, nil))
+		html := renderLogs(t, "logs_body", s.logsData(f, nil, nil, nil))
 		wantAll(t, fmt.Sprintf("empty %+v", f), html, `<p class="empty">`+want)
 		if strings.Contains(html, "<svg") || strings.Contains(html, "<table") {
 			t.Errorf("empty %+v: a chart or a table with no entries", f)
 		}
 	}
-	if html := renderLogs(t, "logs_body", s.logsData(logFilter{}, nil, fmt.Errorf("down"))); !strings.Contains(html, `The dashboard cannot read its audit log now.`) {
+	if html := renderLogs(t, "logs_body", s.logsData(logFilter{}, nil, fmt.Errorf("down"), nil)); !strings.Contains(html, `The dashboard cannot read its audit log now.`) {
 		t.Error("no word when the audit log cannot be read")
 	}
-	if html := renderLogs(t, "logs_body", s.logsData(logFilter{Level: levelError}, nil, fmt.Errorf("down"))); strings.Contains(html, `cannot read its audit log`) {
+	if html := renderLogs(t, "logs_body", s.logsData(logFilter{Level: levelError}, nil, fmt.Errorf("down"), nil)); strings.Contains(html, `cannot read its audit log`) {
 		t.Error("the errors say that the audit log cannot be read: they do not use it")
 	}
 }
@@ -323,8 +323,8 @@ func TestLogsPage(t *testing.T) {
 		`<a class="op-link" href="/operations/shop/buy?kernel=lk1">shop.buy</a> <b class="badtext">503</b>`,
 		`<a class="req-link" href="/logs?q=req-7f3a"`, `dashboard for olga <b>flag.set</b> ok · feature shop`,
 		`olga <b>act.feature-set</b> /admin/features/shop · done on lk1`, `vera <b>login.ok</b>`,
-		`<nav class="chips" aria-label="Level"><a href="/logs" aria-current="true">All</a><a href="/logs?level=error">Errors</a><a href="/logs?level=audit">Audit</a></nav>`,
-		`Warn and info need a kernel log feed.`, `<option>lk1</option>`, `<option value="15m">Last 15 minutes</option>`,
+		`<nav class="chips" aria-label="Level"><a href="/logs" aria-current="true">All</a><a href="/logs?level=error">Errors</a><a href="/logs?level=warn">Warn</a><a href="/logs?level=info">Info</a><a href="/logs?level=audit">Audit</a></nav>`,
+		`Kernel log lines need the operator role.`, `<option>lk1</option>`, `<option value="15m">Last 15 minutes</option>`,
 		`sse-connect="/live/logs"`, `<span class="live-note muted small">Live</span>`, `The dashboard keeps no bodies and no error text.`)
 	for _, no := range []string{"sk-very-secret", "secret-kernel-token-0123", `class="tabs"`} {
 		if strings.Contains(page, no) {

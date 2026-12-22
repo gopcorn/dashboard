@@ -24,16 +24,20 @@ import (
 //   - the audit events of each kernel, from memory: the last 200 of each kernel since it connected (level audit,
 //     source kernel);
 //   - the dashboard's own audit log, from the database: the newest 300 entries, read at most once every 10
-//     seconds for all viewers (level audit, source dashboard).
-// A new source (kernel log lines with the levels warn and info) adds a function that makes logEntry values; the
-// template does not change.
+//     seconds for all viewers (level audit, source dashboard);
+//   - the log lines of each kernel (levels debug, info, warn and error, source log): the fleet reads the newest
+//     200 of each kernel while someone views the page, and keeps them 3 seconds. Only an operator or an admin
+//     sees them: the lines hold request details.
+// A new source adds a function that makes logEntry values; the template does not change.
 
-// The levels of an entry. Warn and info come with a kernel log feed.
+// The levels of an entry. The kernel log lines bring warn, info and debug.
 const (
 	levelError = "error"
 	levelAudit = "audit"
 	levelWarn  = "warn"
 	levelInfo  = "info"
+	levelDebug = "debug"
+	levelLog   = "log" // a kernel log line with no level (a text-format log file): only the All chip shows it
 )
 
 // The sources of an entry.
@@ -41,6 +45,7 @@ const (
 	srcCall      = "call"
 	srcKernel    = "kernel"
 	srcDashboard = "dashboard"
+	srcLog       = "log" // a log line of a kernel
 )
 
 // logLimit is the most entries the page shows.
@@ -49,8 +54,8 @@ const logLimit = 300
 // logEntry is one line of the logs page.
 type logEntry struct {
 	Time        time.Time
-	Level       string   // error or audit; later warn and info
-	Source      string   // call, kernel or dashboard
+	Level       string   // error, warn, info, debug or audit
+	Source      string   // call, kernel, dashboard or log
 	Kernel      string   // the kernel of the entry; "" for a dashboard entry
 	Kernels     []string // a change that the dashboard sent: the kernels it went to
 	Feature, Op string   // when known
@@ -74,8 +79,10 @@ func (e logEntry) LevelClass() string {
 		return "bad"
 	case levelWarn:
 		return "warn"
-	case levelAudit:
+	case levelAudit, levelDebug, levelLog:
 		return "off"
+	case levelInfo:
+		return "a"
 	}
 	return ""
 }
@@ -127,6 +134,88 @@ func kernelAuditEntries(states []fleet.State) []logEntry {
 		}
 	}
 	return out
+}
+
+// logLineEntries are the log lines of the kernels. The message is the bold part; the attributes follow as
+// "key value" text.
+func logLineEntries(feeds []fleet.LogFeed) []logEntry {
+	var out []logEntry
+	for _, fd := range feeds {
+		for _, l := range fd.Lines {
+			lv := strings.ToLower(l.Level)
+			switch lv {
+			case levelError, levelWarn, levelInfo, levelDebug:
+			case "warning":
+				lv = levelWarn
+			case "":
+				lv = levelLog
+			default:
+				lv = levelInfo
+			}
+			out = append(out, logEntry{Time: l.Time, Level: lv, Source: srcLog, Kernel: fd.Kernel, Subject: l.Msg,
+				RequestID: l.RequestID, Message: pairsText(l.Attrs)})
+		}
+	}
+	return out
+}
+
+// logNote says in words what the page shows of the kernel log lines. canRead says whether the person may see them.
+func logNote(feeds []fleet.LogFeed, canRead bool) string {
+	if !canRead {
+		return "Kernel log lines need the operator role."
+	}
+	var off, reasons, scope, failed, ok, files []string
+	for _, fd := range feeds {
+		switch fd.Status {
+		case fleet.LogsOK:
+			ok = append(ok, fd.Kernel)
+			if fd.Source == fleet.LogSourceFile {
+				files = append(files, fd.Kernel+": the end of its log file.")
+			}
+		case fleet.LogsOff:
+			if fd.Reason != "" {
+				reasons = append(reasons, fd.Kernel+": "+sentence(fd.Reason))
+			} else {
+				off = append(off, fd.Kernel)
+			}
+		case fleet.LogsNoScope:
+			scope = append(scope, fd.Kernel)
+		default:
+			failed = append(failed, fd.Kernel)
+		}
+	}
+	var parts []string
+	if len(ok) > 0 {
+		parts = append(parts, "Log lines shown from "+strings.Join(ok, ", ")+".")
+	}
+	parts = append(parts, files...)
+	parts = append(parts, reasons...)
+	if len(off) > 0 {
+		text := "Kernel " + off[0] + " serves no log lines (it runs in production or an older version)."
+		if len(off) > 1 {
+			text = "Kernels " + strings.Join(off, ", ") + " serve no log lines (they run in production or an older version)."
+		}
+		parts = append(parts, text)
+	}
+	if len(scope) > 0 {
+		if len(scope) > 1 {
+			parts = append(parts, "The tokens of kernels "+strings.Join(scope, ", ")+" need the scope log:read.")
+		} else {
+			parts = append(parts, "The token of kernel "+scope[0]+" needs the scope log:read.")
+		}
+	}
+	if len(failed) > 0 {
+		parts = append(parts, "The dashboard could not read the log lines of "+"kernel"+map[bool]string{true: "s", false: ""}[len(failed) > 1]+" "+strings.Join(failed, ", ")+".")
+	}
+	return strings.Join(parts, " ")
+}
+
+// sentence ends a message of a kernel with a full stop when it has no end mark.
+func sentence(s string) string {
+	if strings.HasSuffix(s, ".") || strings.HasSuffix(s, "!") || strings.HasSuffix(s, "?") {
+		return s
+	}
+	return s + "."
 }
 
 // pairsText writes a detail map as "key value, key value", in the order of the keys.
@@ -228,8 +317,8 @@ var logRanges = []logRange{
 
 // logFilter is the filter of the logs page. Every part is in the URL.
 type logFilter struct {
-	Level   string // "", error or audit
-	Source  string // "", call, kernel or dashboard
+	Level   string // "", error, warn, info or audit
+	Source  string // "", call, kernel, dashboard or log
 	Kernel  string
 	Feature string
 	Op      string
@@ -241,11 +330,11 @@ func logFilterOf(q url.Values) logFilter {
 	f := logFilter{Kernel: q.Get("kernel"), Feature: strings.TrimSpace(q.Get("feature")), Op: strings.TrimSpace(q.Get("op")),
 		Q: strings.TrimSpace(q.Get("q"))}
 	switch l := q.Get("level"); l {
-	case levelError, levelAudit:
+	case levelError, levelAudit, levelWarn, levelInfo:
 		f.Level = l
 	}
 	switch s := q.Get("source"); s {
-	case srcCall, srcKernel, srcDashboard:
+	case srcCall, srcKernel, srcDashboard, srcLog:
 		f.Source = s
 	}
 	for _, r := range logRanges {
@@ -325,10 +414,15 @@ func (f logFilter) keep(e logEntry, now time.Time) bool {
 }
 
 // mergeLogs gives the entries of all sources that the filter keeps, newest first. On the same time, a failed call
-// comes before an audit event, and a kernel before the dashboard.
+// comes before a kernel log line, a log line before an audit event, and a kernel before the dashboard.
 func mergeLogs(states []fleet.State, dash []store.AuditRow, f logFilter, now time.Time) []logEntry {
+	return mergeLogsWith(states, nil, dash, f, now)
+}
+
+// mergeLogsWith is mergeLogs with the log lines of the kernels (nil for a person who may not see them).
+func mergeLogsWith(states []fleet.State, feeds []fleet.LogFeed, dash []store.AuditRow, f logFilter, now time.Time) []logEntry {
 	var all []logEntry
-	for _, src := range [][]logEntry{callEntries(states), kernelAuditEntries(states), dashboardEntries(dash)} {
+	for _, src := range [][]logEntry{callEntries(states), logLineEntries(feeds), kernelAuditEntries(states), dashboardEntries(dash)} {
 		for _, e := range src {
 			if f.keep(e, now) {
 				all = append(all, e)
@@ -538,9 +632,9 @@ func (s *Server) staleDashAudit() {
 // ---------- the page ----------
 
 // logsData is the data of the list part of the page, which the live stream draws again.
-func (s *Server) logsData(f logFilter, dash []store.AuditRow, dashErr error) map[string]any {
+func (s *Server) logsData(f logFilter, dash []store.AuditRow, dashErr error, feeds []fleet.LogFeed) map[string]any {
 	now := s.now()
-	all := mergeLogs(s.fleet.States(), dash, f, now)
+	all := mergeLogsWith(s.fleet.States(), feeds, dash, f, now)
 	entries := head(all, logLimit)
 	var empty string
 	switch {
@@ -550,8 +644,10 @@ func (s *Server) logsData(f logFilter, dash []store.AuditRow, dashErr error) map
 		empty = "No failed calls since the dashboard connected. A failed call has status 500 or more."
 	case f.Level == levelAudit:
 		empty = "No audit entries yet. The kernels and the dashboard write one for each change and sign-in."
+	case f.Level == levelWarn || f.Level == levelInfo:
+		empty = "No " + f.Level + " log lines. They come from the kernels, and only an operator or an admin sees them."
 	default:
-		empty = "No entries yet. The list shows failed calls and audit entries. A failed call has status 500 or more."
+		empty = "No entries yet. The list shows failed calls, audit entries and kernel log lines. A failed call has status 500 or more."
 	}
 	foot := plural(len(entries), "entry", "entries") + ", newest first."
 	if len(all) > len(entries) {
@@ -564,16 +660,19 @@ func (s *Server) logsData(f logFilter, dash []store.AuditRow, dashErr error) map
 func (s *Server) logsPage(c *Ctx) {
 	f := logFilterOf(c.R.URL.Query())
 	dash, err := s.dashAudit(c.R.Context())
-	data := s.logsData(f, dash, err)
+	canRead := c.canReadKernelLogs()
+	feeds := s.kernelLogs(c)
+	data := s.logsData(f, dash, err, feeds)
+	data["LogNote"] = logNote(feeds, canRead)
 	type chip struct {
 		Label, Href string
 		Current     bool
 	}
 	var levels []chip
-	for _, l := range []struct{ Key, Label string }{{"", "All"}, {levelError, "Errors"}, {levelAudit, "Audit"}} {
+	for _, l := range []struct{ Key, Label string }{{"", "All"}, {levelError, "Errors"}, {levelWarn, "Warn"}, {levelInfo, "Info"}, {levelAudit, "Audit"}} {
 		levels = append(levels, chip{l.Label, f.with("level", l.Key), f.Level == l.Key})
 	}
-	sources := map[string]string{srcCall: "Only failed calls.", srcKernel: "Only kernel audit events.", srcDashboard: "Only dashboard entries."}
+	sources := map[string]string{srcCall: "Only failed calls.", srcKernel: "Only kernel audit events.", srcDashboard: "Only dashboard entries.", srcLog: "Only kernel log lines."}
 	data["Title"], data["F"], data["Levels"], data["Ranges"], data["Kernels"] = "Logs", f, levels, logRanges, s.kernelNames()
 	data["SourceNote"], data["NoSource"], data["NoOp"] = sources[f.Source], f.with("source", ""), f.with("op", "")
 	data["LiveQuery"] = f.values().Encode()
@@ -584,8 +683,22 @@ func (s *Server) liveLogs(c *Ctx) {
 	f := logFilterOf(c.R.URL.Query())
 	c.live(func() string {
 		dash, err := s.lastDashAudit()
-		return c.fragmentHTML("logs", "logs_body", s.logsData(f, dash, err))
+		return c.fragmentHTML("logs", "logs_body", s.logsData(f, dash, err, s.kernelLogs(c)))
 	})
+}
+
+// canReadKernelLogs says whether the person may see the log lines of the kernels: an operator or an admin.
+func (c *Ctx) canReadKernelLogs() bool {
+	return c.User != nil && roleRank(c.User.Role) >= roleRank(RoleOperator)
+}
+
+// kernelLogs reads the log lines of the kernels, for a person who may see them. The fleet keeps them 3 seconds,
+// so many viewers cause few reads. A viewer causes none.
+func (s *Server) kernelLogs(c *Ctx) []fleet.LogFeed {
+	if !c.canReadKernelLogs() {
+		return nil
+	}
+	return s.fleet.Logs(c.R.Context())
 }
 
 // latestLogs are the 5 newest entries, for the overview card. read says whether it may read the audit log (the

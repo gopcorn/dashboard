@@ -10,6 +10,7 @@ renders its pages on the server. It needs kernel **v1.7.0 or later**.
 
 - **Fleet**: a health banner, tiles with trends, the kernels table (kernels that run another version or config are marked), a "Needs attention" list, the latest changes and a metrics strip.
 - **Kernel page**: status, version, config, tiles, a history card, features, failed calls and audit events of one kernel.
+- **Logs**: one list, newest first, of failed calls, kernel and dashboard audit entries, and the log lines of the kernels (debug, info, warn, error). Filter by level, kernel, time and text. Kernel log lines are for operators and admins. The dashboard reads them only while someone views the page, keeps them 3 seconds in memory and never stores them. A dev kernel serves them from a memory buffer. A production kernel serves the end of its log file when it writes one.
 - **Live**: the kernels send their numbers over a server-sent events stream every second, and the
   dashboard sends HTML to your browser over a second stream. There is no page to reload.
 - **Features and operations**: switch a feature on or off, set a share of callers, give a tenant its own switch, and switch an operation, on the kernels that you tick. You see each kernel's answer. Each kernel records **your name** in its audit log. The Operations pages show calls, errors, latency, checks and callers of each operation.
@@ -40,6 +41,7 @@ at port 8080 with the development admin token.
    `read`, `metrics`, `actor:assert`, and for the changes that you want to allow: `flags:write`,
    `policy:write`, `events:write`, `workflows:read`, `workflows:write`, `runners:read`, `limits:write`,
    `tokens:read`, `tokens:write`, `keys:read`, `keys:write`.
+   Add `log:read` if you want kernel log lines on the Logs page. It is optional. It needs kernel **v1.8.0 or later**.
 
    `actor:assert` lets the dashboard tell the kernel which person made a change. The kernel then writes
    `on_behalf_of` in its audit log. A token without this scope cannot name a person.

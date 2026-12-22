@@ -129,6 +129,8 @@ type Node struct {
 
 	mu sync.RWMutex
 	st State
+
+	logs logCache // the log lines, read on demand (logs.go)
 }
 
 // Options say how to reach a kernel.

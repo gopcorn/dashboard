@@ -1,4 +1,4 @@
-{{/* The logs: one stream of failed calls and audit entries, newest first (logs.go). logs_body is what the live
+{{/* The logs: one stream of failed calls, audit entries and kernel log lines, newest first (logs.go). logs_body is what the live
      stream /live/logs draws again: the histogram, the list and its foot. */}}
 {{define "logs_body"}}
 {{if .AuditErr}}<p class="err">The dashboard cannot read its audit log now. The list shows the kernels only.</p>{{end}}
@@ -12,9 +12,9 @@
 
 {{define "content"}}
 <h1>Logs</h1>
-<p class="muted intro">Failed calls and audit entries, newest first. They come from every kernel and from the dashboard. The dashboard keeps the last 200 failed calls and the last 200 audit events of each kernel. The dashboard keeps no bodies and no error text.</p>
+<p class="muted intro">Failed calls, audit entries and kernel log lines, newest first. They come from every kernel and from the dashboard. The dashboard keeps the last 200 failed calls and the last 200 audit events of each kernel. An operator or an admin also sees the newest 200 log lines of each kernel. The dashboard reads them only while a person views this page, and keeps them 3 seconds. The dashboard keeps no bodies and no error text.</p>
 <section class="card filter-card log-filters" aria-label="Filter">
-  <div class="log-levels"><nav class="chips" aria-label="Level">{{range .Levels}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav><span class="muted small">Warn and info need a kernel log feed.</span></div>
+  <div class="log-levels"><nav class="chips" aria-label="Level">{{range .Levels}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>{{with .LogNote}}<span class="muted small">{{.}}</span>{{end}}</div>
 <form method="get" action="/logs" class="filters">
   {{with .F.Level}}<input type="hidden" name="level" value="{{.}}">{{end}}
   {{with .F.Source}}<input type="hidden" name="source" value="{{.}}">{{end}}
