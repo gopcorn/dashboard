@@ -26,7 +26,6 @@
 {{else if eq $what "limits"}}{{template "d_limits" .View}}
 {{else if eq $what "policy"}}{{template "d_policy" .View}}
 {{else if eq $what "log-level"}}{{template "d_loglevel" .View}}
-{{else if eq $what "audit"}}{{template "d_audit" .View}}
 {{end}}
 </section>
 {{end}}
@@ -36,7 +35,6 @@
 {{end}}
 
 {{define "yesno"}}{{if .}}<span class="pill ok">yes</span>{{else}}<span class="pill off">no</span>{{end}}{{end}}
-{{define "tags"}}{{if .}}<span class="tags">{{range .}}<span class="tag">{{if eq . "*"}}* all scopes{{else}}{{.}}{{end}}</span>{{end}}</span>{{else}}{{template "none" "none"}}{{end}}{{end}}
 {{define "raw"}}<details class="raw"><summary>Raw data</summary><div class="raw-json">{{json .}}</div></details>{{end}}
 
 {{define "d_info"}}
@@ -52,11 +50,11 @@
 {{end}}
 
 {{define "d_calls"}}{{$k := .Kernel}}
-{{if .Edges}}  <div class="scroll"><table>
+{{if .Edges}}  <div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the calls between features"><table>
     <thead><tr><th scope="col">From feature</th><th scope="col">To operation</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Client errors (4xx)</th><th scope="col" class="num">Server errors (5xx)</th><th scope="col" class="num">Mean time</th></tr></thead>
     <tbody>{{range .Edges}}<tr><td class="mono">{{.From}}</td><td><a class="op-link mono" href="/operations/{{.Feature}}/{{.Op}}?kernel={{$k}}"><span class="op-feature">{{.Feature}}.</span>{{.Op}}</a></td><td class="num">{{num .Calls}}</td><td class="num">{{num .C4}}</td><td class="num">{{if .C5}}<span class="badtext">{{num .C5}}</span>{{else}}0{{end}}</td><td class="num">{{dur .Mean}}</td></tr>{{end}}</tbody>
   </table></div>
-  <p class="card-foot">Totals since the kernel started, most calls first. The kernel keeps at most {{.MaxEdges}} pairs.</p>
+  <details class="howto card-foot"><summary>How to read this<span class="sr-only">: calls between features</span></summary><p>Totals since the kernel started, most calls first. The kernel keeps at most {{.MaxEdges}} pairs.</p></details>
 {{else}}  <p class="empty">No feature called another feature yet.</p>{{end}}
 {{end}}
 
@@ -69,7 +67,7 @@
     <dt>Dead letters</dt><dd>{{num .DeadLetters}}{{if .DeadLetters}} <span class="pill warn">needs attention</span>{{end}}</dd>
   </dl>
 {{if .Topics}}  <h3 class="data-sub">Topics</h3>
-  <div class="scroll"><table>
+  <div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the topics"><table>
     <thead><tr><th scope="col">Topic</th><th scope="col" class="num">Waiting</th><th scope="col" class="num">Retries</th><th scope="col" class="num">Dead letters</th><th scope="col">Subscribers</th></tr></thead>
     <tbody>{{range .Topics}}<tr><td class="mono">{{.Topic}}</td><td class="num">{{num .Waiting}}</td><td class="num">{{num .Retries}}</td><td class="num">{{if .DeadLetters}}<span class="badtext">{{num .DeadLetters}}</span>{{else}}0{{end}}</td><td>{{template "tags" .Subscribers}}</td></tr>{{end}}</tbody>
   </table></div>
@@ -79,13 +77,13 @@
 {{define "d_storage"}}
 {{if .Note}}  <p class="hint">The kernel says: {{.Note}}.</p>{{end}}
   <h3 class="data-sub">Backends</h3>
-{{if .Backends}}  <div class="scroll"><table>
+{{if .Backends}}  <div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the backends"><table>
     <thead><tr><th scope="col">Kind</th><th scope="col">Address</th><th scope="col">State</th><th scope="col" class="num">Check took</th><th scope="col" class="num">Connections</th><th scope="col" class="num">Consumer lag</th><th scope="col">Problem</th></tr></thead>
     <tbody>{{range .Backends}}<tr><td><b>{{.Kind}}</b></td><td class="mono">{{.Address}}</td><td>{{if .Healthy}}<span class="pill ok">healthy</span>{{else}}<span class="pill bad">not healthy</span>{{end}}</td><td class="num">{{if .LatencyMs}}{{dur (div1000 .LatencyMs)}}{{else}}{{template "none" "not known"}}{{end}}</td><td class="num">{{if .Max}}{{.Open}} of {{.Max}}{{else if .Open}}{{.Open}}{{else}}{{template "none" "not known"}}{{end}}</td><td class="num">{{with .Lag}}{{num .}}{{else}}{{template "none" "not known"}}{{end}}</td><td>{{with .Error}}<span class="err-text">{{.}}</span>{{end}}{{with .Detail}} <span class="small muted">{{.}}</span>{{end}}</td></tr>{{end}}</tbody>
   </table></div>
 {{else}}  <p class="empty">This kernel has no backend to check.</p>{{end}}
   <h3 class="data-sub">Migrations</h3>
-{{if .Migrations}}  <div class="scroll"><table>
+{{if .Migrations}}  <div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the migrations"><table>
     <thead><tr><th scope="col">Feature</th><th scope="col">File</th><th scope="col">Checksum</th><th scope="col">Applied (UTC)</th></tr></thead>
     <tbody>{{range .Migrations}}<tr><td><b>{{.Feature}}</b></td><td class="mono">{{.File}}</td><td><span class="mono" title="{{.Checksum}}">{{hash .Checksum}}</span></td><td>{{if .AppliedAt.IsZero}}<span class="pill warn">waiting</span>{{else}}{{ts .AppliedAt}}{{end}}</td></tr>{{end}}</tbody>
   </table></div>
@@ -102,7 +100,7 @@
 {{end}}
 
 {{define "d_runners"}}
-{{if .Rows}}  <div class="scroll"><table>
+{{if .Rows}}  <div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the runners"><table>
     <thead><tr><th scope="col">Runner</th><th scope="col">State</th><th scope="col">Ready</th><th scope="col" class="num">Restarts</th><th scope="col">Last start (UTC)</th><th scope="col">Last error</th></tr></thead>
     <tbody>{{range .Rows}}<tr><td><span class="mono"><span class="muted">{{.Feature}}.</span><b>{{.Name}}</b></span>{{if .Process}} <span class="small muted">in {{.Process}}</span>{{end}}</td>
     <td><span class="cell-pills"><span class="pill {{tone .State}}">{{.State}}</span>{{if .Off}}<span class="pill off">switched off</span>{{end}}{{if .Exclusive}}<span class="pill">exclusive</span>{{end}}</span></td>
@@ -114,7 +112,7 @@
 {{end}}
 
 {{define "d_workflows"}}
-{{if .Rows}}  <div class="scroll"><table>
+{{if .Rows}}  <div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the workflows"><table>
     <thead><tr><th scope="col">Workflow</th><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Started (UTC)</th><th scope="col">Ended (UTC)</th><th scope="col">Error</th></tr></thead>
     <tbody>{{range .Rows}}<tr><td class="mono">{{.ID}}</td><td><b>{{.Name}}</b></td><td><span class="pill {{tone .Status}}">{{.Status}}</span></td><td>{{if .Start.IsZero}}{{template "none" "not known"}}{{else}}{{ts .Start}}{{end}}</td><td>{{if .End.IsZero}}{{template "none" "not ended"}}{{else}}{{ts .End}}{{end}}</td><td>{{with .Error}}<span class="err-text">{{.}}</span>{{else}}{{template "none" "none"}}{{end}}</td></tr>{{end}}</tbody>
   </table></div>
@@ -123,7 +121,7 @@
 {{end}}
 
 {{define "d_catalog"}}
-{{if .Rows}}  <div class="scroll"><table>
+{{if .Rows}}  <div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the catalog"><table>
     <thead><tr><th scope="col">Feature</th><th scope="col">Version</th><th scope="col">State</th><th scope="col">Operations</th><th scope="col" class="num">Key spaces</th></tr></thead>
     <tbody>{{range .Rows}}<tr><td><b>{{.Name}}</b></td><td class="mono">{{or .Version "–"}}</td><td>{{if .Enabled}}<span class="pill ok">on</span>{{else}}<span class="pill off">off</span>{{end}}</td>
     <td><span class="tags">{{range .Ops}}<span class="tag">{{.Name}}{{if not .Enabled}} (off){{end}}</span>{{end}}</span></td><td class="num">{{len .KeySpaces}}</td></tr>{{end}}</tbody>
@@ -154,23 +152,25 @@
 {{end}}
 
 {{define "d_tokens"}}
-{{if .Rows}}  <div class="scroll"><table>
-    <thead><tr><th scope="col">Token</th><th scope="col">Scopes</th><th scope="col">Last used (UTC)</th><th scope="col">Ends (UTC)</th><th scope="col">State</th></tr></thead>
+{{if .Rows}}  <div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the tokens"><table>
+    <thead><tr><th scope="col">Token</th><th scope="col">Scopes</th><th scope="col">Last used (UTC)</th><th scope="col">Ends (UTC)</th><th scope="col">State</th><th scope="col"><span class="sr-only">Revoke</span></th></tr></thead>
     <tbody>{{range .Rows}}<tr><td><b>{{.Name}}</b></td><td>{{template "tags" .Scopes}}</td>
     <td>{{with .LastUsed}}{{ts .}}{{else}}<span class="muted">never</span>{{end}}{{with .LastFrom}} <span class="small muted">from {{.}}</span>{{end}}</td>
     <td>{{with .Expires}}{{ts .}}{{else}}<span class="muted">no end date</span>{{end}}</td>
-    <td>{{if .Revoked}}<span class="pill bad">revoked</span>{{else if .Expired}}<span class="pill warn">ended</span>{{else}}<span class="pill ok">active</span>{{end}}</td></tr>{{end}}</tbody>
+    <td>{{if .Revoked}}<span class="pill bad">revoked</span>{{else if .Expired}}<span class="pill warn">ended</span>{{else}}<span class="pill ok">active</span>{{end}}</td>
+    <td class="end">{{if .Self}}<span class="small muted">this dashboard</span>{{else if .Revoke}}<a class="btn danger-text" href="{{.Revoke}}">Revoke<span class="sr-only"> {{.Name}}</span></a>{{end}}</td></tr>{{end}}</tbody>
   </table></div>
   <p class="card-foot">The kernel never sends the value of a token. This page shows only the names.</p>
 {{else}}  <p class="empty">This kernel has no admin tokens.</p>{{end}}
 {{end}}
 
 {{define "d_keys"}}
-{{if .Rows}}  <div class="scroll"><table>
-    <thead><tr><th scope="col">Key</th><th scope="col">Provider</th><th scope="col">Subject</th><th scope="col">Tenant</th><th scope="col">Scopes</th><th scope="col" class="num">Requests</th><th scope="col">Last used (UTC)</th><th scope="col">State</th></tr></thead>
+{{if .Rows}}  <div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the keys"><table>
+    <thead><tr><th scope="col">Key</th><th scope="col">Provider</th><th scope="col">Subject</th><th scope="col">Tenant</th><th scope="col">Scopes</th><th scope="col" class="num">Requests</th><th scope="col">Last used (UTC)</th><th scope="col">State</th><th scope="col"><span class="sr-only">Revoke</span></th></tr></thead>
     <tbody>{{range .Rows}}<tr><td><b>{{.Name}}</b></td><td>{{.Provider}}</td><td class="mono">{{.Subject}}</td><td>{{or .Tenant "–"}}</td><td><span class="cell-pills">{{template "tags" .Scopes}}{{if .Operator}}<span class="pill">operator</span>{{end}}</span></td>
     <td class="num">{{num .Requests}}</td><td>{{with .LastUsed}}{{ts .}}{{else}}<span class="muted">never</span>{{end}}</td>
-    <td>{{if .Revoked}}<span class="pill bad">revoked</span>{{else}}<span class="pill ok">active</span>{{end}}</td></tr>{{end}}</tbody>
+    <td>{{if .Revoked}}<span class="pill bad">revoked</span>{{else}}<span class="pill ok">active</span>{{end}}</td>
+    <td class="end">{{if .Revoke}}<a class="btn danger-text" href="{{.Revoke}}">Revoke<span class="sr-only"> {{.Name}}</span></a>{{end}}</td></tr>{{end}}</tbody>
   </table></div>
   <p class="card-foot">The kernel never sends a key. This page shows only the names.</p>
 {{else}}  <p class="empty">This kernel has no API keys.</p>{{end}}
@@ -208,22 +208,61 @@
   <dl class="kv facts"><dt>Log level</dt><dd><span class="pill">{{.Level}}</span></dd></dl>
 {{end}}
 
-{{define "d_audit"}}
-{{if .Rows}}  <div class="scroll tall" tabindex="0" role="region" aria-label="Table of the audit events"><table>
-    <thead><tr><th scope="col">Time (UTC)</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Feature</th><th scope="col">Result</th><th scope="col">From</th><th scope="col">Request</th><th scope="col">Detail</th></tr></thead>
-    <tbody>{{range .Rows}}<tr><td class="nowrap">{{ts .Time}}</td><td>{{.Actor}}{{with .OnBehalf}} <span class="muted">for</span> <b>{{.}}</b>{{end}}</td><td class="mono">{{.Action}}</td><td>{{or .Feature "–"}}</td><td><span class="pill {{if eq .Outcome "ok"}}ok{{else if eq .Outcome "denied" "error"}}bad{{else}}off{{end}}">{{.Outcome}}</span></td><td class="mono">{{or .Remote "–"}}</td><td class="mono">{{or .RequestID "–"}}</td><td class="small wrap">{{range $k, $v := .Detail}}<span class="kvpair"><span class="muted">{{$k}}</span> {{$v}}</span> {{else}}–{{end}}</td></tr>{{end}}</tbody>
-  </table></div>
-  <p class="card-foot">{{if eq (len .Rows) 1}}1 event{{else}}The newest {{len .Rows}} events, newest first{{end}}.</p>
-{{else}}  <p class="empty">This kernel has no audit events yet.</p>{{end}}
-{{end}}
-
 {{define "content"}}
 <div class="page-head">
   <h1>{{.Src.Title}}</h1>
-  {{with .Change}}<a class="btn" href="{{.Href}}">{{template "icon" "actions"}}{{.Text}}</a>{{end}}
 </div>
 {{if .Src.Note}}<p class="muted intro">The token of the dashboard {{.Src.Note}}.</p>{{end}}
 {{if gt (len .Choices) 2}}<nav class="chips" aria-label="Kernels">{{range .Choices}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Name}}</a>{{end}}</nav>{{end}}
 <div id="data-live" hx-get="/fragments/data/{{.What}}{{.Query}}" hx-trigger="every 5s" hx-swap="innerHTML">{{template "data_body" .}}</div>
-<nav class="other-views" aria-labelledby="views"><span class="muted" id="views">All admin data:</span>{{range .Names}} <a href="/data/{{.}}{{$.Query}}"{{if eq . $.What}} aria-current="page"{{end}}>{{.}}</a>{{end}}</nav>
+{{if and .CanOperate (eq .What "events")}}{{template "tools_events" .}}{{end}}
+{{if and .CanOperate (eq .What "workflows")}}{{template "tools_workflows" .}}{{end}}
+{{if and .CanAdmin (or (eq .What "tokens") (eq .What "keys"))}}<p class="hint">To revoke one, use Revoke in its row. You type its name again to confirm.</p>{{end}}
+{{end}}
+
+{{/* tools_events is the form that sends the dead letters of a topic again. */}}
+{{define "tools_events"}}
+<section class="card tool-card" id="replay" aria-labelledby="replay-title">
+  <div class="card-head"><h2 id="replay-title">Send events again</h2><span class="small muted">{{.Pick.Applies}}</span></div>
+  <div class="note warn" role="note">{{template "icon" "warn"}}<p>This sends the dead letters of a topic again. A subscriber can get an event twice.</p></div>
+{{if .Form.For "replay"}}  <div class="note bad" role="alert">{{template "icon" "alert"}}<p>{{.Form.Err}}</p></div>
+{{end}}  <form method="post" action="/data/events/replay">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="replay-topic">Topic<input id="replay-topic" name="topic" list="replay-topics" value="{{.Form.Of "replay" "topic"}}" required maxlength="200" autocomplete="off" spellcheck="false"></label>
+    <datalist id="replay-topics">{{range .Topics}}<option value="{{.}}"></option>{{end}}</datalist>
+    {{template "kernel_pick" .Pick}}
+    <button type="submit" class="btn">Send again</button>
+  </form>
+</section>
+{{end}}
+
+{{/* tools_workflows are the forms that send a signal to a workflow and end a workflow. */}}
+{{define "tools_workflows"}}
+<div class="tool-grid">
+<section class="card tool-card" id="signal" aria-labelledby="signal-title">
+  <div class="card-head"><h2 id="signal-title">Send a signal</h2><span class="small muted">{{.Pick.Applies}}</span></div>
+{{if .Form.For "signal"}}  <div class="note bad" role="alert">{{template "icon" "alert"}}<p>{{.Form.Err}}</p></div>
+{{end}}  <form method="post" action="/data/workflows/signal">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="signal-id">Workflow id<input id="signal-id" name="id" value="{{.Form.Of "signal" "id"}}" required maxlength="200" autocomplete="off" spellcheck="false"></label>
+    <label for="signal-name">Signal name<input id="signal-name" name="signal" value="{{.Form.Of "signal" "signal"}}" required maxlength="200" autocomplete="off" spellcheck="false"></label>
+    <label for="signal-payload">Payload (JSON, optional)<textarea id="signal-payload" name="payload" rows="4" spellcheck="false">{{.Form.Of "signal" "payload"}}</textarea></label>
+    {{template "kernel_pick" .Pick}}
+    <button type="submit" class="btn">Send signal</button>
+  </form>
+</section>
+<section class="card tool-card" id="end" aria-labelledby="end-title">
+  <div class="card-head"><h2 id="end-title">End a workflow</h2><span class="small muted">{{.Pick.Applies}}</span></div>
+  <div class="note warn" role="note">{{template "icon" "warn"}}<p>The workflow stops at once. You cannot undo this.</p></div>
+{{if .Form.For "end"}}  <div class="note bad" role="alert">{{template "icon" "alert"}}<p>{{.Form.Err}}</p></div>
+{{end}}  <form method="post" action="/data/workflows/end">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="end-id">Workflow id<input id="end-id" name="id" value="{{.Form.Of "end" "id"}}" required maxlength="200" autocomplete="off" spellcheck="false"></label>
+    <label for="end-confirm">Type the id again to confirm<input id="end-confirm" name="confirm" value="{{.Form.Of "end" "confirm"}}" required maxlength="200" autocomplete="off" spellcheck="false"></label>
+    <label for="end-reason">Reason (optional)<input id="end-reason" name="reason" value="{{.Form.Of "end" "reason"}}" maxlength="500" autocomplete="off"></label>
+    {{template "kernel_pick" .Pick}}
+    <button type="submit" class="btn danger">End workflow</button>
+  </form>
+</section>
+</div>
 {{end}}

@@ -242,7 +242,7 @@ func TestRailNumbersFromTheFleet(t *testing.T) {
 	for _, want := range []string{
 		`<html lang="en" data-theme="dark" data-density="compact">`,
 		`<span>3 kernels</span><span class="sub">1 down</span>`,
-		`<span>Alerts</span> <span class="badge bad" id="badge-alerts">3<span class="sr-only"> firing</span></span></a>`,
+		`<span>Overview</span> <span class="badge bad" id="badge-alerts">3<span class="sr-only"> firing</span></span></a>`,
 		`<span>Features</span> <span class="badge" id="badge-features">3<span class="sr-only"> off</span></span></a>`,
 		`<span class="live ok" id="rail-live"><span class="dot" aria-hidden="true"></span>Live</span>`,
 		`<a href="/" aria-current="page">`,

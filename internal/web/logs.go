@@ -1,0 +1,621 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"html/template"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gopcorn/dashboard/internal/fleet"
+	"github.com/gopcorn/dashboard/internal/store"
+)
+
+// ---------- logs: one stream of what happened, newest first ----------
+
+// The logs page merges the sources that exist today into one list of logEntry:
+//   - the failed calls (status 500 or more) of each kernel, from memory: the fleet keeps the last 200 of each
+//     kernel since it connected (level error, source call);
+//   - the audit events of each kernel, from memory: the last 200 of each kernel since it connected (level audit,
+//     source kernel);
+//   - the dashboard's own audit log, from the database: the newest 300 entries, read at most once every 10
+//     seconds for all viewers (level audit, source dashboard).
+// A new source (kernel log lines with the levels warn and info) adds a function that makes logEntry values; the
+// template does not change.
+
+// The levels of an entry. Warn and info come with a kernel log feed.
+const (
+	levelError = "error"
+	levelAudit = "audit"
+	levelWarn  = "warn"
+	levelInfo  = "info"
+)
+
+// The sources of an entry.
+const (
+	srcCall      = "call"
+	srcKernel    = "kernel"
+	srcDashboard = "dashboard"
+)
+
+// logLimit is the most entries the page shows.
+const logLimit = 300
+
+// logEntry is one line of the logs page.
+type logEntry struct {
+	Time        time.Time
+	Level       string   // error or audit; later warn and info
+	Source      string   // call, kernel or dashboard
+	Kernel      string   // the kernel of the entry; "" for a dashboard entry
+	Kernels     []string // a change that the dashboard sent: the kernels it went to
+	Feature, Op string   // when known
+	Subject     string   // the bold part of the line: the operation of a call, the action of an audit entry
+	Href        string   // the page of Subject, or ""
+	RequestID   string
+	Actor       string // who did it, for an audit entry
+	Message     string // the rest of the line
+	Status      int    // the HTTP status; 0 when not known
+	DurationMs  float64
+	HasDuration bool
+}
+
+// LevelWord is the level on screen.
+func (e logEntry) LevelWord() string { return strings.ToUpper(e.Level) }
+
+// LevelClass is the class of the level pill: the colour goes with the word, never alone.
+func (e logEntry) LevelClass() string {
+	switch e.Level {
+	case levelError:
+		return "bad"
+	case levelWarn:
+		return "warn"
+	case levelAudit:
+		return "off"
+	}
+	return ""
+}
+
+// callEntries are the failed calls of the kernels.
+func callEntries(states []fleet.State) []logEntry {
+	var out []logEntry
+	for _, st := range states {
+		for _, f := range st.Failures {
+			var parts []string
+			if f.Code != "" {
+				parts = append(parts, f.Code)
+			}
+			if f.Caller != "" {
+				parts = append(parts, "caller "+f.Caller)
+			}
+			if f.Tenant != "" {
+				parts = append(parts, "tenant "+f.Tenant)
+			}
+			out = append(out, logEntry{Time: f.Time, Level: levelError, Source: srcCall, Kernel: st.Name, Feature: f.Feature, Op: f.Op,
+				Subject: opLabel(f.Feature, f.Op), Href: opHref(f.Feature, f.Op, st.Name), RequestID: f.RequestID,
+				Message: strings.Join(parts, " · "), Status: f.Status, DurationMs: f.DurationMs, HasDuration: true})
+		}
+	}
+	return out
+}
+
+// kernelAuditEntries are the audit events of the kernels.
+func kernelAuditEntries(states []fleet.State) []logEntry {
+	var out []logEntry
+	for _, st := range states {
+		for _, e := range st.Audit {
+			actor := e.Actor
+			if e.OnBehalf != "" {
+				actor += " for " + e.OnBehalf
+			}
+			var parts []string
+			if e.Outcome != "" {
+				parts = append(parts, e.Outcome)
+			}
+			if e.Feature != "" {
+				parts = append(parts, "feature "+e.Feature)
+			}
+			if d := pairsText(e.Detail); d != "" {
+				parts = append(parts, d)
+			}
+			out = append(out, logEntry{Time: e.Time, Level: levelAudit, Source: srcKernel, Kernel: st.Name, Feature: e.Feature,
+				Subject: e.Action, RequestID: e.Request, Actor: actor, Message: strings.Join(parts, " · ")})
+		}
+	}
+	return out
+}
+
+// pairsText writes a detail map as "key value, key value", in the order of the keys.
+func pairsText(m map[string]string) string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		parts = append(parts, k+" "+m[k])
+	}
+	return strings.Join(parts, ", ")
+}
+
+// dashboardEntries are the entries of the dashboard's audit log. The body of a change sent to the kernels stays
+// out: the page shows no bodies.
+func dashboardEntries(rows []store.AuditRow) []logEntry {
+	out := make([]logEntry, 0, len(rows))
+	for _, r := range rows {
+		e := logEntry{Time: r.At, Level: levelAudit, Source: srcDashboard, Subject: r.Action, Actor: r.Actor}
+		var parts []string
+		if r.Target != "" && r.Target != r.Actor {
+			parts = append(parts, r.Target)
+		}
+		var d map[string]any
+		_ = json.Unmarshal(r.Detail, &d)
+		if strings.HasPrefix(r.Action, "act.") {
+			params, _ := d["params"].(map[string]any)
+			e.Feature, e.Op = str(params["feature"]), str(params["op"])
+			if e.Feature == "" && strings.HasPrefix(r.Action, "act.feature") {
+				e.Feature = str(params["name"])
+			}
+			res, _ := d["kernels"].(map[string]any)
+			var ok, failed []string
+			for k, v := range res {
+				e.Kernels = append(e.Kernels, k)
+				if str(v) == "ok" {
+					ok = append(ok, k)
+				} else {
+					failed = append(failed, k+": "+str(v))
+				}
+			}
+			sort.Strings(e.Kernels)
+			sort.Strings(ok)
+			sort.Strings(failed)
+			if len(ok) > 0 {
+				parts = append(parts, "done on "+strings.Join(ok, ", "))
+			}
+			if len(failed) > 0 {
+				parts = append(parts, "failed on "+strings.Join(failed, ", "))
+			}
+		} else {
+			flat := map[string]string{}
+			for k, v := range d {
+				switch v.(type) {
+				case string, float64, bool:
+					flat[k] = str(v)
+				}
+			}
+			if t := pairsText(flat); t != "" {
+				parts = append(parts, t)
+			}
+		}
+		e.Message = strings.Join(parts, " · ")
+		out = append(out, e)
+	}
+	return out
+}
+
+// str writes a JSON value of a detail as text: "" for none.
+func str(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return x
+	case float64:
+		return fmt.Sprintf("%g", x)
+	}
+	return fmt.Sprint(v)
+}
+
+// ---------- the filter ----------
+
+// logRange is a choice of the time filter.
+type logRange struct {
+	Key, Label string
+	D          time.Duration // 0: all that the dashboard keeps
+}
+
+var logRanges = []logRange{
+	{"15m", "Last 15 minutes", 15 * time.Minute},
+	{"1h", "Last hour", time.Hour},
+	{"24h", "Last 24 hours", 24 * time.Hour},
+	{"", "All kept", 0},
+}
+
+// logFilter is the filter of the logs page. Every part is in the URL.
+type logFilter struct {
+	Level   string // "", error or audit
+	Source  string // "", call, kernel or dashboard
+	Kernel  string
+	Feature string
+	Op      string
+	Q       string
+	Range   string // a key of logRanges
+}
+
+func logFilterOf(q url.Values) logFilter {
+	f := logFilter{Kernel: q.Get("kernel"), Feature: strings.TrimSpace(q.Get("feature")), Op: strings.TrimSpace(q.Get("op")),
+		Q: strings.TrimSpace(q.Get("q"))}
+	switch l := q.Get("level"); l {
+	case levelError, levelAudit:
+		f.Level = l
+	}
+	switch s := q.Get("source"); s {
+	case srcCall, srcKernel, srcDashboard:
+		f.Source = s
+	}
+	for _, r := range logRanges {
+		if r.Key == q.Get("range") {
+			f.Range = r.Key
+		}
+	}
+	return f
+}
+
+// values is the filter as a query.
+func (f logFilter) values() url.Values {
+	v := url.Values{}
+	for k, x := range map[string]string{"level": f.Level, "source": f.Source, "kernel": f.Kernel, "feature": f.Feature, "op": f.Op, "q": f.Q, "range": f.Range} {
+		if x != "" {
+			v.Set(k, x)
+		}
+	}
+	return v
+}
+
+// with is the address of the logs page with one part of the filter changed.
+func (f logFilter) with(key, val string) string {
+	v := f.values()
+	if val == "" {
+		v.Del(key)
+	} else {
+		v.Set(key, val)
+	}
+	if len(v) == 0 {
+		return "/logs"
+	}
+	return "/logs?" + v.Encode()
+}
+
+// narrowed says whether a part of the filter other than the level hides entries.
+func (f logFilter) narrowed() bool {
+	return f.Source != "" || f.Kernel != "" || f.Feature != "" || f.Op != "" || f.Q != "" || f.Range != ""
+}
+
+func (f logFilter) span() time.Duration {
+	for _, r := range logRanges {
+		if r.Key == f.Range {
+			return r.D
+		}
+	}
+	return 0
+}
+
+func (f logFilter) keep(e logEntry, now time.Time) bool {
+	if f.Level != "" && e.Level != f.Level || f.Source != "" && e.Source != f.Source {
+		return false
+	}
+	if f.Kernel != "" && e.Kernel != f.Kernel && !contains(e.Kernels, f.Kernel) {
+		return false
+	}
+	if f.Feature != "" && !strings.EqualFold(e.Feature, f.Feature) || f.Op != "" && !strings.EqualFold(e.Op, f.Op) {
+		return false
+	}
+	if d := f.span(); d > 0 && e.Time.Before(now.Add(-d)) {
+		return false
+	}
+	if f.Q != "" {
+		q := strings.ToLower(f.Q)
+		hit := false
+		for _, s := range []string{e.Message, e.Subject, e.RequestID, e.Actor} {
+			if strings.Contains(strings.ToLower(s), q) {
+				hit = true
+				break
+			}
+		}
+		if !hit {
+			return false
+		}
+	}
+	return true
+}
+
+// mergeLogs gives the entries of all sources that the filter keeps, newest first. On the same time, a failed call
+// comes before an audit event, and a kernel before the dashboard.
+func mergeLogs(states []fleet.State, dash []store.AuditRow, f logFilter, now time.Time) []logEntry {
+	var all []logEntry
+	for _, src := range [][]logEntry{callEntries(states), kernelAuditEntries(states), dashboardEntries(dash)} {
+		for _, e := range src {
+			if f.keep(e, now) {
+				all = append(all, e)
+			}
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool { return all[i].Time.After(all[j].Time) })
+	return all
+}
+
+// ---------- the histogram ----------
+
+// histSteps are the bucket widths of the histogram, from short to long. histStep takes the shortest that gives
+// at most histMaxBars bars, so a span gives about 24 to 48 bars.
+var histSteps = []time.Duration{
+	time.Second, 2 * time.Second, 5 * time.Second, 10 * time.Second, 15 * time.Second, 30 * time.Second,
+	time.Minute, 2 * time.Minute, 5 * time.Minute, 10 * time.Minute, 15 * time.Minute, 30 * time.Minute,
+	time.Hour, 2 * time.Hour, 3 * time.Hour, 6 * time.Hour, 12 * time.Hour, 24 * time.Hour,
+}
+
+const histMaxBars = 48
+
+// histStep is the bucket width for a span. Past the longest step it uses whole days.
+func histStep(span time.Duration) time.Duration {
+	for _, s := range histSteps {
+		if span <= s*histMaxBars {
+			return s
+		}
+	}
+	day := 24 * time.Hour
+	return day * ((span + day*histMaxBars - 1) / (day * histMaxBars))
+}
+
+// stepWords says a bucket width in words for the label of the chart.
+func stepWords(d time.Duration) string {
+	switch d {
+	case 24 * time.Hour:
+		return "day"
+	case time.Hour:
+		return "hour"
+	case time.Minute:
+		return "minute"
+	case time.Second:
+		return "second"
+	}
+	switch {
+	case d%(24*time.Hour) == 0:
+		return plural(int(d/(24*time.Hour)), "day", "days")
+	case d%time.Hour == 0:
+		return plural(int(d/time.Hour), "hour", "hours")
+	case d%time.Minute == 0:
+		return plural(int(d/time.Minute), "minute", "minutes")
+	}
+	return plural(int(d/time.Second), "second", "seconds")
+}
+
+// logHist is the small chart over the list: one bar for each time bucket, the errors in red at its foot.
+type logHist struct {
+	SVG      template.HTML
+	From, To string // the times at the two ends, UTC
+}
+
+// histOf draws the entries over the time of the filter (or, with no range, from the oldest entry to now). The
+// width of a bucket comes from the span (histStep), and the buckets start on whole steps. An empty bucket is a
+// thin tick on the base line, so the time axis stays true. The entries come from memory and from the read of
+// the audit log: the chart costs no read of its own.
+func histOf(entries []logEntry, f logFilter, now time.Time) *logHist {
+	if len(entries) == 0 {
+		return nil
+	}
+	span := f.span()
+	if span == 0 {
+		span = now.Sub(entries[len(entries)-1].Time)
+	}
+	if span < time.Minute {
+		span = time.Minute
+	}
+	step := histStep(span)
+	from := now.Add(-span).Truncate(step)
+	bars := int(now.Sub(from)/step) + 1
+	total, errs := make([]int, bars), make([]int, bars)
+	nerr := 0
+	for _, e := range entries {
+		i := int(e.Time.Sub(from) / step)
+		if e.Time.Before(from) {
+			continue
+		}
+		if i >= bars {
+			i = bars - 1
+		}
+		total[i]++
+		if e.Level == levelError {
+			errs[i]++
+			nerr++
+		}
+	}
+	top := 0
+	for _, n := range total {
+		top = max(top, n)
+	}
+	layout := "15:04"
+	if span > 24*time.Hour {
+		layout = "Jan 2 15:04"
+	}
+	const h, bw = 40, 10
+	var b strings.Builder
+	fmt.Fprintf(&b, `<svg class="log-hist-svg" viewBox="0 0 %d %d" preserveAspectRatio="none" role="img" aria-label="%s">`, bars*bw, h,
+		template.HTMLEscapeString(fmt.Sprintf("Entries over time, %s to %s UTC, one bar for each %s: %s, %s. The most in one bar: %d.",
+			from.UTC().Format(layout), now.UTC().Format(layout), stepWords(step), plural(len(entries), "entry", "entries"), plural(nerr, "error", "errors"), top)))
+	bar := func(i, n, base int, class string) int {
+		if n == 0 {
+			return 0
+		}
+		hh := max(2, n*h/top)
+		if base+hh > h {
+			hh = h - base
+		}
+		fmt.Fprintf(&b, `<rect class="%s" x="%d" y="%d" width="%d" height="%d"/>`, class, i*bw+1, h-base-hh, bw-2, hh)
+		return hh
+	}
+	for i := range bars {
+		if total[i] == 0 {
+			fmt.Fprintf(&b, `<rect class="z" x="%d" y="%d" width="%d" height="1"/>`, i*bw+1, h-1, bw-2)
+			continue
+		}
+		e := bar(i, errs[i], 0, "e")
+		bar(i, total[i]-errs[i], e, "a")
+	}
+	b.WriteString(`</svg>`)
+	return &logHist{SVG: template.HTML(b.String()), From: from.UTC().Format(layout), To: now.UTC().Format(layout) + " UTC"}
+}
+
+// ---------- the dashboard's audit log, read at most once every 10 seconds ----------
+
+const (
+	dashAuditTTL  = 10 * time.Second
+	dashAuditRows = 300
+)
+
+// dashAuditCache holds the newest entries of the dashboard's audit log for the logs page, its live stream and the
+// overview card. The live streams never wait for the database: they take what is here and, when it is old, start
+// one read in the background.
+type dashAuditCache struct {
+	mu   sync.Mutex
+	rows []store.AuditRow
+	at   time.Time
+	err  error
+	busy bool
+}
+
+func (s *Server) readDashAudit(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	rows, err := s.st.ListAudit(ctx, "", "", dashAuditRows)
+	if err != nil {
+		s.log.Error("logs: audit log", "err", err)
+	}
+	c := &s.daudit
+	c.mu.Lock()
+	if err == nil {
+		c.rows = rows
+	}
+	c.at, c.err, c.busy = s.now(), err, false
+	c.mu.Unlock()
+}
+
+// dashAudit gives the entries, and reads them first when they are older than 10 seconds.
+func (s *Server) dashAudit(ctx context.Context) ([]store.AuditRow, error) {
+	if s.st == nil {
+		return nil, nil
+	}
+	c := &s.daudit
+	c.mu.Lock()
+	fresh := !c.at.IsZero() && s.now().Sub(c.at) < dashAuditTTL
+	c.mu.Unlock()
+	if !fresh {
+		s.readDashAudit(ctx)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.rows, c.err
+}
+
+// lastDashAudit gives the entries that are in memory. When they are old, it starts one read in the background.
+func (s *Server) lastDashAudit() ([]store.AuditRow, error) {
+	if s.st == nil {
+		return nil, nil
+	}
+	c := &s.daudit
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.busy && (c.at.IsZero() || s.now().Sub(c.at) >= dashAuditTTL) {
+		c.busy = true
+		go s.readDashAudit(context.Background())
+	}
+	return c.rows, c.err
+}
+
+// staleDashAudit makes the next look read the audit log again: a person just wrote to it.
+func (s *Server) staleDashAudit() {
+	c := &s.daudit
+	c.mu.Lock()
+	c.at = time.Time{}
+	c.mu.Unlock()
+}
+
+// ---------- the page ----------
+
+// logsData is the data of the list part of the page, which the live stream draws again.
+func (s *Server) logsData(f logFilter, dash []store.AuditRow, dashErr error) map[string]any {
+	now := s.now()
+	all := mergeLogs(s.fleet.States(), dash, f, now)
+	entries := head(all, logLimit)
+	var empty string
+	switch {
+	case f.narrowed():
+		empty = "No entry matches the filter."
+	case f.Level == levelError:
+		empty = "No failed calls since the dashboard connected. A failed call has status 500 or more."
+	case f.Level == levelAudit:
+		empty = "No audit entries yet. The kernels and the dashboard write one for each change and sign-in."
+	default:
+		empty = "No entries yet. The list shows failed calls and audit entries. A failed call has status 500 or more."
+	}
+	foot := plural(len(entries), "entry", "entries") + ", newest first."
+	if len(all) > len(entries) {
+		foot = fmt.Sprintf("The newest %d of %d entries.", len(entries), len(all))
+	}
+	return map[string]any{"Entries": entries, "Hist": histOf(all, f, now), "Foot": foot, "Empty": empty,
+		"Filtered": f.narrowed() || f.Level != "", "AuditErr": dashErr != nil && f.Level != levelError && f.Source != srcCall && f.Source != srcKernel}
+}
+
+func (s *Server) logsPage(c *Ctx) {
+	f := logFilterOf(c.R.URL.Query())
+	dash, err := s.dashAudit(c.R.Context())
+	data := s.logsData(f, dash, err)
+	type chip struct {
+		Label, Href string
+		Current     bool
+	}
+	var levels []chip
+	for _, l := range []struct{ Key, Label string }{{"", "All"}, {levelError, "Errors"}, {levelAudit, "Audit"}} {
+		levels = append(levels, chip{l.Label, f.with("level", l.Key), f.Level == l.Key})
+	}
+	sources := map[string]string{srcCall: "Only failed calls.", srcKernel: "Only kernel audit events.", srcDashboard: "Only dashboard entries."}
+	data["Title"], data["F"], data["Levels"], data["Ranges"], data["Kernels"] = "Logs", f, levels, logRanges, s.kernelNames()
+	data["SourceNote"], data["NoSource"], data["NoOp"] = sources[f.Source], f.with("source", ""), f.with("op", "")
+	data["LiveQuery"] = f.values().Encode()
+	c.Render("logs", data)
+}
+
+func (s *Server) liveLogs(c *Ctx) {
+	f := logFilterOf(c.R.URL.Query())
+	c.live(func() string {
+		dash, err := s.lastDashAudit()
+		return c.fragmentHTML("logs", "logs_body", s.logsData(f, dash, err))
+	})
+}
+
+// latestLogs are the 5 newest entries, for the overview card. read says whether it may read the audit log (the
+// page) or takes what is in memory (the live stream).
+func (s *Server) latestLogs(ctx context.Context, read bool) []logEntry {
+	var dash []store.AuditRow
+	if read {
+		dash, _ = s.dashAudit(ctx)
+	} else {
+		dash, _ = s.lastDashAudit()
+	}
+	return head(mergeLogs(s.fleet.States(), dash, logFilter{}, s.now()), 5)
+}
+
+// ---------- the old addresses ----------
+
+// logsRedirect sends an old page to the logs page with the same filter: level, and the parts of the old query
+// that the logs page knows (from → to).
+func logsRedirect(level, source string, keep map[string]string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		v := url.Values{"level": {level}}
+		if source != "" {
+			v.Set("source", source)
+		}
+		for from, to := range keep {
+			if x := strings.TrimSpace(q.Get(from)); x != "" {
+				v.Set(to, x)
+			}
+		}
+		http.Redirect(w, r, "/logs?"+v.Encode(), http.StatusMovedPermanently)
+	}
+}

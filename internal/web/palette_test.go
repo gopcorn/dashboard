@@ -193,6 +193,18 @@ func TestFlashOnThePage(t *testing.T) {
 		t.Errorf("ok toast: %s", body[strings.Index(body, `<div class="toasts"`):])
 	}
 
+	// The Undo of a switch is a form: with no session (no CSRF token, no role) the page leaves it out.
+	body, _ = show(s.encodeFlash(flash{Text: "orders is off on k1.", Undo: &flashUndo{Feature: "orders", Kernels: []string{"k1"}, Back: "https://evil.example/"}}))
+	if !strings.Contains(body, `orders is off on k1.`) || strings.Contains(body, `toast-undo`) {
+		t.Error("a signed-out page has the Undo of a switch")
+	}
+	if u := s.decodeFlash(s.encodeFlash(flash{Text: "x", Undo: &flashUndo{Feature: "orders", Kernels: []string{"k1"}, Enabled: true, Back: "https://evil.example/"}})).Undo; u == nil || u.Back != "/features" || u.Body() != `{"enabled": true}` {
+		t.Errorf("the undo after the cookie: %+v", u)
+	}
+	if f := s.decodeFlash(s.encodeFlash(flash{Text: "x", Undo: &flashUndo{Feature: "orders"}})); f.Undo != nil {
+		t.Error("an undo with no kernel stays")
+	}
+
 	v := s.encodeFlash(flash{Text: "Removed the passkey."})
 	body, cookies = show(v[:len(v)-2] + "AA")
 	if strings.Contains(body, "data-toast") || len(cookies) != 1 || cookies[0].MaxAge >= 0 {
@@ -275,10 +287,10 @@ func TestPaletteSearchAndFlash(t *testing.T) {
 			t.Errorf("the viewer's list holds %q", no)
 		}
 	}
-	if !strings.Contains(strings.Join(g[groupPages], "|"), "History /history|Metrics /metrics|Version and config /data/info") {
-		t.Errorf("the pages do not list Metrics after History, as the rail does: %v", g[groupPages])
+	if !strings.Contains(strings.Join(g[groupPages], "|"), "Overview /|Metrics /metrics|Alerts /alerts|Features /features") {
+		t.Errorf("the pages do not follow the order of the navigation: %v", g[groupPages])
 	}
-	for grp, want := range map[string]string{groupPages: "Fleet /", groupKernels: "k1 /kernels/k1", groupFeatures: "shop /features?feature=shop"} {
+	for grp, want := range map[string]string{groupPages: "Overview /", groupKernels: "k1 /kernels/k1", groupFeatures: "shop /features?feature=shop"} {
 		if !strings.Contains(strings.Join(g[grp], "|"), want) {
 			t.Errorf("group %s has no %q: %v", grp, want, g[grp])
 		}
@@ -296,12 +308,12 @@ func TestPaletteSearchAndFlash(t *testing.T) {
 
 	items, _ = list(op)
 	acts := strings.Join(groups(items)[groupActions], "|")
-	for _, want := range []string{"/actions#feature-set", "Turn shop on or off /features?feature=shop", "Turn shop.buy on or off /operations/shop/buy"} {
+	for _, want := range []string{"Change the log level /settings/runtime#log-level", "Send events again /data/events#replay", "Turn shop on or off /features?feature=shop", "Turn shop.buy on or off /operations/shop/buy"} {
 		if !strings.Contains(acts, want) {
 			t.Errorf("an operator's actions have no %q", want)
 		}
 	}
-	for _, no := range []string{"/actions#limits", "/actions#token-revoke", "/actions#key-revoke"} {
+	for _, no := range []string{"/settings/runtime#limits", "/data/tokens", "/data/keys", "/act/", "/actions"} {
 		if strings.Contains(acts, no) {
 			t.Errorf("an operator gets the admin action %s", no)
 		}
@@ -310,7 +322,7 @@ func TestPaletteSearchAndFlash(t *testing.T) {
 		t.Error("an operator gets the users page")
 	}
 	items, _ = list(admin)
-	if g := groups(items); !strings.Contains(strings.Join(g[groupPages], "|"), "Users /users") || !strings.Contains(strings.Join(g[groupActions], "|"), "/actions#token-revoke") {
+	if g := groups(items); !strings.Contains(strings.Join(g[groupPages], "|"), "Users /users") || !strings.Contains(strings.Join(g[groupActions], "|"), "Revoke an admin token of the kernels /data/tokens") {
 		t.Error("an admin misses the users page or the admin actions")
 	}
 

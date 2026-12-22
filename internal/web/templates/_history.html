@@ -1,10 +1,11 @@
 {{/* history_card is the history of the numbers as a card: range chips, the kernel and feature selects,
      four charts and the admin changes of the range. Its data is a historyView (see history.go).
-     The history page shows it, and a page about one kernel can show it too (KernelFixed hides the kernel select). */}}
+     The overview shows it as its Traffic card, and a page about one kernel shows it too (KernelFixed hides the kernel select). */}}
 {{define "history_card"}}<section class="card history" aria-labelledby="history-title">
   <div class="card-head">
     <h2 id="history-title">{{.Scope}}</h2>
     <nav class="chips" aria-label="Range">{{range .Chips}}<a class="chip" href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>
+    {{with .MoreHref}}<a class="card-more" href="{{.}}">{{$.MoreLink}}</a>{{end}}
   </div>
   <form method="get" action="{{.Path}}" class="inline history-filters">
     <input type="hidden" name="range" value="{{.Range.Key}}">
@@ -13,30 +14,31 @@
     <button class="btn">Show</button>
   </form>
   {{if not .Enabled}}<div class="banner warn">{{template "icon" "info"}}<p>History is switched off. The setting <code>DASHBOARD_HISTORY=off</code> stops it. Live still works.</p></div>{{end}}
+  {{with .Notice}}<p class="hint">{{.}}</p>{{end}}
   {{if .HasData}}
   <div class="charts">{{range .Charts}}
-    <figure>
+    <figure{{if .Wide}} class="wide"{{end}}>
       <figcaption><b>{{.Title}}</b>{{if not .Note}} <span class="muted">now <span class="num">{{.Now}}</span> · highest <span class="num">{{.High}}</span></span>{{end}}</figcaption>
       {{if .Note}}<p class="chart-note">{{.Note}}</p>{{else}}{{.SVG}}{{end}}
     </figure>{{end}}
   </div>
   <ul class="legend" aria-label="Legend">
     <li><svg class="legend-key" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.5"/></svg>The newest value</li>
-    <li><svg class="legend-key mark" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><polygon points="2,13 14,13 8,3"/></svg>An admin change. The list under the charts names each one.</li>
+    <li><svg class="legend-key mark" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><polygon points="2,13 14,13 8,3"/></svg>An admin change. {{if .NoChangeList}}Point at the mark to see the change.{{else}}The list under the charts names each one.{{end}}</li>
   </ul>
   {{else}}
   <div class="empty"><p><b>No samples in this range yet.</b></p>
     <p>{{if eq .Range.Key "live"}}{{if .Feature}}Live for one feature reads the stored samples.{{if not .Enabled}} History is switched off, so there are none.{{end}}{{else}}Live shows the kernels that send numbers now.{{end}}{{else if not .Enabled}}History is switched off, so the dashboard stores no samples.{{else}}The dashboard stores the numbers while it runs. Choose another range, kernel or feature.{{end}}</p>
   </div>
   {{end}}
-  <section class="history-changes" aria-labelledby="history-changes-title">
+  {{if not .NoChangeList}}<section class="history-changes" aria-labelledby="history-changes-title">
     <h3 id="history-changes-title">Changes in this range</h3>
     {{if .ChangesErr}}<p class="err">The dashboard cannot read the audit log now.</p>
     {{else if .Changes}}<ol class="change-list">{{range .Changes}}
       <li><time class="num" datetime="{{iso .At}}">{{ts .At}} UTC</time><span><b>{{if .Actor}}{{.Actor}}{{else}}someone{{end}}</b> <span class="mono">{{.Action}}</span>{{if .Target}} <span class="muted">on</span> {{.Target}}{{end}}</span></li>{{end}}
     </ol>
-    {{if .MoreChanges}}<p class="hint">The list shows the newest {{len .Changes}}. <a href="/audit">See all changes</a></p>{{end}}
+    {{if .MoreChanges}}<p class="hint">The list shows the newest {{len .Changes}}. <a href="/logs?level=audit&amp;source=dashboard">See all changes</a></p>{{end}}
     {{else}}<p class="hint">No admin changes in this range.</p>{{end}}
-  </section>
-  <div class="card-foot">{{.Step}} {{if eq .Range.Key "live"}}{{if .Feature}}Live for one feature reads the stored samples of the last 2 minutes.{{else}}Live comes from the memory of the dashboard. Reload the page to see new points.{{end}}{{else}}The dashboard keeps one sample a second for 1 hour, then one-minute means for {{.Days}} days.{{end}} The charts add up the kernels and features that you choose. Times are in UTC.</div>
+  </section>{{end}}
+  <details class="howto card-foot"><summary>How to read this<span class="sr-only">: charts</span></summary><div>{{.Step}} {{if eq .Range.Key "live"}}{{if .Feature}}Live for one feature reads the stored samples of the last 2 minutes.{{else}}Live comes from the memory of the dashboard. Reload the page to see new points.{{end}}{{else}}The dashboard keeps one sample a second for 1 hour, then one-minute means for {{.Days}} days.{{end}} The charts add up the kernels and features that you choose. Times are in UTC.</div></details>
 </section>{{end}}

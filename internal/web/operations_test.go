@@ -19,6 +19,7 @@ import (
 
 	"github.com/gopcorn/dashboard/internal/config"
 	"github.com/gopcorn/dashboard/internal/fleet"
+	"github.com/gopcorn/dashboard/internal/store"
 )
 
 // The files in testdata/ops are real answers of a scratch kernel (3 features, 10 operations) under mixed traffic.
@@ -230,7 +231,7 @@ func TestOpsTableTemplate(t *testing.T) {
 	for _, want := range []string{
 		`hx-get="/fragments/operations?dir=desc&amp;kernel=eu-1&amp;sort=errors" hx-trigger="every 10s" hx-swap="outerHTML"`,
 		`<th scope="col" class="num" aria-sort="descending"><a class="sort" href="/operations?dir=asc&amp;kernel=eu-1&amp;sort=errors">Error rate<span aria-hidden="true"> ▼</span></a></th>`,
-		`<a class="op-link mono" href="/operations/shop/buy?kernel=eu-1"><span class="op-feature">shop.</span>buy</a>`,
+		`<a class="op-link mono" href="/operations?dir=desc&amp;kernel=eu-1&amp;op=shop.buy&amp;sort=errors"><span class="op-feature">shop.</span>buy</a>`,
 		`<span class="pill">user</span> <span class="small muted">by policy</span>`,
 		`<span aria-hidden="true">≤ </span><span class="sr-only">up to </span>2.5 s`,
 		`<rect class="bar-fill bad" width="14.78" height="6" rx="3"/></svg><span>23.1 %</span>`,
@@ -474,18 +475,18 @@ func TestOperationsPages(t *testing.T) {
 
 	// The list: the first connected kernel, every operation, no _unmatched, the rail marks Operations.
 	body := page(viewer, "/operations", 200, `<a href="/operations" aria-current="page">`, `<option value="k1" selected>k1</option>`,
-		`Operations of <a href="/kernels/k1">k1</a>`, `10 operations`, `href="/operations/shop/buy?kernel=k1"`,
-		`hx-get="/fragments/operations?dir=asc&amp;kernel=k1&amp;sort=name"`, `14 calls named no operation`, `<span>Run</span><span aria-hidden="true">›</span>`)
+		`Operations of <a href="/kernels/k1">k1</a>`, `10 operations`, `href="/operations?dir=asc&amp;kernel=k1&amp;op=shop.buy&amp;sort=name"`,
+		`hx-get="/fragments/operations?dir=asc&amp;kernel=k1&amp;sort=name"`, `14 calls named no operation`, `<nav class="crumbs" aria-label="Breadcrumb"><span aria-current="page">Operations</span></nav>`)
 	if strings.Contains(body, unmatchedKey) {
 		t.Error("the list shows _unmatched")
 	}
 	// Sorted by errors, then filtered and searched: all on the server.
 	body = page(viewer, "/operations?kernel=k1&sort=errors&dir=desc", 200, `aria-sort="descending"`)
-	if i, j := strings.Index(body, `href="/operations/shop/refund?`), strings.Index(body, `href="/operations/shop/buy?`); i < 0 || j < 0 || i > j {
+	if i, j := strings.Index(body, `op=shop.refund&amp;`), strings.Index(body, `op=shop.buy&amp;`); i < 0 || j < 0 || i > j {
 		t.Error("sorted by errors: shop.refund does not come before shop.buy")
 	}
 	body = page(viewer, "/operations?kernel=k1&feature=shop&q=re", 200, `2 of 10 operations`, `<option value="shop" selected>shop</option>`, `Clear the filter`)
-	if strings.Contains(body, `href="/operations/shop/buy?`) || !strings.Contains(body, `href="/operations/shop/report?`) {
+	if strings.Contains(body, `op=shop.buy&amp;`) || !strings.Contains(body, `op=shop.report&amp;`) {
 		t.Error("the filter shows the wrong rows")
 	}
 	page(viewer, "/fragments/operations?kernel=k1&sort=calls", 200, `<section class="card ops-table" id="ops-table"`, `aria-sort="descending"`)
@@ -539,7 +540,8 @@ func TestOperationsPages(t *testing.T) {
 	body = page(op, "/operations/shop/buy?kernel=k1", 200, `<form method="post" action="/act/operation-set" class="op-switch-form">`,
 		`<input type="hidden" name="p_feature" value="shop">`, `<input type="hidden" name="p_op" value="buy">`, `<input type="hidden" name="kernels" value="k1">`,
 		`<input type="hidden" name="from" value="operation">`, `name="csrf" value="`+csrf+`"`, `The change goes to k1 only, with your name.`)
-	details, confirm, closeDetails := strings.Index(body, `<details class="confirm">`), strings.Index(body, `>Confirm turn off</button>`), strings.Index(body, `</details>`)
+	details, confirm, closeDetails := strings.Index(body, `<details class="confirm">`), strings.Index(body, `>Confirm turn off</button>`), -1
+	closeDetails = details + strings.Index(body[max(details, 0):], `</details>`) // the first one after it: the account menu of the rail comes before
 	if details < 0 || !(details < confirm && confirm < closeDetails) {
 		t.Error("Confirm turn off is not inside the details")
 	}
@@ -571,5 +573,312 @@ func TestOperationsPages(t *testing.T) {
 	}
 	if rows, err := st.ListAudit(ctx, "olga", "act.operation-set", 5); err != nil || len(rows) != 1 || rows[0].Target != "/admin/operations/shop/buy" {
 		t.Errorf("audit: %v %+v", err, rows)
+	}
+}
+
+// The access chips filter the rows by the access after the policy. Each chip, the sort links and the drawer keep
+// the other parts of the view. A view read from a URL keeps only known values.
+func TestOpsAccessChipsAndViews(t *testing.T) {
+	cat, met := opsFixtures(t)
+	for access, want := range map[string]string{
+		"":         "orders.hook,orders.list,orders.place,shop.browse,shop.buy,shop.refund,shop.report,wallet.balance,wallet.credit,wallet.debit",
+		"user":     "orders.list,shop.refund,wallet.balance,wallet.credit", // orders.list: the policy raised it
+		"internal": "wallet.debit",
+		"admin":    "",
+	} {
+		l := buildOpsList(cat, met, "", "", "", "")
+		l.filterAccess(access)
+		if got := rowNames(l); got != want || l.Total != 10 {
+			t.Errorf("access %q: %q (total %d), want %q", access, got, l.Total, want)
+		}
+	}
+
+	l := opsList{Kernel: "k1", Feature: "shop", Q: "re", Access: "user", Sort: "calls", Dir: "desc", Sel: "shop.buy", Tab: "callers"}
+	chips := l.AccessChips()
+	if len(chips) != 5 || chips[0].Label != "All" || chips[2].Label != "user" || !chips[2].Current || chips[0].Current {
+		t.Fatalf("chips %+v", chips)
+	}
+	if got := chips[0].Href; got != "/operations?dir=desc&feature=shop&kernel=k1&op=shop.buy&q=re&sort=calls&tab=callers" {
+		t.Errorf("chip All: %s", got)
+	}
+	if got := chips[3].Href; got != "/operations?access=internal&dir=desc&feature=shop&kernel=k1&op=shop.buy&q=re&sort=calls&tab=callers" {
+		t.Errorf("chip internal: %s", got)
+	}
+	if got := l.SortURL("p95"); got != "/operations?access=user&dir=desc&feature=shop&kernel=k1&op=shop.buy&q=re&sort=p95&tab=callers" {
+		t.Errorf("sort: %s", got)
+	}
+	if got := l.OpenURL("wallet", "debit"); got != "/operations?access=user&dir=desc&feature=shop&kernel=k1&op=wallet.debit&q=re&sort=calls&tab=callers" {
+		t.Errorf("open: %s", got)
+	}
+	if got := l.CloseURL(); got != "/operations?access=user&dir=desc&feature=shop&kernel=k1&q=re&sort=calls" {
+		t.Errorf("close: %s", got)
+	}
+	if got := l.ClearURL(); got != "/operations?dir=desc&kernel=k1&op=shop.buy&sort=calls&tab=callers" {
+		t.Errorf("clear: %s", got)
+	}
+	if got := l.FragmentURL(); got != "/fragments/operations?access=user&dir=desc&feature=shop&kernel=k1&op=shop.buy&q=re&sort=calls&tab=callers" {
+		t.Errorf("fragment: %s", got)
+	}
+
+	for in, want := range map[string]string{
+		"/operations?kernel=k1&op=shop.buy&tab=failures&access=user": "/operations?access=user&kernel=k1&op=shop.buy&tab=failures",
+		"/operations?op=shop.buy&tab=checks":                         "/operations?op=shop.buy", // the first tab is not in the URL
+		"/operations?tab=callers&access=root&sort=evil&dir=up&x=1":   "/operations",             // no drawer: no tab
+		"/operations?q=" + strings.Repeat("a", 201):                  "/operations",
+		"https://evil.example/operations":                            "/operations",
+		"//evil.example/operations":                                  "/operations",
+		"/features?feature=shop":                                     "/operations",
+	} {
+		if got := safeOpsBack(in); got != want {
+			t.Errorf("safeOpsBack(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// The undo of the switch of an operation survives the signed cookie with its operation, and its view is always a
+// view of the operations list. The undo of a feature still goes back to the features page.
+func TestOperationUndoFlash(t *testing.T) {
+	s := flashServer(t, true)
+	f := s.decodeFlash(s.encodeFlash(flash{Text: "shop.buy is off on k1.", Undo: &flashUndo{Feature: "shop", Op: "buy", Kernels: []string{"k1"}, Enabled: true, Back: "/operations?kernel=k1&op=shop.buy&evil=1"}}))
+	if f == nil || f.Undo == nil || f.Undo.Feature != "shop" || f.Undo.Op != "buy" || f.Undo.Back != "/operations?kernel=k1&op=shop.buy" || f.Undo.Body() != `{"enabled": true}` {
+		t.Fatalf("the undo after the cookie: %+v", f)
+	}
+	for _, back := range []string{"https://evil.example/operations", "/features?feature=shop"} {
+		if u := s.decodeFlash(s.encodeFlash(flash{Text: "x", Undo: &flashUndo{Feature: "shop", Op: "buy", Kernels: []string{"k1"}, Back: back}})).Undo; u == nil || u.Back != "/operations" {
+			t.Errorf("back %q: %+v", back, u)
+		}
+	}
+	if u := s.decodeFlash(s.encodeFlash(flash{Text: "x", Undo: &flashUndo{Feature: "shop", Op: strings.Repeat("o", 201), Kernels: []string{"k1"}}})).Undo; u != nil {
+		t.Error("an undo with a long operation name stays")
+	}
+	if u := s.decodeFlash(s.encodeFlash(flash{Text: "x", Undo: &flashUndo{Feature: "orders", Kernels: []string{"k1"}, Back: "/operations"}})).Undo; u == nil || u.Op != "" || u.Back != "/features" {
+		t.Errorf("the undo of a feature: %+v", u)
+	}
+}
+
+// opsServer is a dashboard with one fake kernel k1 that serves the captured answers, once its stream connected.
+func opsServer(t *testing.T) (*httptest.Server, *store.Store, *opsKernel) {
+	t.Helper()
+	k := newOpsKernel(t, "k1", false)
+	fl := fleet.NewFleet(nil)
+	n, err := fleet.New(fleet.Options{Name: "k1", URL: k.URL, Token: "tok", Insecure: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fl.Add(n)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go fl.Run(ctx)
+	ts, st := testServerWith(t, fl)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && !n.State().Connected {
+		time.Sleep(20 * time.Millisecond)
+	}
+	return ts, st, k
+}
+
+// The switch in each row: an operator or an admin gets a small form, a viewer the state. A switch goes to its kernel
+// as operation-set, comes back to the same view (filters and drawer) and leaves a toast with an Undo for that
+// operation. A viewer never gets the Undo. A switch sends on or off only.
+func TestOperationsListSwitch(t *testing.T) {
+	ts, st, k := opsServer(t)
+	op, csrf := signIn(t, ts, st, "olga", RoleOperator)
+	admin, acsrf := signIn(t, ts, st, "ada", RoleAdmin)
+	viewer, vcsrf := signIn(t, ts, st, "vera", RoleViewer)
+
+	view := "/operations?access=public&kernel=k1&op=shop.buy&tab=callers"
+	back := "/operations?access=public&amp;dir=asc&amp;kernel=k1&amp;op=shop.buy&amp;sort=name&amp;tab=callers"
+	for who, c := range map[string]*http.Client{"operator": op, "admin": admin} {
+		token := csrf
+		if who == "admin" {
+			token = acsrf
+		}
+		_, page := get(c, ts.URL, view)
+		want := `<form method="post" action="/act/operation-set" class="tgl-form"><input type="hidden" name="csrf" value="` + token + `"><input type="hidden" name="p_feature" value="shop"><input type="hidden" name="p_op" value="buy"><input type="hidden" name="kernels" value="k1"><input type="hidden" name="from" value="toggle"><input type="hidden" name="back" value="` + back + `"><button type="submit" class="tgl" name="body" value='{"enabled": false}' aria-pressed="true" aria-label="Turn shop.buy off on k1"></button></form>`
+		if !strings.Contains(page, want) {
+			t.Errorf("the %s has no switch for shop.buy", who)
+		}
+	}
+	_, vpage := get(viewer, ts.URL, view)
+	if strings.Contains(vpage, `tgl-form`) || strings.Contains(vpage, `class="tgl"`) || !strings.Contains(vpage, `<div class="cell-pills"><span class="pill ok">on</span></div>`) {
+		t.Error("a viewer has a switch in the list, or no state")
+	}
+	// The fragment of the table draws the same switches, with the same view.
+	if _, frag := get(op, ts.URL, "/fragments/operations?access=public&kernel=k1&op=shop.buy&tab=callers"); !strings.Contains(frag, `name="back" value="`+back+`"`) || !strings.Contains(frag, `<tr class="selected">`) {
+		t.Error("the fragment lost the switch, the view or the selected row")
+	}
+	if _, frag := get(viewer, ts.URL, "/fragments/operations?kernel=k1"); strings.Contains(frag, `tgl-form`) {
+		t.Error("the fragment has a switch for a viewer")
+	}
+
+	toggle := url.Values{"p_feature": {"shop"}, "p_op": {"buy"}, "kernels": {"k1"}, "from": {"toggle"}, "back": {view}, "body": {`{"enabled": false}`}}
+	if res := post(viewer, ts.URL, "/act/operation-set", withCSRF(toggle, vcsrf)); res.StatusCode != 403 {
+		t.Errorf("a viewer used a switch: %d", res.StatusCode)
+	}
+	if res := post(op, ts.URL, "/act/operation-set", toggle); res.StatusCode != 403 {
+		t.Errorf("a switch without csrf: %d", res.StatusCode)
+	}
+	for _, body := range []string{`{"enabled": false, "percent": 5}`, `{"percent": 5}`, `{"enabled": "no"}`, `{"enabled": 0}`} {
+		bad := withCSRF(toggle, csrf)
+		bad["body"] = []string{body}
+		if res := post(op, ts.URL, "/act/operation-set", bad); res.StatusCode != 400 {
+			t.Errorf("a switch with %s: %d, want 400", body, res.StatusCode)
+		}
+	}
+	if len(k.changes()) != 0 {
+		t.Fatal("the kernel got a change that the dashboard refused")
+	}
+
+	// The operator turns shop.buy off: k1 hears of it, and the page comes back to the same view, drawer and all.
+	res := post(op, ts.URL, "/act/operation-set", withCSRF(toggle, csrf))
+	want := "/operations?access=public&kernel=k1&op=shop.buy&tab=callers"
+	if res.StatusCode != 303 || res.Header.Get("Location") != want {
+		t.Fatalf("switch: %d to %q, want 303 to %s", res.StatusCode, res.Header.Get("Location"), want)
+	}
+	if got := k.changes(); len(got) != 1 || got[0] != `olga /admin/operations/shop/buy {"enabled": false}` {
+		t.Errorf("k1 got %q", got)
+	}
+	var flashC *http.Cookie
+	for _, c := range res.Cookies() {
+		if c.Name == "flash" {
+			flashC = c
+		}
+	}
+	_, page := get(op, ts.URL, res.Header.Get("Location"))
+	for _, w := range []string{
+		`Done:</span> shop.buy is off on k1.</p><form method="post" action="/act/operation-set" class="toast-undo"><input type="hidden" name="csrf" value="` + csrf + `"><input type="hidden" name="p_feature" value="shop"><input type="hidden" name="p_op" value="buy"><input type="hidden" name="kernels" value="k1"><input type="hidden" name="from" value="toggle"><input type="hidden" name="back" value="/operations?access=public&amp;kernel=k1&amp;op=shop.buy&amp;tab=callers"><button type="submit" class="toast-undo-btn" name="body" value="{&#34;enabled&#34;: true}">Undo</button></form>`,
+		`<h2 id="panel-title" class="mono">shop.buy</h2>`, `<a href="/operations?access=public&amp;dir=asc&amp;kernel=k1&amp;op=shop.buy&amp;sort=name&amp;tab=callers" aria-current="true">Callers</a>`,
+	} {
+		if !strings.Contains(page, w) {
+			t.Errorf("after the switch the page has no %s", w)
+		}
+	}
+	if rows, err := st.ListAudit(context.Background(), "olga", "act.operation-set", 5); err != nil || len(rows) != 1 || rows[0].Target != "/admin/operations/shop/buy" {
+		t.Errorf("audit: %v %+v", err, rows)
+	}
+
+	// The same signed cookie on the page of a viewer: the toast, with no Undo.
+	if flashC == nil {
+		t.Fatal("the switch left no flash cookie")
+	}
+	u, _ := url.Parse(ts.URL)
+	viewer.Jar.SetCookies(u, []*http.Cookie{{Name: "flash", Value: flashC.Value, Path: "/"}})
+	_, vpage = get(viewer, ts.URL, want)
+	if !strings.Contains(vpage, `shop.buy is off on k1.`) || strings.Contains(vpage, `toast-undo`) {
+		t.Error("a viewer got no toast, or got the Undo")
+	}
+
+	// The Undo posts the same way and turns it on again.
+	undo := url.Values{"p_feature": {"shop"}, "p_op": {"buy"}, "kernels": {"k1"}, "from": {"toggle"}, "back": {want}, "body": {`{"enabled": true}`}}
+	if res := post(op, ts.URL, "/act/operation-set", withCSRF(undo, csrf)); res.StatusCode != 303 || res.Header.Get("Location") != want {
+		t.Errorf("undo: %d to %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	if got := k.changes(); len(got) != 2 || got[1] != `olga /admin/operations/shop/buy {"enabled": true}` {
+		t.Errorf("k1 got %q", got)
+	}
+	// A back that is not a view of the list goes to /operations.
+	undo["back"] = []string{"https://evil.example/operations"}
+	if res := post(admin, ts.URL, "/act/operation-set", withCSRF(undo, acsrf)); res.StatusCode != 303 || res.Header.Get("Location") != "/operations" {
+		t.Errorf("a foreign back: %d to %q", res.StatusCode, res.Header.Get("Location"))
+	}
+}
+
+// The drawer of an operation on the list page: a head, four numbers, and three tabs with the data of the kernel.
+// Each tab reads only what it shows. The page of the operation still works and links to the list.
+func TestOperationsDrawer(t *testing.T) {
+	ts, st, k := opsServer(t)
+	op, csrf := signIn(t, ts, st, "olga", RoleOperator)
+	viewer, _ := signIn(t, ts, st, "vera", RoleViewer)
+
+	page := func(c *http.Client, path string, wants ...string) string {
+		t.Helper()
+		res, body := get(c, ts.URL, path)
+		if res.StatusCode != 200 {
+			t.Errorf("%s: %d", path, res.StatusCode)
+		}
+		d := drawerOf(body)
+		for _, w := range wants {
+			if !strings.Contains(d, w) {
+				t.Errorf("the drawer of %s has no %s", path, w)
+			}
+		}
+		if strings.Contains(body, ` style=`) {
+			t.Errorf("%s has a style attribute", path)
+		}
+		return body
+	}
+
+	// Checks: the switch for an operator, the checks, the order of the checks folded away, no compare strip.
+	body := page(op, "/operations?kernel=k1&op=shop.report",
+		`<h2 id="panel-title" class="mono">shop.report</h2><span class="pill">public</span><span class="pill ok">on</span>`,
+		`Feature <a href="/features?feature=shop">shop</a> · k1`, `<a class="drawer-close" href="/operations?dir=asc&amp;kernel=k1&amp;sort=name">`,
+		`<span class="label">Slowest</span><span class="value">2.00 s</span>`, `<span class="label">p95</span><span class="value"><span aria-hidden="true">≤ </span><span class="sr-only">up to </span>2.5 s</span>`,
+		`<a href="/operations?dir=asc&amp;kernel=k1&amp;op=shop.report&amp;sort=name" aria-current="true">Checks</a>`,
+		`<input type="hidden" name="back" value="/operations?dir=asc&amp;kernel=k1&amp;op=shop.report&amp;sort=name"><button type="submit" class="tgl" name="body" value='{"enabled": false}' aria-pressed="true" aria-label="Turn shop.report off on k1"></button>`,
+		`name="csrf" value="`+csrf+`"`, `Turn off this operation only.`,
+		`2000 ms. The timeout is the same for every operation of the kernel.`, `<summary>How to read this<span class="sr-only">: checks</span></summary>`,
+		`<a class="small" href="/operations/shop/report?kernel=k1">Open the full page</a>`)
+	if strings.Contains(body, `Compare kernels`) || !strings.Contains(body, `<div class="features-layout with-panel">`) || !strings.Contains(body, `<tr class="selected">`) {
+		t.Error("the list with a drawer has the compare strip, or no layout with the panel, or no selected row")
+	}
+	if n := k.count("/admin/failures?feature=shop&limit=20&op=report"); n != 0 {
+		t.Errorf("the Checks tab read the failures %d times", n)
+	}
+	// A viewer: the state, no switch.
+	body = page(viewer, "/operations?kernel=k1&op=shop.report", `Your role cannot switch it. An operator or an admin can.`)
+	if d := drawerOf(body); strings.Contains(d, `<form`) {
+		t.Error("a viewer has a form in the drawer")
+	}
+
+	// Callers: who calls it, the link to all calls, the responses by status, the refusals.
+	page(viewer, "/operations?kernel=k1&op=orders.place&tab=callers",
+		`aria-current="true">Callers</a>`, `<td class="mono">shop</td><td class="num">348</td><td class="num">0</td><td class="num">16</td><td class="num">11 ms</td>`,
+		`<a href="/data/calls">All calls between features</a>`, `Responses by status`, `Refused by the kernel`)
+	page(viewer, "/operations?kernel=k1&op=shop.refund&tab=callers", `<span class="mono">401 unauthorized</span>`, `<td>sign-in</td>`,
+		`No other feature called this operation since the kernel started.`)
+
+	// Failures: the failures of this operation only, and the link to all of them.
+	page(viewer, "/operations?kernel=k1&op=shop.report&tab=failures", `aria-current="true">Failures</a>`,
+		`<td class="mono">504</td><td class="mono">timeout</td>`, `<a href="/logs?level=error&amp;kernel=k1&amp;feature=shop">All failures of shop</a>`)
+	if n := k.count("/admin/calls"); n != 1 {
+		t.Errorf("the kernel got %d asks for its calls, want 1 (the Callers tab, then the cache)", n)
+	}
+
+	// An operation that the kernel does not have: a message, no drawer, and the kernel never hears the name.
+	body = page(viewer, "/operations?kernel=k1&op=shop.nope")
+	if drawerOf(body) != "" || !strings.Contains(body, `k1 has no operation shop.nope. <a href="/operations?dir=asc&amp;kernel=k1&amp;sort=name">Show the list</a>`) {
+		t.Error("a made-up operation has a drawer or no message")
+	}
+	if n := k.count("/admin/failures?feature=shop&limit=20&op=nope"); n != 0 {
+		t.Errorf("the kernel got %d asks for a made-up operation", n)
+	}
+
+	// The access chips: links that keep the other filters and the drawer.
+	body = page(viewer, "/operations?kernel=k1&q=wallet&op=wallet.debit&access=internal")
+	for _, w := range []string{
+		`<nav class="chips access-chips" aria-label="Filter by access"><a href="/operations?dir=asc&amp;kernel=k1&amp;op=wallet.debit&amp;q=wallet&amp;sort=name">All</a>`,
+		`<a href="/operations?access=internal&amp;dir=asc&amp;kernel=k1&amp;op=wallet.debit&amp;q=wallet&amp;sort=name" aria-current="true">internal</a>`,
+		`<input type="hidden" name="access" value="internal"><input type="hidden" name="op" value="wallet.debit">`,
+		`1 of 10 operations`, `Clear the filter`,
+	} {
+		if !strings.Contains(body, w) {
+			t.Errorf("the chips view has no %s", w)
+		}
+	}
+	if strings.Contains(body, `op=wallet.balance&amp;`) {
+		t.Error("the chip internal kept wallet.balance")
+	}
+	page(viewer, "/operations?kernel=k1&access=admin")
+	if _, b := get(viewer, ts.URL, "/operations?kernel=k1&access=admin"); !strings.Contains(b, `No operation matches the filter.`) {
+		t.Error("no admin operation: no empty state")
+	}
+
+	// The page of the operation keeps working, with the compare strip and a link to the drawer in the list.
+	body = page(viewer, "/operations/shop/buy?kernel=k1")
+	for _, w := range []string{`<h1 id="op-title" class="mono">shop.buy</h1>`, `Compare kernels`, `<a href="/operations?kernel=k1&amp;op=shop.buy">Open in the list</a>`,
+		`<h2 id="checks-title">Checks</h2>`, `<h2 id="callers-title">Who calls it</h2>`, `hx-get="/fragments/operations/shop/buy?kernel=k1"`} {
+		if !strings.Contains(body, w) {
+			t.Errorf("the page of shop.buy has no %s", w)
+		}
 	}
 }

@@ -26,7 +26,7 @@
 
 <section class="card table-card" aria-labelledby="rules-title">
   <div class="card-head"><h2 id="rules-title">All rules</h2></div>
-{{if .RuleNames}}  <div class="scroll"><table><thead><tr><th scope="col">Kernel</th><th scope="col">Rule</th><th scope="col">State</th><th scope="col">Watches</th><th scope="col" class="num">Value</th><th scope="col" class="num">Limit</th><th scope="col">Since (UTC)</th></tr></thead><tbody>
+{{if .RuleNames}}  <div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the rules"><table><thead><tr><th scope="col">Kernel</th><th scope="col">Rule</th><th scope="col">State</th><th scope="col">Watches</th><th scope="col" class="num">Value</th><th scope="col" class="num">Limit</th><th scope="col">Since (UTC)</th></tr></thead><tbody>
 {{range .Rows}}{{if ne .State "unreachable"}}<tr>
 <td><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a></td>
 <td class="nowrap"><b>{{.Rule.Name}}</b></td>
@@ -40,7 +40,7 @@
 
 <section class="card table-card" aria-labelledby="silences-title">
   <div class="card-head"><h2 id="silences-title">Silences <span class="muted small">{{len .Silences}}</span></h2></div>
-{{if .Silences}}  <div class="scroll"><table><thead><tr><th scope="col">Kernel</th><th scope="col">Rule</th><th scope="col">Until (UTC)</th><th scope="col">By</th><th scope="col">Reason</th>{{if $op}}<th scope="col"><span class="sr-only">Remove</span></th>{{end}}</tr></thead><tbody>
+{{if .Silences}}  <div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the silences"><table><thead><tr><th scope="col">Kernel</th><th scope="col">Rule</th><th scope="col">Until (UTC)</th><th scope="col">By</th><th scope="col">Reason</th>{{if $op}}<th scope="col"><span class="sr-only">Remove</span></th>{{end}}</tr></thead><tbody>
 {{range .Silences}}<tr><td><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a></td><td class="nowrap"><b>{{.Rule}}</b></td><td class="nowrap">{{ts .Until}}</td><td>{{.By}}</td><td class="wrap">{{or .Reason "–"}}</td>{{if $op}}<td class="actions"><form method="post" action="/alerts/silence/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link">Remove<span class="sr-only"> the silence of {{.Rule}} on {{.Kernel}}</span></button></form></td>{{end}}</tr>{{end}}</tbody></table></div>
 {{else}}  <p class="empty">No silences now.</p>{{end}}
   <p class="card-foot">A silence hides the alert in this dashboard only. The kernel still fires the alert and still calls its webhook.</p>
@@ -48,7 +48,7 @@
 
 <section class="card table-card" aria-labelledby="history-title">
   <div class="card-head"><h2 id="history-title">History</h2></div>
-{{if .History}}  <div class="scroll"><table><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Kernel</th><th scope="col">Rule</th><th scope="col">Change</th><th scope="col">Watches</th><th scope="col" class="num">Value</th></tr></thead><tbody>
+{{if .History}}  <div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the alert history"><table><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Kernel</th><th scope="col">Rule</th><th scope="col">Change</th><th scope="col">Watches</th><th scope="col" class="num">Value</th></tr></thead><tbody>
 {{range .History}}<tr><td class="nowrap">{{ts .Time}}</td><td><a href="/kernels/{{.Kernel}}">{{.Kernel}}</a></td><td><b>{{.Rule}}</b></td><td>{{if eq .State "firing"}}<span class="pill bad">fired</span>{{else if eq .State "resolved"}}<span class="pill ok">ended</span>{{else}}<span class="pill off">{{.State}}</span>{{end}}</td><td class="mono">{{.Metric}}</td><td class="num">{{.Value}}</td></tr>{{end}}</tbody></table></div>
   <p class="card-foot">The history comes from the audit log of each kernel: the newest 30 changes.</p>
 {{else}}  <p class="empty">No rule fired or ended in the audit log of the kernels.</p>{{end}}

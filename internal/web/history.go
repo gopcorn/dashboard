@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"math"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -293,6 +294,7 @@ type historyChart struct {
 	Now, High string
 	Note      string // instead of the chart, when the numbers do not exist for this scope
 	SVG       template.HTML
+	Wide      bool // the chart takes the full width of the card
 }
 
 // rangeChip is one link of the range chips.
@@ -321,6 +323,14 @@ type historyView struct {
 	Changes     []store.AuditRow
 	MoreChanges bool
 	ChangesErr  bool
+
+	// For the overview.
+	MoreHref, MoreLink string // a link in the head of the card, "" for none
+	NoChangeList       bool   // another card lists the changes: the card shows only their marks
+	Notice             string // one sentence above the charts, "" for none
+
+	from, to time.Time   // the range that the charts show
+	marks    []chartMark // the changes on the time axis
 }
 
 // historyScope is the title of the card.
@@ -416,6 +426,7 @@ func (s *Server) historyView(ctx context.Context, q url.Values, path, fixedKerne
 	}
 	v.Changes = rows
 
+	v.from, v.to = from, now
 	if len(pts) == 0 {
 		return v, nil
 	}
@@ -440,6 +451,7 @@ func (s *Server) historyView(ctx context.Context, q url.Values, path, fixedKerne
 		}
 		marks = append(marks, chartMark{X: frac(r.At), Title: r.At.UTC().Format("15:04:05") + " UTC: " + what})
 	}
+	v.marks = marks
 	labels := timeLabels(from, now, rng.Res == 0)
 	lastAt := pts[len(pts)-1].T.UTC().Format("15:04:05")
 	changes := ""
@@ -493,12 +505,12 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-func (s *Server) historyPage(c *Ctx) {
-	v, err := s.historyView(c.R.Context(), c.R.URL.Query(), "/history", "")
-	if err != nil {
-		s.log.Error("history", "err", err)
-		c.Error(500, "Could not read the history.")
-		return
+// historyRedirect sends the old history page to the overview, which has the same charts. The query (range,
+// kernel, feature) stays.
+func historyRedirect(w http.ResponseWriter, r *http.Request) {
+	to := "/"
+	if q := r.URL.RawQuery; q != "" {
+		to += "?" + q
 	}
-	c.Render("history", map[string]any{"Title": "History", "H": v})
+	http.Redirect(w, r, to, http.StatusMovedPermanently)
 }

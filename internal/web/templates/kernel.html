@@ -60,7 +60,7 @@
 <div class="kernel-lower" id="kernel-lower"{{if .OOB}} hx-swap-oob="true"{{end}}>
 <section class="card kernel-features" aria-labelledby="features-title">
   <div class="card-head"><h2 id="features-title">Features</h2>{{with .Features}}<span class="muted small">{{$.V.Row.FeaturesOn}} of {{len .}} on</span>{{end}}</div>
-{{if .Features}}<div class="scroll"><table>
+{{if .Features}}<div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the features"><table>
 <thead><tr><th scope="col">Feature</th><th scope="col">State</th><th scope="col">Circuit</th><th scope="col" class="num">Calls/s</th><th scope="col" class="num">4xx/s</th><th scope="col" class="num">5xx/s</th><th scope="col" class="num">Total calls</th><th scope="col"><span class="sr-only">History</span></th></tr></thead>
 <tbody>{{range .Features}}
 <tr>
@@ -71,20 +71,20 @@
   <td class="num">{{rate .Rate.C4}}</td>
   <td class="num{{if gt .Rate.C5 0.0}} badtext{{end}}">{{rate .Rate.C5}}</td>
   <td class="num">{{num .T.Calls}}</td>
-  <td class="link-cell"><a href="/history?kernel={{$.Name}}&amp;feature={{.T.Name}}&amp;range=1h">History<span class="sr-only"> of {{.T.Name}}</span></a></td>
+  <td class="link-cell"><a href="/?kernel={{$.Name}}&amp;feature={{.T.Name}}&amp;range=1h">History<span class="sr-only"> of {{.T.Name}}</span></a></td>
 </tr>{{end}}
 </tbody></table></div>
 {{else}}<p class="empty">This kernel sends no features. A kernel sends its features once it runs.</p>{{end}}
 </section>
 <section class="card kernel-failures" aria-labelledby="failures-title">
-  <div class="card-head"><h2 id="failures-title">Latest failed calls</h2><a href="/failures?kernel={{$.Name}}">All failures</a></div>
-{{if .Failures}}<div class="scroll"><table><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Operation</th><th scope="col" class="num">Status</th><th scope="col">Code</th><th scope="col" class="num">Took</th><th scope="col">Caller</th><th scope="col">Request</th></tr></thead><tbody>
+  <div class="card-head"><h2 id="failures-title">Latest failed calls</h2><a href="/logs?level=error&amp;kernel={{$.Name}}">All failures</a></div>
+{{if .Failures}}<div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the failed calls"><table><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Operation</th><th scope="col" class="num">Status</th><th scope="col">Code</th><th scope="col" class="num">Took</th><th scope="col">Caller</th><th scope="col">Request</th></tr></thead><tbody>
 {{range .Failures}}<tr><td>{{ts .Time}}</td><td>{{.Feature}}.{{.Op}}</td><td class="num badtext">{{.Status}}</td><td>{{.Code}}</td><td class="num">{{ms .DurationMs}}</td><td>{{.Caller}}</td><td><code>{{.RequestID}}</code></td></tr>{{end}}</tbody></table></div>
 {{else}}<p class="empty">No failed calls since the dashboard connected. A failed call has status 500 or more.</p>{{end}}
 </section>
 <section class="card kernel-audit" aria-labelledby="audit-title">
   <div class="card-head"><h2 id="audit-title">Latest audit events</h2></div>
-{{if .Audit}}<div class="scroll"><table><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Feature</th><th scope="col">Result</th></tr></thead><tbody>
+{{if .Audit}}<div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the audit events"><table><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Who</th><th scope="col">Action</th><th scope="col">Feature</th><th scope="col">Result</th></tr></thead><tbody>
 {{range .Audit}}<tr><td>{{ts .Time}}</td><td>{{.Actor}}{{if .OnBehalf}} <span class="muted">for</span> {{.OnBehalf}}{{end}}</td><td><span class="mono">{{.Action}}</span></td><td>{{.Feature}}</td><td>{{.Outcome}}</td></tr>{{end}}</tbody></table></div>
 {{else}}<p class="empty">No audit events since the dashboard connected. The kernel sends an event for each admin change.</p>{{end}}
 </section>
@@ -97,7 +97,7 @@
 <section class="card kernel-head" aria-labelledby="kernel-title">
   <div id="live" sse-swap="update">{{template "kernel_head" .}}</div>
   <nav class="chips kernel-links" aria-label="Data pages for this kernel">
-    {{range $w := list "features" "calls" "events" "storage" "security" "limits"}}<a href="/data/{{$w}}?kernel={{$.Name}}">{{template "kernel_link" $w}}</a>{{end}}
+    {{range $w := list "features" "calls" "events" "storage" "security"}}<a href="/data/{{$w}}?kernel={{$.Name}}">{{template "kernel_link" $w}}</a>{{end}}<a href="/settings/runtime?kernel={{$.Name}}">Limits</a>
   </nav>
 </section>
 {{template "kernel_tiles" .}}

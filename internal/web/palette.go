@@ -35,46 +35,33 @@ const (
 
 var groupOrder = map[string]int{groupPages: 0, groupKernels: 1, groupFeatures: 2, groupOperations: 3, groupActions: 4}
 
-// palettePages are the pages of the rail, with the same role rules as the layout.
-var palettePages = []struct{ label, href, hint, role string }{
-	{"Fleet", "/", "Monitor", RoleViewer},
-	{"Features", "/features", "Monitor", RoleViewer},
-	{"Failures", "/failures", "Monitor", RoleViewer},
-	{"Alerts", "/alerts", "Monitor", RoleViewer},
-	{"History", "/history", "Monitor", RoleViewer},
-	{"Metrics", "/metrics", "Monitor", RoleViewer},
-	{"Version and config", "/data/info", "Run", RoleViewer},
-	{"Operations", "/operations", "Run", RoleViewer},
-	{"Calls", "/data/calls", "Run", RoleViewer},
-	{"Events", "/data/events", "Run", RoleViewer},
-	{"Storage", "/data/storage", "Run", RoleViewer},
-	{"Workflows", "/data/workflows", "Run", RoleViewer},
-	{"Runners", "/data/runners", "Run", RoleViewer},
-	{"Processes", "/data/processes", "Run", RoleViewer},
-	{"Catalog", "/data/catalog", "Run", RoleViewer},
-	{"Actions", "/actions", "Control", RoleOperator},
-	{"Policy", "/data/policy", "Control", RoleViewer},
-	{"Limits", "/data/limits", "Control", RoleViewer},
-	{"Log level", "/data/log-level", "Control", RoleViewer},
-	{"Tokens", "/data/tokens", "Control", RoleViewer},
-	{"API keys", "/data/keys", "Control", RoleViewer},
-	{"Security", "/data/security", "Control", RoleViewer},
-	{"Audit", "/audit", "Record", RoleViewer},
-	{"Kernel audit", "/data/audit", "Record", RoleViewer},
-	{"Live kernel audit", "/kernel-audit", "Record", RoleViewer},
-	{"Users", "/users", "Record", RoleAdmin},
-	{"Account", "/account", "Your account", RoleViewer},
+// palettePages are the sections and the pages of the navigation (nav.go), in its order, with its role rules. The
+// hint is the section. A section that is also one of its pages (Features, Operations) is listed once.
+func palettePages(role string) []paletteItem {
+	rank := roleRank(role)
+	var out []paletteItem
+	seen := map[string]bool{}
+	add := func(label, href, hint string) {
+		if k := label + " " + href; !seen[k] {
+			seen[k] = true
+			out = append(out, paletteItem{label, groupPages, href, hint})
+		}
+	}
+	for _, sec := range navSections {
+		add(sec.Label, sec.Href, sec.Label)
+		for _, t := range sec.Tabs {
+			for _, l := range t.allowed(rank) {
+				add(l.Label, l.Href, sec.Label)
+			}
+		}
+	}
+	return out
 }
 
 // paletteItems builds the list for a role. It reads the fleet state and the short cache, and never waits for a kernel.
 func (s *Server) paletteItems(role string) []paletteItem {
 	rank := roleRank(role)
-	var out []paletteItem
-	for _, p := range palettePages {
-		if rank >= roleRank(p.role) {
-			out = append(out, paletteItem{p.label, groupPages, p.href, p.hint})
-		}
-	}
+	out := palettePages(role)
 	states := s.fleet.States()
 	now := s.now()
 	features := map[string]int{}
@@ -118,8 +105,8 @@ func (s *Server) paletteItems(role string) []paletteItem {
 		return out
 	}
 	for _, a := range actionList {
-		if rank >= roleRank(a.Role) {
-			out = append(out, paletteItem{a.Title, groupActions, "/actions#" + a.ID, "Opens the form"})
+		if !switchActions[a.ID] && rank >= roleRank(a.Role) {
+			out = append(out, paletteItem{a.Title, groupActions, a.Home, "Opens the form"})
 		}
 	}
 	for _, f := range featureNames {

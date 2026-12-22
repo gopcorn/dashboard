@@ -14,7 +14,8 @@
 <script src="/static/prefs.js" defer></script>
 <script src="/static/toast.js" defer></script>
 {{if and .User (not .User.MustChange)}}<script src="/static/palette.js" defer></script>
-<script src="/static/live.js" defer></script>{{end}}
+<script src="/static/live.js" defer></script>
+<script src="/static/keys.js" defer></script>{{end}}
 </head>
 <body {{if .CSRF}}data-csrf="{{.CSRF}}" hx-headers='{"X-CSRF": "{{.CSRF}}"}'{{end}}>
 <a class="skip" href="#main">Skip to the main content</a>
@@ -27,65 +28,40 @@
   <div class="rail-body" id="rail-body">
   {{with .Rail}}{{template "rail-fleet" .}}{{end}}
   <nav class="nav" aria-label="Sections">
-    <div class="nav-group"><span class="nav-title">Monitor</span>
-      <a href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>{{template "icon" "fleet"}}<span>Fleet</span></a>
-      <a href="/features"{{if eq .Path "/features"}} aria-current="page"{{end}}>{{template "icon" "features"}}<span>Features</span>{{with .Rail}} {{template "rail-badge-features" .}}{{end}}</a>
-      <a href="/failures"{{if eq .Path "/failures"}} aria-current="page"{{end}}>{{template "icon" "failures"}}<span>Failures</span></a>
-      <a href="/alerts"{{if eq .Path "/alerts"}} aria-current="page"{{end}}>{{template "icon" "alerts"}}<span>Alerts</span>{{with .Rail}} {{template "rail-badge-alerts" .}}{{end}}</a>
-      <a href="/history"{{if eq .Path "/history"}} aria-current="page"{{end}}>{{template "icon" "history"}}<span>History</span></a>
-      <a href="/metrics"{{if eq .Path "/metrics"}} aria-current="page"{{end}}>{{template "icon" "metrics"}}<span>Metrics</span></a>
-    </div>
-    <div class="nav-group"><span class="nav-title">Run</span>
-      <a href="/data/info"{{if eq .Path "/data/info"}} aria-current="page"{{end}}>{{template "icon" "info"}}<span>Version and config</span></a>
-      <a href="/operations"{{if eq .Path "/operations"}} aria-current="page"{{end}}>{{template "icon" "operations"}}<span>Operations</span></a>
-      <a href="/data/calls"{{if eq .Path "/data/calls"}} aria-current="page"{{end}}>{{template "icon" "calls"}}<span>Calls</span></a>
-      <a href="/data/events"{{if eq .Path "/data/events"}} aria-current="page"{{end}}>{{template "icon" "events"}}<span>Events</span></a>
-      <a href="/data/storage"{{if eq .Path "/data/storage"}} aria-current="page"{{end}}>{{template "icon" "storage"}}<span>Storage</span></a>
-      <a href="/data/workflows"{{if eq .Path "/data/workflows"}} aria-current="page"{{end}}>{{template "icon" "workflows"}}<span>Workflows</span></a>
-      <a href="/data/runners"{{if eq .Path "/data/runners"}} aria-current="page"{{end}}>{{template "icon" "runners"}}<span>Runners</span></a>
-      <a href="/data/processes"{{if eq .Path "/data/processes"}} aria-current="page"{{end}}>{{template "icon" "processes"}}<span>Processes</span></a>
-      <a href="/data/catalog"{{if eq .Path "/data/catalog"}} aria-current="page"{{end}}>{{template "icon" "catalog"}}<span>Catalog</span></a>
-    </div>
-    <div class="nav-group"><span class="nav-title">Control</span>
-      {{if ne .User.Role "viewer"}}<a href="/actions"{{if eq .Path "/actions"}} aria-current="page"{{end}}>{{template "icon" "actions"}}<span>Actions</span></a>{{end}}
-      <a href="/data/policy"{{if eq .Path "/data/policy"}} aria-current="page"{{end}}>{{template "icon" "policy"}}<span>Policy</span></a>
-      <a href="/data/limits"{{if eq .Path "/data/limits"}} aria-current="page"{{end}}>{{template "icon" "limits"}}<span>Limits</span></a>
-      <a href="/data/log-level"{{if eq .Path "/data/log-level"}} aria-current="page"{{end}}>{{template "icon" "log-level"}}<span>Log level</span></a>
-      <a href="/data/tokens"{{if eq .Path "/data/tokens"}} aria-current="page"{{end}}>{{template "icon" "tokens"}}<span>Tokens</span></a>
-      <a href="/data/keys"{{if eq .Path "/data/keys"}} aria-current="page"{{end}}>{{template "icon" "keys"}}<span>API keys</span></a>
-      <a href="/data/security"{{if eq .Path "/data/security"}} aria-current="page"{{end}}>{{template "icon" "security"}}<span>Security</span></a>
-    </div>
-    <div class="nav-group"><span class="nav-title">Record</span>
-      <a href="/audit"{{if eq .Path "/audit"}} aria-current="page"{{end}}>{{template "icon" "audit"}}<span>Audit</span></a>
-      <a href="/data/audit"{{if eq .Path "/data/audit"}} aria-current="page"{{end}}>{{template "icon" "kernel-audit"}}<span>Kernel audit</span></a>
-      <a href="/kernel-audit"{{if eq .Path "/kernel-audit"}} aria-current="page"{{end}}>{{template "icon" "live-audit"}}<span>Live kernel audit</span></a>
-      {{if eq .User.Role "admin"}}<a href="/users"{{if eq .Path "/users"}} aria-current="page"{{end}}>{{template "icon" "users"}}<span>Users</span></a>{{end}}
-    </div>
+    {{- with .Nav}}{{range .Items}}
+    <a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon" .Icon}}<span>{{.Label}}</span>{{if eq .Badge "alerts"}}{{with $.Rail}} {{template "rail-badge-alerts" .}}{{end}}{{else if eq .Badge "features"}}{{with $.Rail}} {{template "rail-badge-features" .}}{{end}}{{end}}</a>
+    {{- end}}{{end}}
   </nav>
-  <div class="rail-bottom who">
-    <a class="who-line" href="/account"{{if eq .Path "/account"}} aria-current="page"{{end}}><span class="name">{{.User.Username}}</span> <span class="pill">{{.User.Role}}</span></a>
-    <div class="prefs">
-      <div class="pref" role="group" aria-labelledby="pref-theme"><span class="pref-label" id="pref-theme">Theme</span>
-        <div class="chips">
-          <button type="button" data-pref="theme" data-value="" aria-pressed="{{if not .Theme}}true{{else}}false{{end}}">System</button>
-          <button type="button" data-pref="theme" data-value="light" aria-pressed="{{if eq .Theme "light"}}true{{else}}false{{end}}">Light</button>
-          <button type="button" data-pref="theme" data-value="dark" aria-pressed="{{if eq .Theme "dark"}}true{{else}}false{{end}}">Dark</button>
+  {{/* The person: one row that opens a menu with no script (details). Theme, density, the account and sign out. */}}
+  <div class="rail-bottom">
+    <details class="usermenu">
+      <summary><span class="sr-only">Your account: </span><span class="name">{{.User.Username}}</span> <span class="pill">{{.User.Role}}</span>{{template "icon" "more"}}</summary>
+      <div class="usermenu-panel">
+        <div class="pref" role="group" aria-labelledby="pref-theme"><span class="pref-label" id="pref-theme">Theme</span>
+          <div class="chips">
+            <button type="button" data-pref="theme" data-value="" aria-pressed="{{if not .Theme}}true{{else}}false{{end}}">System</button>
+            <button type="button" data-pref="theme" data-value="light" aria-pressed="{{if eq .Theme "light"}}true{{else}}false{{end}}">Light</button>
+            <button type="button" data-pref="theme" data-value="dark" aria-pressed="{{if eq .Theme "dark"}}true{{else}}false{{end}}">Dark</button>
+          </div>
+        </div>
+        <div class="pref" role="group" aria-labelledby="pref-density"><span class="pref-label" id="pref-density">Density</span>
+          <div class="chips">
+            <button type="button" data-pref="density" data-value="" aria-pressed="{{if not .Density}}true{{else}}false{{end}}">Comfortable</button>
+            <button type="button" data-pref="density" data-value="compact" aria-pressed="{{if eq .Density "compact"}}true{{else}}false{{end}}">Compact</button>
+          </div>
+        </div>
+        <div class="usermenu-links">
+          <a href="/account"{{if eq .Path "/account"}} aria-current="page"{{end}}>Account</a>
+          <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form>
         </div>
       </div>
-      <div class="pref" role="group" aria-labelledby="pref-density"><span class="pref-label" id="pref-density">Density</span>
-        <div class="chips">
-          <button type="button" data-pref="density" data-value="" aria-pressed="{{if not .Density}}true{{else}}false{{end}}">Comfortable</button>
-          <button type="button" data-pref="density" data-value="compact" aria-pressed="{{if eq .Density "compact"}}true{{else}}false{{end}}">Compact</button>
-        </div>
-      </div>
-    </div>
-    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form>
+    </details>
   </div>
   </div>
 </aside>
 <div class="main">
   <header class="topbar"><div class="topbar-in">
-    <nav class="crumbs" aria-label="Breadcrumb">{{template "crumb-group" .Path}}<span aria-current="page">{{.Title}}</span></nav>
+    <nav class="crumbs" aria-label="Breadcrumb">{{if ne .Nav.Section .Title}}{{template "crumb-group" .Nav}}{{end}}<span aria-current="page">{{.Title}}</span></nav>
     <span class="grow"></span>
     {{/* A real form: with no script it opens the search page. palette.js opens the palette instead. */}}
     <form class="search-box" method="get" action="/search" role="search" aria-label="Quick search" data-palette-form>
@@ -95,6 +71,7 @@
     {{with .Rail}}{{template "rail-live" .}}{{end}}
   </div></header>
   <main class="view" id="main" tabindex="-1">
+{{template "section-tabs" .Nav}}
 {{template "content" .}}
   </main>
   {{/* live.js writes a short sentence here when the state of the live page changes (the health of the fleet, the
@@ -122,9 +99,10 @@
 
 {{/* The toast of the last change, from the flash cookie (flash.go). The region is always there, so a screen reader
      knows it. With no script the toast stays until the next page; toast.js removes it after 6 seconds and shows the
-     close button. An error stays until the person closes it. */}}
+     close button. An error stays until the person closes it. A switch of a feature or an operation in a table leaves an Undo: a
+     form like the switch, with the CSRF token of this session; render drops it for a role that may not change features. */}}
 {{define "toasts"}}<div class="toasts" role="status" aria-live="polite">
-{{- with .}}<div class="toast {{.Kind}}" data-toast{{if eq .Kind "bad"}} role="alert"{{end}}>{{if eq .Kind "bad"}}{{template "icon" "alert"}}<p><span class="toast-word">Not done:</span> {{.Text}}{{else}}{{template "icon" "check"}}<p><span class="toast-word">Done:</span> {{.Text}}{{end}}{{with .Link}} <a href="{{.}}">{{$.LinkText}}</a>{{end}}</p><button type="button" class="toast-close" data-toast-close aria-label="Close this message" hidden>{{template "icon" "close"}}</button></div>{{end -}}
+{{- with .}}<div class="toast {{.Kind}}" data-toast{{if eq .Kind "bad"}} role="alert"{{end}}>{{if eq .Kind "bad"}}{{template "icon" "alert"}}<p><span class="toast-word">Not done:</span> {{.Text}}{{else}}{{template "icon" "check"}}<p><span class="toast-word">Done:</span> {{.Text}}{{end}}{{with .Link}} <a href="{{.}}">{{$.LinkText}}</a>{{end}}</p>{{with .Undo}}{{if .CSRF}}{{if .Op}}<form method="post" action="/act/operation-set" class="toast-undo"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="p_feature" value="{{.Feature}}"><input type="hidden" name="p_op" value="{{.Op}}">{{else}}<form method="post" action="/act/feature-set" class="toast-undo"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="p_name" value="{{.Feature}}">{{end}}{{range .Kernels}}<input type="hidden" name="kernels" value="{{.}}">{{end}}<input type="hidden" name="from" value="toggle"><input type="hidden" name="back" value="{{.Back}}"><button type="submit" class="toast-undo-btn" name="body" value="{{.Body}}">Undo</button></form>{{end}}{{end}}<button type="button" class="toast-close" data-toast-close aria-label="Close this message" hidden>{{template "icon" "close"}}</button></div>{{end -}}
 </div>{{end}}
 
 {{/* The command palette. palette.js fills the list and opens the dialog; with no script it never opens. */}}
@@ -134,17 +112,22 @@
   <div id="palette-list" class="palette-list" role="listbox" aria-label="Results"></div>
   <p class="palette-empty" id="palette-empty" hidden></p>
   <p class="sr-only" id="palette-count" role="status" aria-live="polite"></p>
-  <p class="palette-foot" id="palette-help"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span><a href="/search" id="palette-all">Open the search page</a></p>
+  <p class="palette-foot" id="palette-help"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span><span>Features and Operations: <kbd>J</kbd> <kbd>K</kbd> next or previous row, <kbd>Esc</kbd> close the drawer</span><a href="/search" id="palette-all">Open the search page</a></p>
 </dialog>{{end}}
 
-{{/* crumb-group names the rail group of a page, for the breadcrumb in the top bar. */}}
-{{define "crumb-group"}}
-{{- if eq . "/" "/features" "/failures" "/alerts" "/history" "/metrics"}}<span>Monitor</span><span aria-hidden="true">›</span>
-{{- else if eq . "/operations" "/data/info" "/data/calls" "/data/events" "/data/storage" "/data/workflows" "/data/runners" "/data/processes" "/data/catalog" "/data/features" "/data/metrics"}}<span>Run</span><span aria-hidden="true">›</span>
-{{- else if eq . "/actions" "/data/policy" "/data/limits" "/data/log-level" "/data/tokens" "/data/keys" "/data/security"}}<span>Control</span><span aria-hidden="true">›</span>
-{{- else if eq . "/audit" "/data/audit" "/kernel-audit" "/users"}}<span>Record</span><span aria-hidden="true">›</span>
+{{/* crumb-group names the section of a page (nav.go), for the breadcrumb in the top bar. A page with the name of
+     its section (Overview) shows the name once. */}}
+{{define "crumb-group"}}{{with .}}{{with .Section}}<span>{{.}}</span><span aria-hidden="true">›</span>{{end}}{{end}}{{end}}
+
+{{/* section-tabs are the pages of the current section, above the title. Settings has a second row: the pages of
+     the current tab. There, the tab is current (true) and the page is current (page). */}}
+{{define "section-tabs"}}{{with .}}{{if .Tabs}}<div class="section-nav">
+<nav class="tabs" aria-label="{{.TabsName}}">{{$sub := .Sub}}{{range .Tabs}}<a href="{{.Href}}"{{if .Current}} aria-current="{{if $sub}}true{{else}}page{{end}}"{{end}}>{{.Label}}</a>{{end}}</nav>
+{{- with .Sub}}
+<nav class="subtabs" aria-label="{{$.SubName}}">{{range .}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}</nav>
 {{- end}}
-{{- end}}
+</div>
+{{end}}{{end}}{{end}}
 
 {{/* The live numbers. The fleet line asks for /fragments/rail every 2 seconds and is replaced by the answer;
      the badges and the live marker in the answer replace their copies by id (hx-swap-oob), so the links

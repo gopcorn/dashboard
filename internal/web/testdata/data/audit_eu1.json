@@ -1,1 +1,0 @@
-[{"time":"2026-12-20T17:44:51.040645+03:00","actor":"kernel","action":"alert.firing","feature":"shop","outcome":"ok","detail":{"metric":"p95_seconds","rule":"shop-p95","value":"2.5"}}]

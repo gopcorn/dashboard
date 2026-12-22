@@ -135,13 +135,21 @@ func TestFirstSignInForcesAPasswordChange(t *testing.T) {
 		t.Fatalf("a good password: %d", code)
 	}
 	res, body := get(c, ts.URL, "/")
-	if res.StatusCode != 200 || !strings.Contains(body, "Fleet") {
-		t.Errorf("fleet page after the change: %d", res.StatusCode)
+	if res.StatusCode != 200 || !strings.Contains(body, "<h1>Overview</h1>") {
+		t.Errorf("overview after the change: %d", res.StatusCode)
 	}
-	// An admin sees every item of the rail, and the current page is marked.
-	for _, want := range []string{`href="/actions"`, `href="/users"`, `href="/data/policy"`, `<a href="/" aria-current="page">`, `action="/logout"`} {
+	// An admin sees the five sections, and the current one is marked.
+	for _, want := range []string{`href="/features"`, `href="/operations"`, `href="/logs"`, `href="/settings"`, `<a href="/" aria-current="page">`, `action="/logout"`} {
 		if !strings.Contains(body, want) {
-			t.Errorf("the admin's fleet page has no %s", want)
+			t.Errorf("the admin's overview has no %s", want)
+		}
+	}
+	// In Settings, an admin sees Runtime and Users (Team).
+	_, body = get(c, ts.URL, "/settings/runtime")
+	_, acc := get(c, ts.URL, "/account")
+	for _, want := range []string{`href="/settings/runtime"`, `<a href="/users">Users</a>`} {
+		if !strings.Contains(body+acc, want) {
+			t.Errorf("the admin's settings pages have no %s", want)
 		}
 	}
 	if u, _ := st.UserByName(ctx, "admin"); u.MustChange {
@@ -161,26 +169,30 @@ func TestLockoutAndRoles(t *testing.T) {
 	if res := post(c, ts.URL, "/login", url.Values{"username": {"vera"}, "password": {"viewer-password-long-enough"}}); res.StatusCode != 303 {
 		t.Fatalf("sign-in: %d", res.StatusCode)
 	}
-	for _, p := range []string{"/users", "/actions"} {
+	for _, p := range []string{"/users", "/data/tokens/revoke?name=x"} {
 		if res, _ := get(c, ts.URL, p); res.StatusCode != 403 {
 			t.Errorf("viewer on %s: %d", p, res.StatusCode)
 		}
 	}
 	_, page := get(c, ts.URL, "/account")
 	csrf := csrfRE.FindStringSubmatch(page)[1]
-	// A viewer's rail has no Actions and no Users, but keeps the kernel data views.
+	// A viewer's settings have no Users, but keep the runtime settings and the kernel data views.
+	_, policy := get(c, ts.URL, "/settings/runtime")
+	_, logs := get(c, ts.URL, "/logs")
 	for _, no := range []string{`href="/actions"`, `href="/users"`} {
-		if strings.Contains(page, no) {
+		if strings.Contains(page+policy, no) {
 			t.Errorf("a viewer's page links to %s", no)
 		}
 	}
-	for _, want := range []string{`href="/data/policy"`, `href="/data/tokens"`, `href="/kernel-audit"`} {
-		if !strings.Contains(page, want) {
+	for _, want := range []string{`href="/settings/runtime"`, `href="/data/tokens"`, `href="/logs"`} {
+		if !strings.Contains(page+policy+logs, want) {
 			t.Errorf("a viewer's page has no %s", want)
 		}
 	}
-	if res := post(c, ts.URL, "/act/log-level", url.Values{"csrf": {csrf}, "kernels": {"x"}}); res.StatusCode != 403 {
-		t.Errorf("viewer posting an action: %d", res.StatusCode)
+	for _, p := range []string{"/act/feature-set", "/settings/runtime/log-level", "/settings/runtime/policy", "/settings/runtime/limits", "/data/events/replay"} {
+		if res := post(c, ts.URL, p, url.Values{"csrf": {csrf}, "kernels": {"x"}}); res.StatusCode != 403 {
+			t.Errorf("viewer posting to %s: %d", p, res.StatusCode)
+		}
 	}
 	// Five wrong passwords lock the account, even for the right password.
 	c2 := client(t)

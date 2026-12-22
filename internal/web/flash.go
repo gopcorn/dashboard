@@ -26,11 +26,47 @@ const (
 
 // flash is one message. Kind is "ok" or "bad". Link, when set, is a path of the dashboard with LinkText.
 type flash struct {
-	Kind     string `json:"k"`
-	Text     string `json:"t"`
-	Link     string `json:"h,omitempty"`
-	LinkText string `json:"l,omitempty"`
-	Expires  int64  `json:"e"` // unix seconds
+	Kind     string     `json:"k"`
+	Text     string     `json:"t"`
+	Link     string     `json:"h,omitempty"`
+	LinkText string     `json:"l,omitempty"`
+	Undo     *flashUndo `json:"u,omitempty"`
+	Expires  int64      `json:"e"` // unix seconds
+}
+
+// flashUndo is the change that undoes a switch of a feature in the table, or of an operation in the operations list
+// (Op set): the toast shows it as a small form that posts to /act/feature-set or /act/operation-set, like the switch
+// itself. So the same checks apply: the CSRF token of the session (put in by render, never stored in the cookie)
+// and the role of the person. render drops it for a viewer.
+type flashUndo struct {
+	Feature string   `json:"f"`
+	Op      string   `json:"o,omitempty"` // the operation of the feature; "" for the switch of the feature
+	Kernels []string `json:"k"`
+	Enabled bool     `json:"on"` // the state that the undo sets
+	Back    string   `json:"b"`  // the view to come back to
+	CSRF    string   `json:"-"`
+}
+
+// Body is the JSON body of the undo.
+func (u *flashUndo) Body() string {
+	if u.Enabled {
+		return `{"enabled": true}`
+	}
+	return `{"enabled": false}`
+}
+
+// okUndo keeps an undo only when it is whole: a feature (and maybe an operation), one to 16 kernels, and a view
+// of the features page, or of the operations list for an operation.
+func okUndo(u *flashUndo) *flashUndo {
+	if u == nil || u.Feature == "" || len(u.Feature) > 200 || len(u.Op) > 200 || len(u.Kernels) == 0 || len(u.Kernels) > 16 {
+		return nil
+	}
+	if u.Op != "" {
+		u.Back = safeOpsBack(u.Back)
+	} else {
+		u.Back = safeBack(u.Back)
+	}
+	return u
 }
 
 // flashKeyFrom derives the key of the flash from the secret key of the server. With no secret key (tests), it
@@ -71,6 +107,7 @@ func (s *Server) encodeFlash(f flash) string {
 	if f.Link = safeLink(f.Link); f.Link == "" {
 		f.LinkText = ""
 	}
+	f.Undo = okUndo(f.Undo)
 	f.Expires = s.now().Add(flashTTL).Unix()
 	b, _ := json.Marshal(f)
 	return base64.RawURLEncoding.EncodeToString(b) + "." + base64.RawURLEncoding.EncodeToString(s.flashSign(b))
@@ -97,6 +134,7 @@ func (s *Server) decodeFlash(v string) *flash {
 	if f.Link = safeLink(f.Link); f.Link == "" {
 		f.LinkText = ""
 	}
+	f.Undo = okUndo(f.Undo)
 	return &f
 }
 

@@ -42,13 +42,7 @@ func parseTemplates() (map[string]*template.Template, error) {
 var funcs = template.FuncMap{
 	"rate": fmtRate,
 	"nbsp": func(s string) string { return strings.NewReplacer(" ms", "\u00a0ms", " s", "\u00a0s").Replace(s) }, // a number stays with its unit
-	"num": func(v int64) string {
-		s := fmt.Sprintf("%d", v)
-		for i := len(s) - 3; i > 0; i -= 3 {
-			s = s[:i] + "," + s[i:]
-		}
-		return s
-	},
+	"num":  fmtInt,
 	"ago": func(t time.Time) string {
 		if t.IsZero() {
 			return "never"
@@ -93,27 +87,16 @@ var funcs = template.FuncMap{
 		return nil
 	},
 	"list":  func(s ...string) []string { return s },
-	"add":   func(a, b int) int { return a + b },
 	"minus": func(a, b int) int { return a - b },
 	"part":  func(pct, of int) float64 { return float64(min(max(pct, 0), 100)) * float64(of) / 100 }, // pct percent of a length
-	"seq": func(n int) []int {
-		out := make([]int, n)
-		for i := range out {
-			out[i] = i
-		}
-		return out
-	},
-	"contains":   contains,
-	"iso":        func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
-	"spark":      spark,
-	"trend":      trend,
-	"stripSpark": stripSpark,
-	"json":       renderJSON,
-	"dur":        fmtDur,                                                                // a time in seconds, in words
-	"upto":       upTo,                                                                  // a percentile, which is the upper bound of a latency bucket
-	"share":      fmtShare,                                                              // a share of 0 to 1, in percent
-	"bound":      fmtBound,                                                              // a bucket bound in seconds, in words
-	"fnum":       func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }, // a number as it is: 20, 0.5
+	"iso":   func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+	"trend": trend,
+	"json":  renderJSON,
+	"dur":   fmtDur,                                                                // a time in seconds, in words
+	"upto":  upTo,                                                                  // a percentile, which is the upper bound of a latency bucket
+	"share": fmtShare,                                                              // a share of 0 to 1, in percent
+	"bound": fmtBound,                                                              // a bucket bound in seconds, in words
+	"fnum":  func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }, // a number as it is: 20, 0.5
 	// scale is a bar length of 0 to 100 on a bar that is of units long. A length that is not 0 stays at least 1 unit.
 	"scale": func(v float64, of int) float64 {
 		if v <= 0 {
@@ -130,6 +113,15 @@ var funcs = template.FuncMap{
 		fmt.Sscanf(class, "k%d", &k)
 		return template.HTML(shapeOf(k))
 	},
+}
+
+// fmtInt writes a whole number with a comma between each three digits: "6,000".
+func fmtInt(v int64) string {
+	s := fmt.Sprintf("%d", v)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
 }
 
 // fmtUptime writes how long a kernel is up: "3d 4h", "2h 5m", "4m 10s".
@@ -174,28 +166,4 @@ func trend(vals []float64, label, class string) template.HTML {
 	return template.HTML(fmt.Sprintf(`<svg class="%s" viewBox="0 0 %d %d" preserveAspectRatio="none" role="img" aria-label="%s, highest %.2f">`+
 		`<polygon class="area" points="0,%d %s %d,%d"/><polyline fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" points="%s"/></svg>`,
 		template.HTMLEscapeString(cls), w, h, template.HTMLEscapeString(label), hi, h, line, w, h, line))
-}
-
-// spark draws a small line chart of values as inline SVG. It is made here, so the page needs no script.
-func spark(vals []float64, label string) template.HTML {
-	const w, h = 220, 40
-	if len(vals) < 2 {
-		return template.HTML(`<svg class="spark" width="220" height="40" role="img" aria-label="no data"></svg>`)
-	}
-	hi := 0.0
-	for _, v := range vals {
-		hi = math.Max(hi, v)
-	}
-	if hi == 0 {
-		hi = 1
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, `<svg class="spark" width="%d" height="%d" viewBox="0 0 %d %d" role="img" aria-label="%s, highest %.1f"><polyline fill="none" stroke="currentColor" stroke-width="1.5" points="`, w, h, w, h, template.HTMLEscapeString(label), hi)
-	for i, v := range vals {
-		x := float64(i) / float64(len(vals)-1) * (w - 2)
-		y := (h - 3) - v/hi*(h-6)
-		fmt.Fprintf(&b, "%.1f,%.1f ", x+1, y)
-	}
-	b.WriteString(`"/></svg>`)
-	return template.HTML(b.String())
 }

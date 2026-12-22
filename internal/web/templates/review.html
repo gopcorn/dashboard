@@ -1,0 +1,28 @@
+{{/* The review of a change of the runtime settings (runtime.go): the old and the new value of each setting that
+     changes, the kernels, and the person. Confirm posts the signed change; nothing goes to a kernel before. */}}
+{{define "content"}}
+<p class="crumb"><a href="/settings/runtime">Runtime</a> ›</p>
+<h1>Review changes</h1>
+<section class="card review-card" aria-labelledby="rv-title">
+  <div class="card-head"><h2 id="rv-title">{{.Change}}</h2><span class="small muted">Nothing is sent yet</span></div>
+  <div class="scroll"><table class="review-table">
+    <thead><tr><th scope="col">Setting</th><th scope="col">Now</th><th scope="col">New</th></tr></thead>
+    <tbody>{{range .Rows}}<tr><td>{{.Setting}}</td><td class="mono old-val">{{.Old}}</td><td class="mono new-val"><span aria-hidden="true">→ </span>{{.New}}</td></tr>{{end}}</tbody>
+  </table></div>
+  <dl class="kv facts">
+    <dt>Kernels</dt><dd>{{range $i, $k := .Kernels}}{{if $i}}, {{end}}<span class="kname">{{$k}}</span>{{end}}</dd>
+    <dt>Sent as</dt><dd><b>{{.User.Username}}</b></dd>
+  </dl>
+  <p class="hint">Each kernel writes your name in its audit log. The change lasts until the kernel restarts.</p>
+  <form method="post" action="/settings/runtime/confirm" class="inline review-form">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="action" value="{{.Action}}">
+    <input type="hidden" name="body" value="{{.Body}}">
+    <input type="hidden" name="exp" value="{{.Exp}}">
+    <input type="hidden" name="sig" value="{{.Sig}}">
+{{range .Kernels}}    <input type="hidden" name="kernels" value="{{.}}">
+{{end}}    <button type="submit" class="btn primary">Confirm</button>
+    <a class="btn" href="/settings/runtime">Cancel</a>
+  </form>
+</section>
+{{end}}

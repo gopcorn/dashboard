@@ -1,12 +1,13 @@
 /* shell.css: the left rail, the top bar, the page frame, and the small-screen drawer. */
 
 /* The rail: fixed at the left, 240px. */
-.rail { position: fixed; inset: 0 auto 0 0; width: 240px; z-index: 6; display: flex; flex-direction: column; background: var(--surface); border-right: 1px solid var(--line); overflow-y: auto; overscroll-behavior: contain; }
+.rail { position: fixed; inset: 0 auto 0 0; width: 240px; z-index: 6; display: flex; flex-direction: column; background: var(--surface); border-right: 1px solid var(--line); overflow: hidden; }
 .rail-top { display: flex; align-items: center; gap: 8px; padding: 16px 16px 12px; min-width: 0; }
 .brand { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; color: var(--ink); font-size: 17px; font-weight: 700; }
 .brand:hover { color: var(--ink); text-decoration: none; }
 .logo { width: 28px; height: 28px; flex: none; border-radius: 7px; background: var(--accent); color: var(--on-accent); display: inline-flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 800; }
-.rail-body { display: flex; flex-direction: column; flex: 1 0 auto; }
+/* The body fills the rail. The section list scrolls on its own; the person block stays at the bottom. */
+.rail-body { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 
 /* The fleet status line under the brand. */
 .fleet-line { display: flex; align-items: center; gap: 8px; margin: 0 16px 4px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); color: var(--ink); font-size: 14px; font-weight: 600; }
@@ -17,10 +18,8 @@
 .dot.warn { background: var(--warn-bar); }
 .dot.bad { background: var(--bad); }
 
-/* Groups and items. */
-.nav { display: flex; flex-direction: column; padding: 4px 0 12px; }
-.nav-group { display: flex; flex-direction: column; }
-.nav-title { padding: 14px 20px 4px; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+/* The five sections. */
+.nav { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 0; }
 .nav a { position: relative; display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 1px 8px; padding: 6px 12px; border-radius: var(--radius-sm); color: var(--text-2); font-size: 15px; font-weight: 500; line-height: 1.25; }
 .nav a:hover { background: var(--bg); color: var(--ink); text-decoration: none; }
 .nav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; }
@@ -30,23 +29,40 @@
 .badge { margin-left: auto; min-width: 22px; padding: 0 7px; border-radius: 999px; font-size: 13px; font-weight: 700; line-height: 1.5; text-align: center; color: var(--warn); background: var(--warn-bg); font-variant-numeric: tabular-nums; }
 .badge.bad { color: var(--bad); background: var(--bad-bg); }
 
-/* The person and sign out, at the bottom of the rail. */
-.rail-bottom { margin-top: auto; padding: 12px 16px 16px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; position: sticky; bottom: 0; background: var(--surface); }
-.who { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.who-line { display: flex; align-items: center; gap: 8px; min-height: 40px; min-width: 0; color: var(--ink); font-weight: 600; }
-.who-line:hover { color: var(--accent-ink); }
-.who-line[aria-current="page"] .name { color: var(--accent-ink); }
-.who-line .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.who form { margin: 0; }
-.who button.link { min-height: 40px; padding: 4px 0; color: var(--text-2); font-weight: 500; }
-.who button.link:hover { color: var(--ink); }
+/* The person, at the bottom of the rail: one row that opens a menu (details, no script) above it. */
+.rail-bottom { margin-top: auto; padding: 8px; border-top: 1px solid var(--line); flex: none; background: var(--surface); }
+.usermenu { position: relative; }
+.usermenu summary { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px; border-radius: var(--radius-sm); color: var(--ink); font-weight: 600; cursor: pointer; list-style: none; }
+.usermenu summary::-webkit-details-marker { display: none; }
+.usermenu summary:hover, .usermenu[open] summary { background: var(--bg); }
+.usermenu summary .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usermenu summary .icon { margin-left: auto; color: var(--muted); }
+.usermenu-panel { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 2; display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+.usermenu-links { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.usermenu-links a { display: inline-flex; align-items: center; min-height: 40px; color: var(--text-2); font-weight: 600; }
+.usermenu-links a[aria-current="page"] { color: var(--accent-ink); }
+.usermenu-links form { margin: 0; }
+.usermenu-links button.link { min-height: 40px; padding: 4px 0; color: var(--text-2); font-weight: 500; }
+.usermenu-links button.link:hover { color: var(--ink); }
 
-/* Theme and density, under the person. Each is a row of chips; the pressed one is filled. */
-.prefs { display: flex; flex-direction: column; gap: 8px; align-self: stretch; }
+/* Theme and density, in the menu. Each is a row of chips; the pressed one is filled. */
 .pref { display: flex; flex-direction: column; gap: 4px; }
 .pref-label { font-size: 13px; font-weight: 600; color: var(--muted); }
-.prefs .chips { gap: 4px; }
-.prefs .chips button { min-height: 40px; padding: 0 10px; font-size: 14px; }
+.pref .chips { gap: 4px; }
+.pref .chips button { min-height: 36px; padding: 0 10px; font-size: 14px; }
+
+/* The pages of the current section, above the title. Settings adds a quieter row: the pages of the tab. */
+.section-nav { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
+.tabs a { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--text-2); font-size: 15px; font-weight: 600; white-space: nowrap; }
+.tabs a:hover { color: var(--ink); text-decoration: none; }
+.tabs a[aria-current] { color: var(--ink); border-bottom-color: var(--accent); }
+.subtabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
+.subtabs a { flex: none; display: inline-flex; align-items: center; min-height: 32px; padding: 0 10px; border-radius: var(--radius-sm); color: var(--muted); font-size: 14px; font-weight: 500; white-space: nowrap; }
+.subtabs a:hover { background: var(--bg); color: var(--ink); text-decoration: none; }
+.subtabs a[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+/* The strips scroll sideways, so a ring outside a tab would be cut off: it goes inside. */
+.tabs a:focus-visible, .subtabs a:focus-visible { outline-offset: -2px; }
 
 /* The drawer button and its checkbox: only on small screens. The checkbox comes after the brand in the page,
    so the keyboard reaches the brand first; the label "Menu" shows the focus of the checkbox. */
@@ -96,7 +112,7 @@
 
 /* Under 900px the rail becomes a bar at the top. Its button opens the sections as a drawer. No script. */
 @media (max-width: 899px) {
-  .rail { position: sticky; top: 0; inset: auto; width: auto; max-height: 100vh; border-right: 0; border-bottom: 1px solid var(--line);
+  .rail { position: sticky; top: 0; inset: auto; width: auto; max-height: 100vh; border-right: 0; border-bottom: 1px solid var(--line); overflow-y: auto; overscroll-behavior: contain;
     display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
   .rail-top { grid-column: 1; grid-row: 1; padding: 10px 16px; min-height: 56px; }
   .nav-toggle { display: block; position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; opacity: 0; }
@@ -107,7 +123,8 @@
   .nav-toggle:checked + .menu-btn .when-open { display: inline; }
   .nav-toggle:checked + .menu-btn .when-closed { display: none; }
   .rail-body { grid-column: 1 / -1; display: none; padding-top: 4px; }
-  .rail-bottom { position: static; }
+  .nav { flex: none; overflow: visible; }
+  .usermenu-panel { position: static; margin-top: 8px; }
   .nav-toggle:checked ~ .rail-body { display: flex; }
   .main { margin-left: 0; min-height: 0; }
   .topbar { position: static; }
@@ -129,6 +146,8 @@
   .dot, .dot.ok, .dot.warn, .dot.bad, .live .dot, .live.warn .dot, .live.bad .dot { forced-color-adjust: none; background: CanvasText; }
   .nav a[aria-current="page"] { border: 2px solid Highlight; }
   .nav a[aria-current="page"]::before { forced-color-adjust: none; background: Highlight; }
+  .tabs a[aria-current] { border-bottom-color: Highlight; }
+  .subtabs a[aria-current="page"] { border: 1px solid Highlight; }
   .logo { border: 1px solid CanvasText; }
   .search-box:focus-within { outline-color: Highlight; }
 }

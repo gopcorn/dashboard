@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -180,7 +181,8 @@ func TestDrawChart(t *testing.T) {
 }
 
 // The history page with each range, from samples in the database. The page needs a sign-in.
-func TestHistoryPage(t *testing.T) {
+// The traffic card of the overview: the history charts, with the range, kernel and feature of the query.
+func TestOverviewTraffic(t *testing.T) {
 	fl := fleet.NewFleet(nil)
 	for _, name := range []string{"hk1", "hk2"} {
 		n, err := fleet.New(fleet.Options{Name: name, URL: "http://127.0.0.1:1", Insecure: true})
@@ -190,6 +192,7 @@ func TestHistoryPage(t *testing.T) {
 		fl.Add(n)
 	}
 	ts, st := testServerWith(t, fl)
+	cleanOps(t, st) // no stored minutes: no latency chart
 	ctx := context.Background()
 	if _, err := st.Exec(ctx, `DELETE FROM samples`); err != nil { // "All kernels" means every kernel in the table
 		t.Fatal(err)
@@ -197,7 +200,7 @@ func TestHistoryPage(t *testing.T) {
 	t.Cleanup(func() { _, _ = st.Exec(context.Background(), `DELETE FROM samples`) })
 
 	anon := client(t)
-	if res, _ := get(anon, ts.URL, "/history"); res.StatusCode != 303 || !strings.HasSuffix(res.Header.Get("Location"), "/login") {
+	if res, _ := get(anon, ts.URL, "/?range=1h"); res.StatusCode != 303 || !strings.HasSuffix(res.Header.Get("Location"), "/login") {
 		t.Fatalf("not signed in: %d %s", res.StatusCode, res.Header.Get("Location"))
 	}
 	h, _ := auth.HashPassword("viewer-password-long-enough")
@@ -211,7 +214,7 @@ func TestHistoryPage(t *testing.T) {
 
 	// No samples yet: every stored range is empty, and so is Live (no kernel sends numbers).
 	for _, r := range historyRanges {
-		_, page := get(c, ts.URL, "/history?range="+r.Key)
+		_, page := get(c, ts.URL, "/?range="+r.Key)
 		if !strings.Contains(page, `<b>No samples in this range yet.</b>`) || strings.Contains(page, `class="hchart`) {
 			t.Errorf("%s with no samples is not empty", r.Key)
 		}
@@ -258,29 +261,32 @@ func TestHistoryPage(t *testing.T) {
 		query string
 		want  []string
 	}{
-		{"range=15m", []string{`<h2 id="history-title">All kernels</h2>`, `<a class="chip" href="/history?range=15m" aria-current="true">15 min</a>`,
+		{"range=15m", []string{`<h2 id="history-title">Traffic</h2>`, `<a class="chip" href="/?range=15m" aria-current="true">15 min</a>`,
+			`<a class="card-more" href="/metrics?kernel=all&amp;range=15m">All metrics</a>`, `Point at the mark to see the change.`,
 			`<b>Calls a second</b> <span class="muted">now <span class="num">15.0</span> · highest <span class="num">15.0</span></span>`,
 			`aria-label="Calls a second, the last 15 minutes, all kernels: now 15.0, highest 15.0. A mark shows 1 admin change."`,
 			`<text class="ylab" x="0" y="13">20</text>`, `<text class="ylab" x="0" y="72">10</text>`,
 			`aria-label="Requests in flight, the last 15 minutes, all kernels: now 4.00, highest 4.00.`,
 			`aria-label="Server errors a second (5xx), the last 15 minutes, all kernels: now 0.50, highest 0.50.`,
 			`Each point is the mean of 3 seconds.`, `<svg class="mark" x="`}},
-		{"range=1h", []string{`<a class="chip" href="/history?range=1h" aria-current="true">1 hour</a>`, `now <span class="num">15.0</span>`, `Each point is the mean of 9 seconds.`}},
+		{"range=1h", []string{`<a class="chip" href="/?range=1h" aria-current="true">1 hour</a>`, `now <span class="num">15.0</span>`, `Each point is the mean of 9 seconds.`}},
+		{"", []string{`<a class="chip" href="/?range=1h" aria-current="true">1 hour</a>`, `now <span class="num">15.0</span>`}}, // the default, stored samples
 		{"range=6h", []string{`highest <span class="num">115.0</span>`, `Each point is the mean of one minute.`, `<option value="">All kernels</option><option>hk1</option><option>hk2</option>`}},
 		{"range=24h", []string{`highest <span class="num">40.0</span>`, `Each point is the mean of 4 minutes.`, `then one-minute means for 30 days.`}}, // (115 + 3 × 15) / 4
-		{"range=7d", []string{`<a class="chip" href="/history?range=1h" aria-current="true">1 hour</a>`}},                                              // gone: the default
-		{"range=6h&kernel=hk1&feature=orders", []string{`<h2 id="history-title">hk1 / orders</h2>`, `highest <span class="num">110.0</span>`,
-			`<a class="chip" href="/history?feature=orders&amp;kernel=hk1&amp;range=24h">24 hours</a>`,
+		{"range=7d", []string{`<a class="chip" href="/?range=1h" aria-current="true">1 hour</a>`}},                                                     // gone: the default
+		{"range=6h&kernel=hk1&feature=orders", []string{`<h2 id="history-title">Traffic: hk1 / orders</h2>`, `highest <span class="num">110.0</span>`,
+			`<a class="chip" href="/?feature=orders&amp;kernel=hk1&amp;range=24h">24 hours</a>`, `<a class="card-more" href="/metrics?feature=orders&amp;kernel=hk1&amp;range=6h">All metrics</a>`,
 			`<option selected>hk1</option>`, `<option value="">All features</option><option selected>orders</option></select>`,
 			`The kernels count the requests in flight for all features together. Choose All features to see them.`,
 			`aria-label="Calls a second, the last 6 hours, hk1 / orders: now 10.0, highest 110.0.`}},
-		{"range=1h&kernel=hk2", []string{`<h2 id="history-title">hk2</h2>`, `now <span class="num">5.00</span>`, `<option value="">All features</option><option>pay</option></select>`, `<svg class="hchart inflight"`}},
+		{"range=1h&kernel=hk2", []string{`<h2 id="history-title">Traffic: hk2</h2>`, `now <span class="num">5.00</span>`, `<option value="">All features</option><option>pay</option></select>`, `<svg class="hchart inflight"`}},
 		{"range=1h&kernel=hk-gone", []string{`<option selected>hk-gone</option>`, `<b>No samples in this range yet.</b>`}},
-		{"range=live&feature=pay", []string{`<a class="chip" href="/history?feature=pay&amp;range=live" aria-current="true">Live</a>`, `<h2 id="history-title">All kernels / pay</h2>`,
+		{"range=live&feature=pay", []string{`<a class="chip" href="/?feature=pay&amp;range=live" aria-current="true">Live</a>`, `<h2 id="history-title">Traffic: All kernels / pay</h2>`,
+			`<a class="card-more" href="/metrics?feature=pay&amp;kernel=all&amp;range=15m">All metrics</a>`,
 			`now <span class="num">5.00</span>`, `Live for one feature reads the stored samples of the last 2 minutes.`}},
 		{"range=live", []string{`<b>No samples in this range yet.</b>`, `Live shows the kernels that send numbers now.`}},
 	} {
-		res, page := get(c, ts.URL, "/history?"+tc.query)
+		res, page := get(c, ts.URL, "/?"+tc.query)
 		if res.StatusCode != 200 {
 			t.Errorf("%s: %d", tc.query, res.StatusCode)
 			continue
@@ -305,24 +311,79 @@ func TestHistoryPage(t *testing.T) {
 		}
 	}
 
-	// The changes list: the action, not the sign-in of vera.
-	_, page := get(c, ts.URL, "/history?range=15m")
+	// The overview has the marks of the changes, and no list of them: the "Latest errors and changes" card lists them.
+	_, page := get(c, ts.URL, "/?range=15m")
+	if strings.Contains(page, "Changes in this range") || !strings.Contains(page, `<svg class="mark"`) {
+		t.Error("the traffic card has a list of the changes, or no marks")
+	}
+	// The page of a kernel lists the changes of the range: the action, not the sign-in of vera.
+	_, page = get(c, ts.URL, "/kernels/hk1?range=15m")
 	if !strings.Contains(page, `<b>sam</b> <span class="mono">act.feature-set</span> <span class="muted">on</span> /admin/features/orders</span>`) || strings.Contains(page, `login.ok`) {
 		t.Errorf("the changes list is wrong:\n%s", page[strings.Index(page, "Changes in this range"):])
 	}
 	// On hk2 the action to hk1 has no mark.
-	if _, page := get(c, ts.URL, "/history?range=15m&kernel=hk2"); strings.Contains(page, `class="mark"`) || !strings.Contains(page, "No admin changes in this range.") {
-		t.Error("hk2 shows the change to hk1")
+	for _, p := range []string{"/?range=15m&kernel=hk2", "/kernels/hk2?range=15m"} {
+		if _, page := get(c, ts.URL, p); strings.Contains(page, `class="mark"`) {
+			t.Errorf("%s shows the change to hk1", p)
+		}
+	}
+	if _, page := get(c, ts.URL, "/kernels/hk2?range=15m"); !strings.Contains(page, "No admin changes in this range.") {
+		t.Error("hk2 lists the change to hk1")
 	}
 	// More than 20 changes: the newest 20 and a link to the audit log.
 	for i := 0; i < 25; i++ {
 		_ = st.AddAudit(ctx, "sam", "user.update", fmt.Sprintf("u%d", i), "127.0.0.1", nil)
 	}
-	_, page = get(c, ts.URL, "/history?range=15m")
+	_, page = get(c, ts.URL, "/?range=15m")
 	if n := strings.Count(page, `<svg class="mark"`); n != 4*maxChanges { // a mark for each change on each of the 4 charts
 		t.Errorf("%d marks, want %d", n, 4*maxChanges)
 	}
-	if strings.Count(page, `<li><time class="num"`) != maxChanges || !strings.Contains(page, `The list shows the newest 20. <a href="/audit">See all changes</a>`) {
+	_, page = get(c, ts.URL, "/kernels/hk1?range=15m")
+	if strings.Count(page, `<li><time class="num"`) != maxChanges || !strings.Contains(page, `The list shows the newest 20. <a href="/logs?level=audit&amp;source=dashboard">See all changes</a>`) {
 		t.Error("the list does not stop at 20")
+	}
+
+	// With stored minutes of the operations, the card also draws the p95 of each minute, with the same marks.
+	var ops []store.OpSample
+	for i := 1; i <= 10; i++ {
+		ops = append(ops, store.OpSample{Kernel: "hk1", Feature: "orders", Op: "buy", Minute: now.Truncate(time.Minute).Add(-time.Duration(i) * time.Minute), SpanSeconds: 60, Calls: 60, SumSeconds: 3, Bounds: testBounds, Buckets: tb(5, 60)})
+	}
+	if err := st.AddOpSamples(ctx, ops); err != nil {
+		t.Fatal(err)
+	}
+	_, page = get(c, ts.URL, "/?range=1h")
+	for _, want := range []string{`<figure class="wide">`, `<b>Latency p95</b>`, `aria-label="Latency p95, the last hour, all kernels: now `, `<polyline class="line p95"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no latency chart: no %s", want)
+		}
+	}
+	if n := strings.Count(page, `<svg class="mark"`); n != 5*maxChanges {
+		t.Errorf("%d marks with the latency chart, want %d", n, 5*maxChanges)
+	}
+	// The live range has no stored minutes: no latency chart. Another feature has no minutes: no latency chart.
+	for _, p := range []string{"/?range=live&feature=pay", "/?range=1h&feature=pay"} {
+		if _, page := get(c, ts.URL, p); strings.Contains(page, "Latency p95") {
+			t.Errorf("%s has a latency chart", p)
+		}
+	}
+}
+
+// The old history page sends to the overview, with its query, for anyone (the overview asks for the sign-in).
+func TestHistoryRedirect(t *testing.T) {
+	ts, st := testServer(t)
+	for _, tc := range []struct{ path, to string }{
+		{"/history", "/"},
+		{"/history?range=15m&kernel=eu-1&feature=orders", "/?range=15m&kernel=eu-1&feature=orders"},
+	} {
+		if res, _ := get(client(t), ts.URL, tc.path); res.StatusCode != http.StatusMovedPermanently || res.Header.Get("Location") != tc.to {
+			t.Errorf("%s: %d %q, want 301 %q", tc.path, res.StatusCode, res.Header.Get("Location"), tc.to)
+		}
+	}
+	// A viewer follows it to the overview, which keeps the range of the query.
+	c, _ := signIn(t, ts, st, "vera", RoleViewer)
+	c.CheckRedirect = nil
+	res, page := get(c, ts.URL, "/history?range=6h")
+	if res.StatusCode != 200 || res.Request.URL.Path != "/" || !strings.Contains(page, `<a class="chip" href="/?range=6h" aria-current="true">6 hours</a>`) || !strings.Contains(page, "<h1>Overview</h1>") {
+		t.Errorf("a viewer: %d %s", res.StatusCode, res.Request.URL)
 	}
 }

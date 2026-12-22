@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -178,27 +179,125 @@ type opsList struct {
 	Total      int // operations before the filter
 	Features   []string
 	Feature, Q string
+	Access     string // the access chip: "" for all
 	Sort, Dir  string
+	Sel        string // the operation of the drawer, "feature.op"; "" when there is none
+	Tab        string // the tab of the drawer
 	CatalogErr string // the kernel did not send its catalog: no table
 	MetricsErr string // the kernel did not send its numbers: the table has no numbers
 	Unmatched  int64
 	NoKernel   string // the asked kernel does not exist
+
+	selFeature, selOp string // the operation of the drawer, when the catalog has it
 }
 
 // The columns that sort, and their first direction.
 var opSorts = map[string]string{"name": "asc", "calls": "desc", "errors": "desc", "p95": "desc", "slowest": "desc"}
 
-func opsURL(base, kernel, feature, q, sortBy, dir string) string {
-	v := url.Values{}
-	for k, x := range map[string]string{"kernel": kernel, "feature": feature, "q": q, "sort": sortBy, "dir": dir} {
-		if x != "" {
-			v.Set(k, x)
+// opAccesses are the access chips of the list, after "All".
+var opAccesses = []string{"public", "user", "internal", "admin"}
+
+// Tabs of the drawer of an operation. The first one is the default and is not in the URL.
+var opTabs = []string{"checks", "callers", "failures"}
+
+func opTabOf(s string) string {
+	for _, t := range opTabs {
+		if s == t {
+			return t
 		}
 	}
-	if len(v) == 0 {
+	return opTabs[0]
+}
+
+// opsQuery is a view of the operations list: the kernel, the filters, the sort, and the drawer with its tab.
+type opsQuery struct {
+	Kernel, Feature, Q, Access, Sort, Dir, Op, Tab string
+}
+
+// url is the view as a link to base. Empty parts are left out, and so is the first tab.
+func (v opsQuery) url(base string) string {
+	vals := url.Values{}
+	for k, x := range map[string]string{"kernel": v.Kernel, "feature": v.Feature, "q": v.Q, "access": v.Access, "sort": v.Sort, "dir": v.Dir, "op": v.Op} {
+		if x != "" {
+			vals.Set(k, x)
+		}
+	}
+	if v.Op != "" {
+		if t := opTabOf(v.Tab); t != opTabs[0] {
+			vals.Set("tab", t)
+		}
+	}
+	if len(vals) == 0 {
 		return base
 	}
-	return base + "?" + v.Encode()
+	return base + "?" + vals.Encode()
+}
+
+// opsQueryOf reads a view of the list from a query. It keeps only known values: an unknown access, sort,
+// direction or tab is dropped, and so is a part longer than 200 characters.
+func opsQueryOf(q url.Values) opsQuery {
+	part := func(k string) string {
+		if v := strings.TrimSpace(q.Get(k)); len(v) <= 200 {
+			return v
+		}
+		return ""
+	}
+	v := opsQuery{Kernel: part("kernel"), Feature: part("feature"), Q: part("q"), Op: part("op"), Tab: opTabOf(q.Get("tab"))}
+	if a := q.Get("access"); slices.Contains(opAccesses, a) {
+		v.Access = a
+	}
+	if s := q.Get("sort"); opSorts[s] != "" {
+		v.Sort = s
+	}
+	if d := q.Get("dir"); d == "asc" || d == "desc" {
+		v.Dir = d
+	}
+	return v
+}
+
+// safeOpsBack keeps only a view of the operations list, rebuilt from its known parts. Anything else is "/operations".
+func safeOpsBack(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Path != "/operations" {
+		return "/operations"
+	}
+	return opsQueryOf(u.Query()).url("/operations")
+}
+
+// view is this list as a query.
+func (l opsList) view() opsQuery {
+	return opsQuery{Kernel: l.Kernel, Feature: l.Feature, Q: l.Q, Access: l.Access, Sort: l.Sort, Dir: l.Dir, Op: l.Sel, Tab: l.Tab}
+}
+
+// Back is this view of the list: a switch in the table or the drawer comes back to it.
+func (l opsList) Back() string { return l.view().url("/operations") }
+
+// OpenURL opens the drawer of feature.op, with the same filters and tab.
+func (l opsList) OpenURL(feature, op string) string {
+	v := l.view()
+	v.Op = feature + "." + op
+	return v.url("/operations")
+}
+
+// accessChip is one chip of the access filter: a link to the same view with this access.
+type accessChip struct {
+	Label, Href string
+	Current     bool
+}
+
+// AccessChips are the links All, public, user, internal and admin. Each keeps the other filters and the drawer.
+func (l opsList) AccessChips() []accessChip {
+	var out []accessChip
+	for _, a := range append([]string{""}, opAccesses...) {
+		v := l.view()
+		v.Access = a
+		label := a
+		if a == "" {
+			label = "All"
+		}
+		out = append(out, accessChip{Label: label, Href: v.url("/operations"), Current: a == l.Access})
+	}
+	return out
 }
 
 // SortURL is the link of a column head: the same list, sorted by key. A second click turns the direction.
@@ -207,7 +306,9 @@ func (l opsList) SortURL(key string) string {
 	if l.Sort == key {
 		dir = map[string]string{"asc": "desc", "desc": "asc"}[l.Dir]
 	}
-	return opsURL("/operations", l.Kernel, l.Feature, l.Q, key, dir)
+	v := l.view()
+	v.Sort, v.Dir = key, dir
+	return v.url("/operations")
 }
 
 // AriaSort is the aria-sort value of a column head.
@@ -232,12 +333,36 @@ func (l opsList) Mark(key string) string {
 	return "▼"
 }
 
-// ClearURL is the same list with no filter and no search.
-func (l opsList) ClearURL() string { return opsURL("/operations", l.Kernel, "", "", l.Sort, l.Dir) }
+// ClearURL is the same list with no filter and no search. The drawer stays.
+func (l opsList) ClearURL() string {
+	v := l.view()
+	v.Feature, v.Q, v.Access = "", "", ""
+	return v.url("/operations")
+}
 
-// FragmentURL is where the table asks for itself again.
-func (l opsList) FragmentURL() string {
-	return opsURL("/fragments/operations", l.Kernel, l.Feature, l.Q, l.Sort, l.Dir)
+// CloseURL is the same list with no drawer.
+func (l opsList) CloseURL() string {
+	v := l.view()
+	v.Op, v.Tab = "", ""
+	return v.url("/operations")
+}
+
+// FragmentURL is where the table asks for itself again: with the drawer, so the links and the selected row stay.
+func (l opsList) FragmentURL() string { return l.view().url("/fragments/operations") }
+
+// filterAccess keeps the rows with this access after the policy. "" keeps all.
+func (l *opsList) filterAccess(access string) {
+	l.Access = access
+	if access == "" {
+		return
+	}
+	rows := l.Rows[:0:0]
+	for _, r := range l.Rows {
+		if r.Access == access {
+			rows = append(rows, r)
+		}
+	}
+	l.Rows = rows
 }
 
 // effectiveAccess is the access of an operation after the policy file: the policy can only raise it.
@@ -368,11 +493,22 @@ func (s *Server) opsListData(ctx context.Context, q url.Values) opsList {
 		metrics, metErr = cachedGet[map[string]opMetrics](ctx, s, name, "/admin/metrics", ttlMetrics)
 	}()
 	wg.Wait()
-	l := buildOpsList(cat, metrics, q.Get("feature"), q.Get("q"), q.Get("sort"), q.Get("dir"))
+	v := opsQueryOf(q)
+	l := buildOpsList(cat, metrics, v.Feature, v.Q, v.Sort, v.Dir)
+	l.filterAccess(v.Access)
+	l.Sel, l.Tab = v.Op, v.Tab
 	st := s.kernelState(name)
 	l.Kernel, l.Kernels, l.Status, l.Started = name, kernels, statusOf(st, s.now()), st.Hello.StartedAt
 	if catErr != nil {
 		l.CatalogErr = catErr.Error()
+	}
+	// The operation of the drawer, by its full name in the catalog: a made-up name never reaches the kernel.
+	for _, f := range cat {
+		for _, o := range f.Ops {
+			if l.Sel != "" && f.Name+"."+o.Name == l.Sel {
+				l.selFeature, l.selOp = f.Name, o.Name
+			}
+		}
 	}
 	if metErr != nil {
 		l.MetricsErr = scopeHint(metErr.Error(), "metrics")
@@ -388,14 +524,44 @@ func scopeHint(msg, scope string) string {
 	return msg
 }
 
+// opDrawer is the drawer of one operation on the list page: the parts of its page, and the list around it.
+type opDrawer struct {
+	P opPage
+	L opsList
+}
+
+func (d opDrawer) Tabs() []drawerTab {
+	labels := map[string]string{"checks": "Checks", "callers": "Callers", "failures": "Failures"}
+	var out []drawerTab
+	for _, t := range opTabs {
+		v := d.L.view()
+		v.Tab = t
+		out = append(out, drawerTab{ID: t, Label: labels[t], Href: v.url("/operations"), Current: t == d.L.Tab})
+	}
+	return out
+}
+
+// CloseURL is the list with the same filters and no drawer.
+func (d opDrawer) CloseURL() string { return d.L.CloseURL() }
+
 // The list of the operations of one kernel. The table asks for /fragments/operations every 10 seconds.
+// ?op=FEATURE.OP opens the drawer of that operation and &tab= picks its tab. The drawer is outside the table,
+// so it does not change under the hand.
 func (s *Server) operationsPage(c *Ctx) {
 	l := s.opsListData(c.R.Context(), c.R.URL.Query())
 	status := http.StatusOK
 	if l.NoKernel != "" {
 		status = http.StatusNotFound
 	}
-	c.S.render(c.W, c.R, c.Sess, "operations", map[string]any{"Title": "Operations", "Path": "/operations", "L": l}, status)
+	data := map[string]any{"Title": "Operations", "Path": "/operations", "L": l}
+	switch {
+	case l.Sel == "" || l.NoKernel != "" || l.CatalogErr != "":
+	case l.selOp == "":
+		data["NoOp"] = true
+	default:
+		data["D"] = opDrawer{P: s.opPageData(c.R.Context(), l.selFeature, l.selOp, l.Kernel, l.Tab), L: l}
+	}
+	c.S.render(c.W, c.R, c.Sess, "operations", data, status)
 }
 
 func (s *Server) operationsFragment(c *Ctx) {
@@ -582,7 +748,9 @@ func (p *opPage) fillLimits(li limitsInfo) {
 	}
 }
 
-func (s *Server) opPageData(ctx context.Context, feature, op, asked string) opPage {
+// opPageData reads what the page of an operation shows. part "" is the whole page, with the compare strip. A tab of
+// the drawer (checks, callers, failures) reads only its own kernel and only what that tab and the numbers need.
+func (s *Server) opPageData(ctx context.Context, feature, op, asked, part string) opPage {
 	name, kernels, found := s.pickKernel(asked)
 	p := opPage{Kernel: name, Kernels: kernels, Feature: feature, Op: op, Name: feature + "." + op, NoKernel: !found}
 	if !found {
@@ -590,9 +758,13 @@ func (s *Server) opPageData(ctx context.Context, feature, op, asked string) opPa
 	}
 	st := s.kernelState(name)
 	p.Status, p.Started = statusOf(st, s.now()), st.Hello.StartedAt
+	need := func(tab string) bool { return part == "" || part == tab }
 
 	// The compare strip needs the catalog and the numbers of every kernel; the page needs them of its own kernel.
 	names := s.kernelNames()
+	if part != "" {
+		names = []string{name}
+	}
 	cats := make([][]catalogFeature, len(names))
 	mets := make([]map[string]opMetrics, len(names))
 	catErrs, metErrs := make([]error, len(names)), make([]error, len(names))
@@ -649,67 +821,84 @@ func (s *Server) opPageData(ctx context.Context, feature, op, asked string) opPa
 	}
 
 	// The checks, the callers and the failures: only for an operation that the kernel has, so a made-up name never reaches a kernel.
-	wg.Add(5)
-	go func() {
-		defer wg.Done()
-		li, err := cachedGet[limitsInfo](ctx, s, name, "/admin/limits", ttlLimits)
-		if err != nil {
-			p.LimitsErr = err.Error()
-			return
-		}
-		p.fillLimits(li)
-	}()
-	go func() {
-		defer wg.Done()
-		pi, err := cachedGet[policyInfo](ctx, s, name, "/admin/policy", ttlPolicy)
-		if err != nil {
-			p.PolicyErr = err.Error()
-			return
-		}
-		p.Policy = pi
-		if r, ok := pi.Operations[p.Name]; ok {
-			p.PolicyRule = &r
-		}
-	}()
-	go func() {
-		defer wg.Done()
-		list, err := cachedGet[[]featureInfo](ctx, s, name, "/admin/features", ttlFeatures)
-		if err != nil {
-			p.FeaturesErr = err.Error()
-			return
-		}
-		for i := range list {
-			if list[i].Name == feature {
-				p.FInfo = &list[i]
+	if need("checks") {
+		wg.Add(3)
+		go func() {
+			defer wg.Done()
+			li, err := cachedGet[limitsInfo](ctx, s, name, "/admin/limits", ttlLimits)
+			if err != nil {
+				p.LimitsErr = err.Error()
+				return
 			}
-		}
-	}()
-	go func() {
-		defer wg.Done()
-		ci, err := cachedGet[callsInfo](ctx, s, name, "/admin/calls", ttlCalls)
-		if err != nil {
-			p.CallsErr = err.Error()
-			return
-		}
-		for _, e := range ci.Edges {
-			if e.Feature == feature && e.Op == op {
-				p.Callers = append(p.Callers, e)
+			p.fillLimits(li)
+		}()
+		go func() {
+			defer wg.Done()
+			pi, err := cachedGet[policyInfo](ctx, s, name, "/admin/policy", ttlPolicy)
+			if err != nil {
+				p.PolicyErr = err.Error()
+				return
 			}
-		}
-		sort.Slice(p.Callers, func(i, j int) bool { return p.Callers[i].Calls > p.Callers[j].Calls })
-	}()
-	go func() {
-		defer wg.Done()
-		path := "/admin/failures?" + url.Values{"feature": {feature}, "op": {op}, "limit": {"20"}}.Encode()
-		fi, err := cachedGet[failuresInfo](ctx, s, name, path, ttlFailures)
-		if err != nil {
-			p.FailuresErr = err.Error()
-			return
-		}
-		p.Failures, p.Keep = fi.Failures, fi.Keep
-	}()
+			p.Policy = pi
+			if r, ok := pi.Operations[p.Name]; ok {
+				p.PolicyRule = &r
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			list, err := cachedGet[[]featureInfo](ctx, s, name, "/admin/features", ttlFeatures)
+			if err != nil {
+				p.FeaturesErr = err.Error()
+				return
+			}
+			for i := range list {
+				if list[i].Name == feature {
+					p.FInfo = &list[i]
+				}
+			}
+		}()
+	}
+	if need("callers") {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ci, err := cachedGet[callsInfo](ctx, s, name, "/admin/calls", ttlCalls)
+			if err != nil {
+				p.CallsErr = err.Error()
+				return
+			}
+			for _, e := range ci.Edges {
+				if e.Feature == feature && e.Op == op {
+					p.Callers = append(p.Callers, e)
+				}
+			}
+			sort.Slice(p.Callers, func(i, j int) bool { return p.Callers[i].Calls > p.Callers[j].Calls })
+		}()
+	}
+	if need("failures") {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			path := "/admin/failures?" + url.Values{"feature": {feature}, "op": {op}, "limit": {"20"}}.Encode()
+			fi, err := cachedGet[failuresInfo](ctx, s, name, path, ttlFailures)
+			if err != nil {
+				p.FailuresErr = err.Error()
+				return
+			}
+			p.Failures, p.Keep = fi.Failures, fi.Keep
+		}()
+	}
 	wg.Wait()
 	return p
+}
+
+// PageURL is the page of the operation on its kernel; ListURL the list of that kernel with the drawer of the operation.
+func (p opPage) PageURL() string {
+	return "/operations/" + url.PathEscape(p.Feature) + "/" + url.PathEscape(p.Op) + "?kernel=" + url.QueryEscape(p.Kernel)
+}
+
+func (p opPage) ListURL() string {
+	return opsQuery{Kernel: p.Kernel, Op: p.Name}.url("/operations")
 }
 
 // FragmentURL is where the body of the page asks for itself again.
@@ -738,7 +927,7 @@ func (s *Server) operationPage(c *Ctx) {
 		c.Error(404, "There is no such operation.")
 		return
 	}
-	s.renderOperation(c, s.opPageData(c.R.Context(), f, o, c.R.URL.Query().Get("kernel")), nil)
+	s.renderOperation(c, s.opPageData(c.R.Context(), f, o, c.R.URL.Query().Get("kernel"), ""), nil)
 }
 
 func (s *Server) operationFragment(c *Ctx) {
@@ -752,7 +941,7 @@ func (s *Server) operationFragment(c *Ctx) {
 		http.NotFound(c.W, c.R)
 		return
 	}
-	c.Fragment("operation", "op_body", map[string]any{"P": s.opPageData(c.R.Context(), f, o, c.R.URL.Query().Get("kernel"))})
+	c.Fragment("operation", "op_body", map[string]any{"P": s.opPageData(c.R.Context(), f, o, c.R.URL.Query().Get("kernel"), "")})
 }
 
 // operationResult shows the page of the operation with the answer of each kernel to a change of its switch.
@@ -764,7 +953,7 @@ func (s *Server) operationResult(c *Ctx, feature, op string, sent []string, v *a
 	if len(sent) > 0 {
 		kernel = sent[0]
 	}
-	s.renderOperation(c, s.opPageData(c.R.Context(), feature, op, kernel), v)
+	s.renderOperation(c, s.opPageData(c.R.Context(), feature, op, kernel, ""), v)
 }
 
 // ---------- words for the numbers ----------
