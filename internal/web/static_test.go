@@ -5,6 +5,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -70,7 +71,7 @@ func TestStylesheetsAndFontsAreServed(t *testing.T) {
 // loaded with defer, and use no eval, no inline HTML and no dialog boxes of the browser.
 func TestScriptsAreFilesWithNoEval(t *testing.T) {
 	h := bareServer(t)
-	for _, name := range []string{"palette.js", "toast.js", "prefs.js", "live.js"} {
+	for _, name := range []string{"palette.js", "toast.js", "prefs.js", "live.js", "keys.js"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", "/static/"+name, nil))
 		if rec.Code != 200 || !strings.Contains(rec.Header().Get("Content-Type"), "javascript") || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
@@ -84,7 +85,7 @@ func TestScriptsAreFilesWithNoEval(t *testing.T) {
 		}
 	}
 	b, _ := fs.ReadFile(templateFS, "templates/_layout.html")
-	for _, want := range []string{`<script src="/static/toast.js" defer></script>`, `<script src="/static/palette.js" defer></script>`, `<script src="/static/live.js" defer></script>`} {
+	for _, want := range []string{`<script src="/static/toast.js" defer></script>`, `<script src="/static/palette.js" defer></script>`, `<script src="/static/live.js" defer></script>`, `<script src="/static/keys.js" defer></script>`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("the layout does not load %s", want)
 		}
@@ -222,11 +223,12 @@ func TestPagesStructureForKeyboardAndScreenReaders(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	admin, _ := signIn(t, ts, st, "ada", RoleAdmin)
-	paths := []string{"/", "/kernels/k1", "/kernels/nope", "/features", "/features?feature=shop", "/operations", "/operations/shop/buy",
-		"/failures", "/kernel-audit", "/alerts", "/history", "/audit", "/actions", "/users", "/account", "/account/password",
+	paths := []string{"/", "/kernels/k1", "/kernels/nope", "/features", "/features?feature=shop", "/features?feature=shop&tab=operations", "/features?feature=shop&tab=activity", "/features?q=sh", "/operations", "/operations/shop/buy",
+		"/operations?kernel=k1&op=shop.buy", "/operations?kernel=k1&op=shop.buy&tab=callers", "/operations?kernel=k1&op=shop.buy&tab=failures",
+		"/logs", "/logs?level=error&q=shop", "/alerts", "/?range=15m", "/settings/runtime", "/data/tokens/revoke?name=dev&kernel=k1", "/users", "/account", "/account/password",
 		"/search", "/search?q=shop"}
 	for _, d := range []string{"info", "features", "catalog", "calls", "processes", "runners", "workflows", "events", "storage",
-		"security", "tokens", "keys", "limits", "log-level", "policy", "audit", "metrics"} {
+		"security", "tokens", "keys", "metrics"} {
 		paths = append(paths, "/data/"+d)
 	}
 	for _, p := range paths {
@@ -239,6 +241,37 @@ func TestPagesStructureForKeyboardAndScreenReaders(t *testing.T) {
 		if !strings.Contains(page, `<p class="sr-only" id="live-status" role="status"></p>`) {
 			t.Errorf("%s: no #live-status region", p)
 		}
+		checkControls(t, p, page)
+	}
+}
+
+var (
+	switchRE     = regexp.MustCompile(`<button[^>]*class="tgl"[^>]*>`)
+	drawerRE     = regexp.MustCompile(`<aside class="card feature-panel"[^>]*>`)
+	drawerTabsRE = regexp.MustCompile(`<nav class="drawer-tabs"[^>]*>`)
+)
+
+// checkControls checks the switches, the drawers and their tab strips: each switch has a name and says its state
+// in aria-pressed; a drawer is a labelled landmark with a Close link and a labelled tab strip.
+func checkControls(t *testing.T, path, page string) {
+	t.Helper()
+	for _, b := range switchRE.FindAllString(page, -1) {
+		if !strings.Contains(b, `aria-label="Turn `) || !strings.Contains(b, `aria-pressed="`) {
+			t.Errorf("%s: a switch with no name or no state: %q", path, b)
+		}
+	}
+	for _, a := range drawerRE.FindAllString(page, -1) {
+		if !strings.Contains(a, `aria-labelledby="panel-title"`) || !strings.Contains(page, `<a class="drawer-close" href=`) {
+			t.Errorf("%s: a drawer with no name or no Close link: %q", path, a)
+		}
+	}
+	for _, n := range drawerTabsRE.FindAllString(page, -1) {
+		if !strings.Contains(n, `aria-label="Parts of `) {
+			t.Errorf("%s: a tab strip with no name: %q", path, n)
+		}
+	}
+	if (strings.Contains(path, "op=") || strings.Contains(path, "feature=")) && len(drawerRE.FindAllString(page, -1)) != 1 {
+		t.Errorf("%s: no drawer", path)
 	}
 }
 
@@ -266,8 +299,8 @@ func checkSortHeads(t *testing.T, path, page string, want int) {
 	}
 }
 
-// The metrics pages (every range, both comparisons, one operation, the filters, the empty states), the fleet page
-// with the metrics strip, and the strip itself follow the same rules as the other pages.
+// The metrics pages (every range, both comparisons, one operation, the filters, the empty states), the overview
+// with the stored hour, and the busiest operations card follow the same rules as the other pages.
 func TestMetricsPagesStructure(t *testing.T) {
 	ts, st := testServerWith(t, metricsFleet(t, "ck1", "ck2"))
 	cleanOps(t, st)
@@ -324,8 +357,8 @@ func TestMetricsPagesStructure(t *testing.T) {
 		}
 	}
 
-	// The strip, as htmx asks for it: a heading, names for the chart, no live region, no style.
-	req, _ := http.NewRequest("GET", ts.URL+"/fragments/metrics-strip", nil)
+	// The busiest operations card, as htmx asks for it: a heading, a table with column heads, no live region, no style.
+	req, _ := http.NewRequest("GET", ts.URL+"/fragments/busiest", nil)
 	req.Header.Set("HX-Request", "true")
 	res, err := viewer.Do(req)
 	if err != nil {
@@ -333,21 +366,12 @@ func TestMetricsPagesStructure(t *testing.T) {
 	}
 	b, _ := io.ReadAll(res.Body)
 	res.Body.Close()
-	strip := string(b)
-	if res.StatusCode != 200 || !strings.Contains(strip, `<h2 id="strip-title">`) || !strings.Contains(strip, `<dl class="strip">`) {
-		t.Fatalf("strip: %d %s", res.StatusCode, strip)
+	busy := string(b)
+	if res.StatusCode != 200 || !strings.Contains(busy, `<h2 id="busiest-title">`) || !strings.Contains(busy, `<th scope="col">Operation</th>`) {
+		t.Fatalf("busiest: %d %s", res.StatusCode, busy)
 	}
-	for _, el := range roleImgRE.FindAllString(strip, -1) {
-		if !strings.Contains(el, "aria-label=") {
-			t.Errorf("strip: an image with no name: %q", el)
-		}
-	}
-	// A dl holds only dt and dd (in a div): the line under a number is a second dd.
-	if dl := strip[strings.Index(strip, `<dl class="strip">`):]; regexp.MustCompile(`</d[dt]>\s*<(?:[^d/]|d[^dt])`).MatchString(dl[:strings.Index(dl, "</dl>")]) {
-		t.Errorf("strip: the dl holds an element that is not dt or dd: %s", dl)
-	}
-	if strings.Contains(strip, "aria-live=") || styleAttrRE.MatchString(strip) || strings.Contains(strip, "<h1") {
-		t.Errorf("strip: a live region, a style attribute or an h1: %s", strip)
+	if strings.Contains(busy, "aria-live=") || styleAttrRE.MatchString(busy) || strings.Contains(busy, "<h1") {
+		t.Errorf("busiest: a live region, a style attribute or an h1: %s", busy)
 	}
 
 	// The CSV export: a file to save, with the headers of every answer; a wrong query gets plain text.
@@ -372,6 +396,102 @@ func TestMetricsPagesStructure(t *testing.T) {
 		}
 		if h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Cache-Control") != "no-store" || !strings.HasPrefix(h.Get("Content-Security-Policy"), "default-src 'none'") {
 			t.Errorf("%s: the headers of every answer are missing: %v", tc.path, h)
+		}
+	}
+}
+
+// themeTokens reads the colour tokens (--name: #RRGGBB) of the first CSS block that starts with sel.
+func themeTokens(t *testing.T, css, sel string) map[string]string {
+	t.Helper()
+	i := strings.Index(css, sel+" {")
+	if i < 0 {
+		t.Fatalf("base.css has no block %q", sel)
+	}
+	block := css[i : i+strings.Index(css[i:], "}")]
+	m := map[string]string{}
+	for _, kv := range regexp.MustCompile(`--([a-z0-9-]+):\s*(#[0-9A-Fa-f]{6})\b`).FindAllStringSubmatch(block, -1) {
+		m[kv[1]] = strings.ToUpper(kv[2])
+	}
+	return m
+}
+
+// contrast gives the WCAG contrast ratio of two #RRGGBB colours.
+func contrast(a, b string) float64 {
+	lum := func(h string) float64 {
+		var rgb [3]float64
+		for i := range rgb {
+			var v int
+			for _, c := range h[1+2*i : 3+2*i] {
+				v = v*16 + strings.IndexRune("0123456789ABCDEF", c)
+			}
+			s := float64(v) / 255
+			if s <= 0.03928 {
+				rgb[i] = s / 12.92
+			} else {
+				rgb[i] = math.Pow((s+0.055)/1.055, 2.4)
+			}
+		}
+		return 0.2126*rgb[0] + 0.7152*rgb[1] + 0.0722*rgb[2]
+	}
+	la, lb := lum(a), lum(b)
+	if la < lb {
+		la, lb = lb, la
+	}
+	return (la + 0.05) / (lb + 0.05)
+}
+
+// The text and the grounds that the pages use together keep 4.5:1 in the light and the dark theme; the switch,
+// the field edges and the focus ring keep 3:1. The compact density changes only the spacing, never a colour.
+func TestThemeContrast(t *testing.T) {
+	css := mustRead(t, "static/base.css")
+	light := themeTokens(t, css, ":root")
+	dark := themeTokens(t, css, `:root[data-theme="dark"]`)
+	system := themeTokens(t, css, `:root:not([data-theme="light"])`)
+	for k, v := range dark {
+		if system[k] != v {
+			t.Errorf("the dark theme of the system has --%s %s, data-theme=dark has %s", k, system[k], v)
+		}
+	}
+	text := [][2]string{
+		// page text on the page, the cards, a selected row (Features, Operations) and an error row (Logs)
+		{"ink", "bg"}, {"ink", "surface"}, {"ink", "accent-soft"}, {"ink", "bad-bg"}, {"ink", "warn-bg"},
+		{"text-2", "bg"}, {"text-2", "surface"}, {"text-2", "accent-soft"}, {"text-2", "bad-bg"}, {"text-2", "warn-bg"},
+		{"muted", "bg"}, {"muted", "surface"}, {"muted", "accent-soft"}, {"muted", "bad-bg"}, {"muted", "warn-bg"},
+		{"accent", "bg"}, {"accent", "surface"}, {"accent", "accent-soft"}, {"accent", "bad-bg"},
+		{"accent-ink", "surface"}, {"accent-ink", "accent-soft"}, // a plain pill; in a selected row it has the --surface colour
+		// status words: pills, badges, error lines, the live mark
+		{"ok", "ok-bg"}, {"ok", "surface"}, {"ok", "bg"}, {"warn", "warn-bg"}, {"warn", "surface"},
+		{"bad", "bad-bg"}, {"bad", "surface"}, {"bad", "bg"}, {"off", "off-bg"}, {"off", "surface"},
+		// filled controls: primary and danger buttons, the current chip, the toast
+		{"on-accent", "accent"}, {"on-accent", "bad"}, {"surface", "ink"},
+	}
+	ui := [][2]string{
+		{"accent", "surface"}, {"accent", "bg"}, {"field", "surface"}, {"field", "bg"},
+		{"switch-off", "surface"}, {"switch-on", "surface"}, {"warn-bar", "surface"},
+		{"switch-off", "accent-soft"}, {"switch-on", "accent-soft"}, // the switches in a selected row
+		{"accent", "accent-soft"}, // the focus ring in a selected row, and the ring of a plain pill in a selected row
+	}
+	for name, th := range map[string]map[string]string{"light": light, "dark": dark} {
+		for _, list := range []struct {
+			pairs [][2]string
+			min   float64
+		}{{text, 4.5}, {ui, 3}} {
+			for _, p := range list.pairs {
+				fg, bg := th[p[0]], th[p[1]]
+				if fg == "" || bg == "" {
+					t.Errorf("%s: no token --%s or --%s", name, p[0], p[1])
+					continue
+				}
+				if c := contrast(fg, bg); c < list.min {
+					t.Errorf("%s: --%s %s on --%s %s is %.2f:1, want %.1f:1", name, p[0], fg, p[1], bg, c, list.min)
+				}
+			}
+		}
+	}
+	comp := mustRead(t, "static/components.css") + mustRead(t, "static/shell.css")
+	for _, line := range strings.Split(comp, "\n") {
+		if strings.Contains(line, `[data-density="compact"]`) && regexp.MustCompile(`(^|[;{\s])(color|background|font-size)\s*:`).MatchString(line) {
+			t.Errorf("a compact rule changes a colour or the text size: %s", strings.TrimSpace(line))
 		}
 	}
 }

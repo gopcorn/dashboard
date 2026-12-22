@@ -14,7 +14,8 @@ renders its pages on the server. It needs kernel **v1.7.0 or later**.
   dashboard sends HTML to your browser over a second stream. There is no page to reload.
 - **Features and operations**: switch a feature on or off, set a share of callers, give a tenant its own switch, and switch an operation, on the kernels that you tick. You see each kernel's answer. Each kernel records **your name** in its audit log. The Operations pages show calls, errors, latency, checks and callers of each operation.
 - **History** (live, 15 minutes to 24 hours) and **Metrics** (latency percentiles from stored buckets, error rate, alerts, restarts, top error codes, compare with yesterday and between kernels, CSV export). The dashboard polls each kernel once a minute and keeps minute rows in PostgreSQL.
-- **Failed calls, alerts and silences, kernel audit events, storage, events, security** and the other admin views of every kernel, side by side.
+- **Settings › Runtime**: the log level, the policy and the rate limits of the kernels, with typed forms. A change to the limits shows a review first.
+- **Failed calls, alerts and silences, kernel audit events, storage, events, workflows, tokens, keys, security** and the other admin views of every kernel, side by side. The events, workflows, tokens and keys pages have the forms for their changes.
 - **Sign-in** with a user name and password, and with passkeys. Roles: viewer, operator, admin.
 - **Look**: Atkinson Hyperlegible fonts, a left rail, light and dark themes, a compact density, a command palette (Ctrl K), toasts, and small-screen and keyboard support. The page rules of the strict Content-Security-Policy hold: no inline script or style.
 
@@ -36,7 +37,7 @@ at port 8080 with the development admin token.
 
 1. Kernel **v1.7.0 or later**.
 2. An admin token for the dashboard. Give it a name of its own and these scopes (or `*`):
-   `read`, `metrics`, `actor:assert`, and for the actions that you want to allow: `flags:write`,
+   `read`, `metrics`, `actor:assert`, and for the changes that you want to allow: `flags:write`,
    `policy:write`, `events:write`, `workflows:read`, `workflows:write`, `runners:read`, `limits:write`,
    `tokens:read`, `tokens:write`, `keys:read`, `keys:write`.
 
@@ -96,8 +97,8 @@ at each start.
 - The first admin comes from the config and **must change the password** at the first sign in.
 - An admin adds users (**Users**) with a password of their own or a generated one. Each person must
   change it at the first sign in. An admin can reset a password, which gives a one-time password again.
-- **viewer** reads. **operator** also changes features and sends actions. **admin** also manages users,
-  and revokes tokens and keys and changes limits.
+- **viewer** reads. **operator** also changes features, the log level and the policy, sends events again and
+  controls workflows. **admin** also manages users, revokes tokens and keys, and changes limits.
 - Passwords are hashed with argon2id, need 12 characters, and are checked against common passwords
   (and your own list). There is no forced rotation. After 5 failed sign-ins in a row, a user name is locked,
   for twice as long each time, up to an hour. An address is limited too.
@@ -109,6 +110,23 @@ at each start.
   form carries a token. Changing your password ends your other sessions.
 
 Everything that people do (sign-ins, changes, user changes) goes to the **Audit** page.
+
+## Changes to the kernels
+
+Each change has a typed form on the page of the data that it changes. You do not type JSON, except the payload
+of a workflow signal. The dashboard builds the body and sends it to the kernels that you tick.
+
+- **Log level** and **Reload policy** (Settings › Runtime) go at once. A toast tells the result.
+- **Rate limits** (Settings › Runtime) go through a review. The review shows the old and the new value of each
+  setting, the kernels and your name. Nothing goes to a kernel before you click **Confirm**.
+- **Send events again** (Events) and **Send a signal** (Workflows) show the answer of each kernel.
+- **End a workflow** (Workflows) and **Revoke** (Tokens, API keys) need the name typed again. The dashboard refuses
+  to revoke the token that it uses itself.
+- The danger zone of Settings › Runtime links to the changes that you cannot undo.
+
+Each kernel writes your name in its audit log, and the dashboard writes the change in its own. The old Actions page
+redirects to Settings › Runtime. The [admin API reference](https://gopcorn.github.io/operate/admin-api/) tells what
+each change does.
 
 ## What to know
 

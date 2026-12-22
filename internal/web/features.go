@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"sort"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/gopcorn/dashboard/internal/fleet"
+	"github.com/gopcorn/dashboard/internal/store"
 )
 
 // ---------- features across kernels ----------
@@ -90,6 +92,13 @@ func (s *Server) featureInfo(ctx context.Context, wait bool) featureInfos {
 	return fresh
 }
 
+// featureInfoAt is when the kernels answered GET /admin/features last; zero when they never did, or after a change.
+func (s *Server) featureInfoAt() time.Time {
+	s.finfo.mu.Lock()
+	defer s.finfo.mu.Unlock()
+	return s.finfo.at
+}
+
 // forgetFeatureInfo makes the next featureInfo ask the kernels again, after a change.
 func (s *Server) forgetFeatureInfo() {
 	s.finfo.mu.Lock()
@@ -100,6 +109,8 @@ func (s *Server) forgetFeatureInfo() {
 type matrixRow struct {
 	Name     string
 	Selected bool
+	Href     string // opens the drawer of the feature, with the same filter
+	Ops      int    // the number of operations; -1 when no kernel told it
 	Cells    []matrixCell
 }
 
@@ -124,7 +135,60 @@ type matrixKernel struct {
 type matrixView struct {
 	Kernels  []matrixKernel
 	Rows     []matrixRow
-	Selected string // the feature of the panel, "" when there is none
+	Selected string // the feature of the drawer, "" when there is none
+	Q        string // the filter on the names
+	Total    int    // the features before the filter
+	Back     string // this view: a switch in the table comes back to it
+	ClearURL string // the same view with no filter
+}
+
+// matrixOpts says what the table shows besides the state of the fleet.
+type matrixOpts struct {
+	Selected string         // the feature of the drawer
+	Q        string         // keep the features whose name has this text, in any case
+	Tab      string         // the tab of the drawer
+	InfoAt   time.Time      // when the kernels told infos: newer than the last event of a kernel, infos win
+	Ops      map[string]int // feature -> number of operations; a feature not in it shows no number
+}
+
+// Tabs of the drawer. The first one is the default and is not in the URL.
+var drawerTabs = []string{"controls", "operations", "activity"}
+
+func tabOf(s string) string {
+	for _, t := range drawerTabs {
+		if s == t {
+			return t
+		}
+	}
+	return drawerTabs[0]
+}
+
+// featuresURL is a view of the features page: the drawer of feature (none for ""), on tab, with the filter q.
+func featuresURL(feature, q, tab string) string {
+	v := url.Values{}
+	if feature != "" {
+		v.Set("feature", feature)
+		if t := tabOf(tab); t != drawerTabs[0] {
+			v.Set("tab", t)
+		}
+	}
+	if q != "" {
+		v.Set("q", q)
+	}
+	if len(v) == 0 {
+		return "/features"
+	}
+	return "/features?" + v.Encode()
+}
+
+// safeBack keeps only a view of the features page, rebuilt from its known parts. Anything else is "/features".
+func safeBack(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Path != "/features" {
+		return "/features"
+	}
+	q := u.Query()
+	return featuresURL(q.Get("feature"), q.Get("q"), q.Get("tab"))
 }
 
 // percentOf is the rollout of a feature: 100 when the kernel has none.
@@ -135,8 +199,9 @@ func percentOf(fi featureInfo) int {
 	return min(max(*fi.Percent, 0), 100)
 }
 
-func buildMatrix(states []fleet.State, infos featureInfos, selected string, now time.Time) matrixView {
-	v := matrixView{Selected: selected}
+func buildMatrix(states []fleet.State, infos featureInfos, o matrixOpts, now time.Time) matrixView {
+	o.Q = strings.TrimSpace(o.Q)
+	v := matrixView{Selected: o.Selected, Q: o.Q, Back: featuresURL(o.Selected, o.Q, o.Tab), ClearURL: featuresURL(o.Selected, "", o.Tab)}
 	names := map[string]bool{}
 	for _, st := range states {
 		v.Kernels = append(v.Kernels, matrixKernel{st.Name, statusOf(st, now)})
@@ -149,8 +214,16 @@ func buildMatrix(states []fleet.State, infos featureInfos, selected string, now 
 		list = append(list, n)
 	}
 	sort.Strings(list)
+	v.Total = len(list)
+	needle := strings.ToLower(o.Q)
 	for _, name := range list {
-		row := matrixRow{Name: name, Selected: name == selected}
+		if needle != "" && !strings.Contains(strings.ToLower(name), needle) {
+			continue
+		}
+		row := matrixRow{Name: name, Selected: name == o.Selected, Href: featuresURL(name, o.Q, o.Tab), Ops: -1}
+		if n, ok := o.Ops[name]; ok {
+			row.Ops = n
+		}
 		for _, st := range states {
 			cell := matrixCell{Kernel: st.Name}
 			for _, f := range st.Snap.Features {
@@ -159,6 +232,13 @@ func buildMatrix(states []fleet.State, infos featureInfos, selected string, now 
 					cell = matrixCell{Kernel: st.Name, Present: true, Enabled: f.Enabled, Circuit: f.Circuit, Rate: r.Calls, Err5: r.C5}
 					if fi, ok := infos[st.Name][name]; ok {
 						cell.Known, cell.Percent, cell.Tenants = true, percentOf(fi), len(fi.Tenants)
+						// Just after a change the kernel told its new state before the stream did.
+						if !o.InfoAt.IsZero() && o.InfoAt.After(st.LastSeen) {
+							cell.Enabled = fi.Enabled
+							if fi.Circuit != "" {
+								cell.Circuit = fi.Circuit
+							}
+						}
 					}
 				}
 			}
@@ -258,9 +338,85 @@ type featurePanel struct {
 	Percent    int           // the share of callers when every kernel that told it agrees; -1 when they differ or nobody told
 	AllTold    bool          // every kernel in the panel told its share
 	Tenants    []tenantRow
-	Circuits   bool // a kernel has circuit breakers
-	LimitsSeen bool // the dashboard asked the kernels for their limits
+	Circuits   bool   // a kernel has circuit breakers
+	Circuit    string // the state of the circuit when every kernel has the same one; "" when they differ or have none
+	LimitsSeen bool   // the dashboard asked the kernels for their limits
+
+	// The drawer around the panel, filled by featuresData.
+	Tab         string // controls, operations or activity
+	Q           string // the filter of the table, kept in every link
+	OpCount     int    // the number of operations; -1 when no kernel told it
+	Ops         []panelOp
+	OpsKnown    bool // a kernel sent its catalog
+	Activity    []activityRow
+	ActivityErr bool // the dashboard could not read its audit log
 }
+
+// panelOp is one operation of the feature, over the kernels that have it.
+type panelOp struct {
+	Op, Name   string // "buy", "shop.buy"
+	Access     string // after the policy
+	ByPolicy   bool
+	On, Of     int // the switch of the operation is on in On of Of kernels
+	Calls      int64
+	CallsKnown bool // a kernel sent its numbers
+}
+
+// activityRow is one change of the feature in the dashboard's audit log.
+type activityRow struct {
+	At         time.Time
+	Actor      string
+	Title      string // "Turn off orders"
+	OK, Failed []string
+}
+
+// drawerTab is one tab of the drawer: a link to the same page with another tab.
+type drawerTab struct {
+	ID, Label, Href string
+	Current         bool
+}
+
+// State is the state of the feature in one word: on, off, or mixed when the kernels differ.
+func (p featurePanel) State() string {
+	switch p.On {
+	case len(p.Kernels):
+		return "on"
+	case 0:
+		return "off"
+	}
+	return "mixed"
+}
+
+// KernelNames are the kernels that have the feature, for "applies to local".
+func (p featurePanel) KernelNames() string {
+	var out []string
+	for _, k := range p.Kernels {
+		out = append(out, k.Name)
+	}
+	if len(out) > 3 {
+		return strconv.Itoa(len(out)) + " kernels"
+	}
+	return strings.Join(out, ", ")
+}
+
+func (p featurePanel) Tabs() []drawerTab {
+	labels := map[string]string{"controls": "Controls", "operations": "Operations", "activity": "Activity"}
+	var out []drawerTab
+	for _, t := range drawerTabs {
+		out = append(out, drawerTab{ID: t, Label: labels[t], Href: featuresURL(p.Name, p.Q, t), Current: t == p.Tab})
+	}
+	return out
+}
+
+// CloseURL is the table with the same filter and no drawer.
+func (p featurePanel) CloseURL() string { return featuresURL("", p.Q, "") }
+
+// PickURL is the drawer with every kernel ticked; PickNoneURL with none.
+func (p featurePanel) PickURL() string     { return featuresURL(p.Name, p.Q, p.Tab) }
+func (p featurePanel) PickNoneURL() string { return p.PickURL() + "&pick=none" }
+
+// Back is the view of the drawer, where a change comes back to.
+func (p featurePanel) Back() string { return featuresURL(p.Name, p.Q, p.Tab) }
 
 // buildPanel makes the panel of one feature. picked says which kernels to tick: nil ticks all of them.
 // limits may be nil: then the panel has no limits.
@@ -325,6 +481,14 @@ func buildPanel(states []fleet.State, infos featureInfos, limits map[string]limi
 	if agreed >= 0 {
 		p.Percent = agreed
 	}
+	for i, k := range p.Kernels {
+		if i == 0 {
+			p.Circuit = k.Circuit
+		} else if k.Circuit != p.Circuit {
+			p.Circuit = ""
+			break
+		}
+	}
 	for _, row := range tenants {
 		p.Tenants = append(p.Tenants, *row)
 	}
@@ -341,6 +505,133 @@ func (s *Server) askLimits(ctx context.Context, kernels []string, feature string
 		out[r.Kernel] = limitsOf(r, feature)
 	}
 	return out
+}
+
+// catalogs gives the catalog of each kernel. With wait it asks the kernels that are up, through the short cache
+// (kcache.go), as the operations pages do. Otherwise, and for a kernel that is not up, it takes the last answer
+// of any age and never waits. A kernel with no answer is not in the map.
+func (s *Server) catalogs(ctx context.Context, wait bool) map[string][]catalogFeature {
+	out := map[string][]catalogFeature{}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for _, st := range s.fleet.States() {
+		if wait && statusOf(st, s.now()) == "up" {
+			wg.Add(1)
+			go func(name string) {
+				defer wg.Done()
+				if cat, err := cachedGet[[]catalogFeature](ctx, s, name, "/admin/catalog", ttlCatalog); err == nil {
+					mu.Lock()
+					out[name] = cat
+					mu.Unlock()
+				}
+			}(st.Name)
+			continue
+		}
+		if v, ok, _ := s.kcache.peek(st.Name, "/admin/catalog", ttlCatalog, s.now()); ok {
+			if cat, ok := v.([]catalogFeature); ok {
+				out[st.Name] = cat
+			}
+		}
+	}
+	wg.Wait()
+	return out
+}
+
+// opCounts is the number of operations of each feature, over all kernels: an operation counts once.
+func opCounts(cats map[string][]catalogFeature) map[string]int {
+	seen := map[string]map[string]bool{}
+	for _, cat := range cats {
+		for _, f := range cat {
+			if seen[f.Name] == nil {
+				seen[f.Name] = map[string]bool{}
+			}
+			for _, op := range f.Ops {
+				seen[f.Name][op.Name] = true
+			}
+		}
+	}
+	out := make(map[string]int, len(seen))
+	for f, ops := range seen {
+		out[f] = len(ops)
+	}
+	return out
+}
+
+// panelOps lists the operations of feature on the kernels, by name. metrics may lack a kernel: its calls are not known.
+func panelOps(cats map[string][]catalogFeature, metrics map[string]map[string]opMetrics, feature string, kernels []string) []panelOp {
+	byName := map[string]*panelOp{}
+	var names []string
+	for _, k := range kernels {
+		for _, f := range cats[k] {
+			if f.Name != feature {
+				continue
+			}
+			for _, op := range f.Ops {
+				p := byName[op.Name]
+				if p == nil {
+					p = &panelOp{Op: op.Name, Name: feature + "." + op.Name}
+					p.Access, p.ByPolicy = effectiveAccess(op)
+					byName[op.Name] = p
+					names = append(names, op.Name)
+				}
+				p.Of++
+				if op.Enabled {
+					p.On++
+				}
+				if m, ok := metrics[k]; ok {
+					p.CallsKnown = true
+					p.Calls += m[p.Name].Calls
+				}
+			}
+		}
+	}
+	sort.Strings(names)
+	out := make([]panelOp, 0, len(names))
+	for _, n := range names {
+		out = append(out, *byName[n])
+	}
+	return out
+}
+
+// activityOf turns the audit rows of the changes of a feature into lines: what changed, who, where.
+func activityOf(rows []store.AuditRow) []activityRow {
+	out := make([]activityRow, 0, len(rows))
+	for _, r := range rows {
+		var d struct {
+			Kernels map[string]string `json:"kernels"`
+			Params  map[string]string `json:"params"`
+			Body    string            `json:"body"`
+		}
+		_ = json.Unmarshal(r.Detail, &d)
+		a := activityRow{At: r.At, Actor: r.Actor, Title: r.Action}
+		if def, ok := findAction(strings.TrimPrefix(r.Action, "act.")); ok {
+			a.Title = changeTitle(def, d.Params, []byte(d.Body))
+		}
+		for k, res := range d.Kernels {
+			if res == "ok" {
+				a.OK = append(a.OK, k)
+			} else {
+				a.Failed = append(a.Failed, k)
+			}
+		}
+		sort.Strings(a.OK)
+		sort.Strings(a.Failed)
+		out = append(out, a)
+	}
+	return out
+}
+
+// featureActivity reads the last changes of a feature from the dashboard's audit log: its switch and share, its
+// tenant switches and the switches of its operations. The targets are the kernel paths that act writes.
+func (s *Server) featureActivity(ctx context.Context, feature string, n int) ([]activityRow, error) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	e := url.PathEscape(feature)
+	rows, err := s.st.ListAuditTargets(ctx, "/admin/features/"+e, []string{"/admin/features/" + e + "/tenants/", "/admin/operations/" + e + "/"}, n)
+	if err != nil {
+		return nil, err
+	}
+	return activityOf(rows), nil
 }
 
 // ---------- the result of a change ----------
@@ -416,61 +707,166 @@ func changeTitle(def actionDef, params map[string]string, body []byte) string {
 
 // ---------- the page ----------
 
-// featuresData is what the features page needs. selected is the feature of the panel ("" for none),
-// picked the kernels to tick in it (nil: all), result the answer to a change (nil: none).
-func (s *Server) featuresData(c *Ctx, selected string, picked map[string]bool, result *actView) map[string]any {
+// featuresQuery is the view of the features page that the URL asks for: the drawer of a feature, its tab, and
+// the filter of the table.
+type featuresQuery struct {
+	Feature, Tab, Q string
+}
+
+func featuresQueryOf(q url.Values) featuresQuery {
+	return featuresQuery{Feature: strings.TrimSpace(q.Get("feature")), Tab: tabOf(q.Get("tab")), Q: strings.TrimSpace(q.Get("q"))}
+}
+
+// liveQuery is the query of the live stream of the table: the same selection and filter.
+func (fq featuresQuery) liveQuery() string {
+	if u := featuresURL(fq.Feature, fq.Q, fq.Tab); u != "/features" {
+		return strings.TrimPrefix(u, "/features")
+	}
+	return ""
+}
+
+// featuresData is what the features page needs. fq is the view, picked the kernels to tick in the drawer
+// (nil: all), result the answer to a change (nil: none).
+func (s *Server) featuresData(c *Ctx, fq featuresQuery, picked map[string]bool, result *actView) map[string]any {
 	ctx := c.R.Context()
 	states := s.fleet.States()
-	data := map[string]any{"Title": "Features", "Path": "/features", "Result": result, "LiveQuery": ""}
-	if selected == "" {
-		data["M"] = buildMatrix(states, s.featureInfo(ctx, false), "", s.now())
+	data := map[string]any{"Title": "Features", "Path": "/features", "Result": result, "LiveQuery": "", "Q": fq.Q}
+	if fq.Feature == "" {
+		infos := s.featureInfo(ctx, false)
+		data["M"] = buildMatrix(states, infos, matrixOpts{Q: fq.Q, InfoAt: s.featureInfoAt(), Ops: opCounts(s.catalogs(ctx, true))}, s.now())
+		data["LiveQuery"] = fq.liveQuery()
 		return data
 	}
 	var infos featureInfos
 	var limits map[string]limitsView
+	var cats map[string][]catalogFeature
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() { defer wg.Done(); infos = s.featureInfo(ctx, true) }()
-	go func() { defer wg.Done(); limits = s.askLimits(ctx, s.kernelNames(), selected) }()
+	go func() { defer wg.Done(); cats = s.catalogs(ctx, true) }()
+	if fq.Tab == "controls" {
+		wg.Add(1)
+		go func() { defer wg.Done(); limits = s.askLimits(ctx, s.kernelNames(), fq.Feature) }()
+	}
 	wg.Wait()
-	m := buildMatrix(states, infos, selected, s.now())
-	p, ok := buildPanel(states, infos, limits, selected, picked, s.now())
+	p, ok := buildPanel(states, infos, limits, fq.Feature, picked, s.now())
 	if !ok {
-		m.Selected = ""
+		fq.Feature, fq.Tab = "", ""
 	}
-	data["M"], data["Sel"], data["P"], data["Unknown"] = m, ok, p, !ok
-	if ok {
-		data["LiveQuery"] = "?feature=" + url.QueryEscape(selected)
+	counts := opCounts(cats)
+	m := buildMatrix(states, infos, matrixOpts{Selected: fq.Feature, Q: fq.Q, Tab: fq.Tab, InfoAt: s.featureInfoAt(), Ops: counts}, s.now())
+	data["M"], data["Sel"], data["Unknown"], data["LiveQuery"] = m, ok, !ok, fq.liveQuery()
+	if !ok {
+		return data
 	}
+	p.Tab, p.Q, p.OpCount = fq.Tab, fq.Q, -1
+	if n, known := counts[p.Name]; known {
+		p.OpCount = n
+	}
+	var kernels []string
+	for _, k := range p.Kernels {
+		kernels = append(kernels, k.Name)
+	}
+	switch fq.Tab {
+	case "operations":
+		metrics := map[string]map[string]opMetrics{}
+		var mu sync.Mutex
+		for _, k := range kernels {
+			if _, has := cats[k]; !has {
+				continue
+			}
+			p.OpsKnown = true
+			wg.Add(1)
+			go func(k string) {
+				defer wg.Done()
+				if m, err := cachedGet[map[string]opMetrics](ctx, s, k, "/admin/metrics", ttlMetrics); err == nil {
+					mu.Lock()
+					metrics[k] = m
+					mu.Unlock()
+				}
+			}(k)
+		}
+		wg.Wait()
+		p.Ops = panelOps(cats, metrics, p.Name, kernels)
+	case "activity":
+		rows, err := s.featureActivity(ctx, p.Name, 10)
+		if err != nil {
+			s.log.Error("features: activity", "feature", p.Name, "err", err)
+		}
+		p.Activity, p.ActivityErr = rows, err != nil
+	}
+	data["P"] = p
 	return data
 }
 
-// The features page. /features?feature=NAME opens the panel of that feature. The live stream draws the
-// table again every second; the panel and a result are outside it, so they do not change under the hand.
-// pick=none opens the panel with no kernel ticked.
+// The features page. /features?feature=NAME opens the drawer of that feature, &tab= picks its tab, and q filters
+// the table. The live stream draws the table again every second; the drawer and a result are outside it, so they
+// do not change under the hand. pick=none opens the drawer with no kernel ticked.
 func (s *Server) featuresPage(c *Ctx) {
 	q := c.R.URL.Query()
 	var picked map[string]bool
 	if q.Get("pick") == "none" {
 		picked = map[string]bool{}
 	}
-	c.Render("features", s.featuresData(c, strings.TrimSpace(q.Get("feature")), picked, nil))
+	c.Render("features", s.featuresData(c, featuresQueryOf(q), picked, nil))
 }
 
 func (s *Server) liveFeatures(c *Ctx) {
-	selected := c.R.URL.Query().Get("feature")
+	fq := featuresQueryOf(c.R.URL.Query())
 	c.live(func() string {
-		return c.fragmentHTML("features", "features_body", map[string]any{"M": buildMatrix(s.fleet.States(), s.featureInfo(c.R.Context(), false), selected, s.now())})
+		o := matrixOpts{Selected: fq.Feature, Q: fq.Q, Tab: fq.Tab, InfoAt: s.featureInfoAt(), Ops: opCounts(s.catalogs(c.R.Context(), false))}
+		return c.fragmentHTML("features", "features_body", map[string]any{"M": buildMatrix(s.fleet.States(), s.featureInfo(c.R.Context(), false), o, s.now())})
 	})
 }
 
-// featureResult shows the features page with the panel of the feature and the answer of each kernel to a change
-// from that panel. The kernels that got the change stay ticked.
-func (s *Server) featureResult(c *Ctx, name string, sent []string, v *actView) {
+// featureResult shows the features page with the drawer of the feature and the answer of each kernel to a change
+// from that drawer. The kernels that got the change stay ticked. back is the view the change came from.
+func (s *Server) featureResult(c *Ctx, name, back string, sent []string, v *actView) {
 	s.forgetFeatureInfo()
 	picked := map[string]bool{}
 	for _, k := range sent {
 		picked[k] = true
 	}
-	c.Render("features", s.featuresData(c, name, picked, v))
+	u, _ := url.Parse(safeBack(back))
+	fq := featuresQueryOf(u.Query())
+	fq.Feature, fq.Tab = name, "controls"
+	c.Render("features", s.featuresData(c, fq, picked, v))
+}
+
+// toggleResult ends a change of a switch: of a feature (op "") in the features table, or of an operation in the
+// operations list. Back to the same view, with a toast that says the new state, or why a kernel did not change.
+// When every kernel changed, the toast can undo it.
+func (s *Server) toggleResult(c *Ctx, feature, op, back string, enabled bool, sent []string, v *actView) {
+	name := feature
+	if op == "" {
+		s.forgetFeatureInfo()
+		back = safeBack(back)
+	} else {
+		name = feature + "." + op
+		for _, k := range sent {
+			s.kcache.forget(k, "/admin/catalog")
+		}
+		back = safeOpsBack(back)
+	}
+	state := "off"
+	if enabled {
+		state = "on"
+	}
+	if v.OK == v.Total {
+		c.S.setFlash(c.W, flash{Kind: "ok", Text: name + " is " + state + " on " + strings.Join(sent, ", ") + ".",
+			Undo: &flashUndo{Feature: feature, Op: op, Kernels: sent, Enabled: !enabled, Back: back}})
+	} else {
+		var why []string
+		for _, r := range v.Rows {
+			if !r.Result.OK() {
+				msg := r.Result.Error
+				if msg == "" {
+					msg = "status " + strconv.Itoa(r.Result.Status)
+				}
+				why = append(why, r.Result.Kernel+": "+msg)
+			}
+		}
+		c.failed(name + " did not change on " + strings.Join(why, "; ") + ".")
+	}
+	http.Redirect(c.W, c.R, back, http.StatusSeeOther)
 }

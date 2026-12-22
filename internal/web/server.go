@@ -69,6 +69,7 @@ type Server struct {
 	kcache   kernelCache      // short-lived GET answers of the kernels, for the operations pages
 	flashKey []byte           // signs the flash cookie (flash.go)
 	stripC   stripCache       // the metrics strip of the fleet page, kept for 30 seconds
+	daudit   dashAuditCache   // the newest entries of the dashboard's audit log, for the logs (logs.go)
 }
 
 // New builds the server.
@@ -111,7 +112,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /account/passkeys/finish", s.page(RoleViewer, true, s.passkeyRegisterFinish))
 	m.HandleFunc("POST /account/passkeys/{id}/delete", s.page(RoleViewer, true, s.passkeyDelete))
 
-	m.HandleFunc("GET /{$}", s.page(RoleViewer, true, s.fleetPage))
+	m.HandleFunc("GET /{$}", s.page(RoleViewer, true, s.overviewPage))
 	m.HandleFunc("GET /live/fleet", s.page(RoleViewer, true, s.liveFleet))
 	m.HandleFunc("GET /kernels/{name}", s.page(RoleViewer, true, s.kernelPage))
 	m.HandleFunc("GET /live/kernels/{name}", s.page(RoleViewer, true, s.liveKernel))
@@ -121,27 +122,45 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /operations/{feature}/{op}", s.page(RoleViewer, true, s.operationPage))
 	m.HandleFunc("GET /fragments/operations", s.page(RoleViewer, false, s.operationsFragment))               // like the rail fragment: it refuses a one-time password itself
 	m.HandleFunc("GET /fragments/operations/{feature}/{op}", s.page(RoleViewer, false, s.operationFragment)) // the same
-	m.HandleFunc("GET /failures", s.page(RoleViewer, true, s.failuresPage))
-	m.HandleFunc("GET /live/failures", s.page(RoleViewer, true, s.liveFailures))
-	m.HandleFunc("GET /kernel-audit", s.page(RoleViewer, true, s.kernelAuditPage))
-	m.HandleFunc("GET /live/kernel-audit", s.page(RoleViewer, true, s.liveKernelAudit))
+	m.HandleFunc("GET /logs", s.page(RoleViewer, true, s.logsPage))
+	m.HandleFunc("GET /live/logs", s.page(RoleViewer, true, s.liveLogs))
+	// The old pages of the logs: the logs page with the same filter.
+	m.HandleFunc("GET /failures", logsRedirect(levelError, "", map[string]string{"kernel": "kernel", "feature": "feature", "op": "op"}))
+	m.HandleFunc("GET /kernel-audit", logsRedirect(levelAudit, "", map[string]string{"kernel": "kernel", "action": "q"}))
+	m.HandleFunc("GET /data/audit", logsRedirect(levelAudit, "", map[string]string{"kernel": "kernel"}))
+	m.HandleFunc("GET /audit", logsRedirect(levelAudit, srcDashboard, map[string]string{"actor": "q"}))
 	m.HandleFunc("GET /alerts", s.page(RoleViewer, true, s.alertsPage))
 	m.HandleFunc("GET /fragments/alerts", s.page(RoleViewer, true, s.alertsFragment))
-	m.HandleFunc("GET /fragments/rail", s.page(RoleViewer, false, s.railFragment))           // it refuses a one-time password itself, without a redirect that htmx would swap in
-	m.HandleFunc("GET /fragments/changes", s.page(RoleViewer, false, s.changesFragment))     // the same
-	m.HandleFunc("GET /fragments/metrics-strip", s.page(RoleViewer, false, s.stripFragment)) // the same
+	m.HandleFunc("GET /fragments/rail", s.page(RoleViewer, false, s.railFragment))       // it refuses a one-time password itself, without a redirect that htmx would swap in
+	m.HandleFunc("GET /fragments/busiest", s.page(RoleViewer, false, s.busiestFragment)) // the same
 	m.HandleFunc("POST /alerts/silence", s.page(RoleOperator, true, s.silenceAdd))
 	m.HandleFunc("POST /alerts/silence/{id}/delete", s.page(RoleOperator, true, s.silenceDelete))
-	m.HandleFunc("GET /history", s.page(RoleViewer, true, s.historyPage))
+	m.HandleFunc("GET /history", historyRedirect) // the overview has the charts now
 	m.HandleFunc("GET /metrics", s.page(RoleViewer, true, s.metricsPage))
 	m.HandleFunc("GET /metrics.csv", s.page(RoleViewer, true, s.metricsCSV))
-	m.HandleFunc("GET /audit", s.page(RoleViewer, true, s.auditPage))
 	m.HandleFunc("GET /data/{what}", s.page(RoleViewer, true, s.dataPage))
 	m.HandleFunc("GET /fragments/data/{what}", s.page(RoleViewer, true, s.dataFragment))
 	m.HandleFunc("GET /palette.json", s.page(RoleViewer, true, s.paletteJSON))
 	m.HandleFunc("GET /search", s.page(RoleViewer, true, s.searchPage))
-	m.HandleFunc("GET /actions", s.page(RoleOperator, true, s.actionsPage))
-	m.HandleFunc("POST /act/{id}", s.page(RoleOperator, true, s.act))
+	m.HandleFunc("GET /settings", s.page(RoleViewer, true, sectionRedirect("settings"))) // the first page of the section
+	m.HandleFunc("POST /act/{id}", s.page(RoleOperator, true, s.act))                    // the switches of the features and operations pages
+	m.HandleFunc("GET /settings/runtime", s.page(RoleViewer, true, s.runtimePage))
+	m.HandleFunc("POST /settings/runtime/log-level", s.page(RoleOperator, true, s.logLevelSet))
+	m.HandleFunc("POST /settings/runtime/policy", s.page(RoleOperator, true, s.policyReload))
+	m.HandleFunc("POST /settings/runtime/limits", s.page(RoleAdmin, true, s.limitsReview))
+	m.HandleFunc("POST /settings/runtime/confirm", s.page(RoleAdmin, true, s.reviewConfirm))
+	m.HandleFunc("POST /data/events/replay", s.page(RoleOperator, true, s.eventsReplay))
+	m.HandleFunc("POST /data/workflows/signal", s.page(RoleOperator, true, s.workflowSignal))
+	m.HandleFunc("POST /data/workflows/end", s.page(RoleOperator, true, s.workflowEnd))
+	m.HandleFunc("GET /data/tokens/revoke", s.page(RoleAdmin, true, s.revokePage("tokens")))
+	m.HandleFunc("POST /data/tokens/revoke", s.page(RoleAdmin, true, s.revoke("tokens")))
+	m.HandleFunc("GET /data/keys/revoke", s.page(RoleAdmin, true, s.revokePage("keys")))
+	m.HandleFunc("POST /data/keys/revoke", s.page(RoleAdmin, true, s.revoke("keys")))
+	// The old pages: the generic actions page and the three runtime views are the runtime settings now.
+	m.HandleFunc("GET /actions", runtimeRedirect(""))
+	m.HandleFunc("GET /data/limits", runtimeRedirect("limits"))
+	m.HandleFunc("GET /data/policy", runtimeRedirect("policy"))
+	m.HandleFunc("GET /data/log-level", runtimeRedirect("log-level"))
 
 	m.HandleFunc("GET /users", s.page(RoleAdmin, true, s.usersPage))
 	m.HandleFunc("POST /users", s.page(RoleAdmin, true, s.userCreate))
@@ -304,6 +323,7 @@ func (c *Ctx) audit(action, target string, detail any) {
 	if err := s.st.AddAudit(context.WithoutCancel(c.R.Context()), c.User.Username, action, target, s.clientIP(c.R), b); err != nil {
 		s.log.Error("audit", "err", err)
 	}
+	s.staleDashAudit()
 }
 
 func (s *Server) auditAnon(r *http.Request, actor, action, target string, detail any) {
@@ -311,6 +331,7 @@ func (s *Server) auditAnon(r *http.Request, actor, action, target string, detail
 	if err := s.st.AddAudit(context.WithoutCancel(r.Context()), actor, action, target, s.clientIP(r), b); err != nil {
 		s.log.Error("audit", "err", err)
 	}
+	s.staleDashAudit()
 }
 
 // clientIP is the address of the browser. X-Forwarded-For counts only from a trusted proxy, read from the right.
@@ -366,10 +387,20 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, ss *store.Sessio
 	}
 	data["Theme"], data["Density"] = prefs(r)
 	if f := s.takeFlash(w, r); f != nil {
+		// The undo of a toast is a form: it needs the CSRF token of this session and a role that may change features.
+		if f.Undo != nil && ss != nil && !ss.User.MustChange && roleRank(ss.User.Role) >= roleRank(RoleOperator) {
+			f.Undo.CSRF = ss.CSRF
+		} else {
+			f.Undo = nil
+		}
 		data["Flash"] = f
 	}
 	if _, ok := data["Path"]; !ok { // a page may name its path: the result of a change shows the features page
 		data["Path"] = r.URL.Path
+	}
+	if u, ok := data["User"].(*store.User); ok && u != nil && !u.MustChange {
+		p, _ := data["Path"].(string)
+		data["Nav"] = buildNav(p, u.Role)
 	}
 	data["Dev"] = s.cfg.Dev
 	var buf bytes.Buffer

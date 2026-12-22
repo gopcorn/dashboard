@@ -1,6 +1,6 @@
 {{/* act_results is the answer of every kernel to one change (an *actView): a banner with the count, then one card
      for each kernel. Each card says the result in words and with an icon, not with colour alone.
-     The features page and the result page of the actions both use it. */}}
+     The features and operations pages and the result page of a typed change use it. */}}
 {{define "act_results"}}
 <section class="card act-result" id="result" aria-labelledby="result-title">
   <div class="card-head"><h2 id="result-title">{{.Title}}</h2><span class="mono small muted">{{.Method}} {{.Path}}</span></div>

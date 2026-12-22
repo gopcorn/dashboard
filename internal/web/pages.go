@@ -21,7 +21,6 @@ type fleetRow struct {
 	S             fleet.State
 	Status        string // up, stale, down, draining, not ready
 	Reason        string // why the kernel is not up; "" when it is up
-	Spark         []float64
 	VersionDrift  bool
 	ConfigDrift   bool
 	FeaturesOn    int
@@ -32,7 +31,6 @@ type fleetView struct {
 	Rows                     []fleetRow
 	Up, Total, Firing, Drift int
 	Calls, C5                float64
-	CallsTrend, C5Trend      []float64 // the totals of the kernels that are up, one point a second, the last 2 minutes
 	MajVersion, MajConfig    string
 	Now                      time.Time
 	Attention                []attention // what needs attention, the most serious first
@@ -47,7 +45,7 @@ const docsKernels = "https://gopcorn.github.io/dashboard/kernels/"
 
 // attention is one line of the "Needs attention" list.
 type attention struct {
-	Kind   string // the pill text: down, alerts, stale, not ready, draining, differs
+	Kind   string // the pill text: down, alerts, circuit, errors, stale, not ready, draining, differs
 	Class  string // bad or warn
 	Kernel string
 	Text   string // one sentence
@@ -56,25 +54,13 @@ type attention struct {
 	Link   string // the text of the link
 }
 
-// banner is the health banner at the top of the fleet page.
+// banner is the health line at the top of the overview.
 type banner struct {
 	Class string // ok, warn, bad; "" when no kernel is set up, which is not an error
 	Icon  string // a name for the "icon" template
-	Title string
-	Cause string // the first cause, one sentence; "" when all is well
-	Href  string // where to fix the first cause
+	Title string // one line
+	Href  string // the list of what needs attention, or the docs; "" for no link
 	Link  string // the text of the link
-}
-
-func sparkOf(h []fleet.Point, n int) []float64 {
-	if len(h) > n {
-		h = h[len(h)-n:]
-	}
-	out := make([]float64, len(h))
-	for i, p := range h {
-		out[i] = p.Rate.Calls
-	}
-	return out
 }
 
 func statusOf(st fleet.State, now time.Time) string {
@@ -132,9 +118,9 @@ func plural(n int, one, many string) string {
 	return strconv.Itoa(n) + " " + many
 }
 
-// attentionOf lists what needs attention: kernels that are down, alerts that fire, kernels that are stale,
-// not ready or draining, and kernels that run another version or config than most. The most serious come first;
-// inside each kind the kernels keep their order.
+// attentionOf lists what needs attention: kernels that are down, alerts that fire, circuits that are not closed,
+// kernels that are stale, not ready or draining, and kernels that run another version or config than most. The
+// most serious come first; inside each kind the kernels keep their order.
 func attentionOf(v fleetView) []attention {
 	var out []attention
 	add := func(status string, a func(r fleetRow) attention) {
@@ -163,6 +149,22 @@ func attentionOf(v fleetView) []attention {
 				Detail: "The alerts page shows which rule fires.", Href: "/alerts", Link: "Open the alerts"})
 		}
 	}
+	for _, r := range v.Rows {
+		if r.Status != "up" {
+			continue
+		}
+		for _, f := range r.S.Snap.Features {
+			if f.Circuit == "" || f.Circuit == "closed" {
+				continue
+			}
+			a := attention{Kind: "circuit", Class: "warn", Kernel: r.S.Name, Text: "The circuit of " + f.Name + " is " + f.Circuit + " on " + r.S.Name + ".",
+				Detail: "The kernel lets a few calls through to test the feature.", Href: "/features?feature=" + url.QueryEscape(f.Name), Link: "Open " + f.Name}
+			if f.Circuit == "open" {
+				a.Class, a.Detail = "bad", "The kernel refuses the calls to this feature for a short time."
+			}
+			out = append(out, a)
+		}
+	}
 	add("stale", kernelLine("stale", "warn", "sends no numbers."))
 	add("not ready", kernelLine("not ready", "bad", "is not ready."))
 	add("draining", kernelLine("draining", "warn", "is draining."))
@@ -188,31 +190,46 @@ func attentionOf(v fleetView) []attention {
 	return out
 }
 
-// healthOf gives the health banner of the fleet page. It counts the lines of the "Needs attention" list
-// (v.Attention) and names the first, the most serious one.
+// healthOf gives the health line of the overview: one sentence about the kernels, and a link to the
+// "Needs attention" list (v.Attention) when it has items.
 func healthOf(v fleetView) banner {
-	switch {
-	case v.Total == 0:
-		return banner{Icon: "info", Title: "No kernels are set up", Cause: "Add the kernels to the kernels file of the dashboard.",
-			Href: docsKernels, Link: "Read how to set up kernels"}
-	case len(v.Attention) == 0:
-		return banner{Class: "ok", Icon: "check", Title: "All kernels are healthy"}
+	if v.Total == 0 {
+		return banner{Icon: "info", Title: "No kernels are set up", Href: docsKernels, Link: "Read how to set up kernels"}
 	}
-	b := banner{Class: "warn", Icon: "warn"}
+	b := banner{Class: "ok", Icon: "check", Title: "All kernels are healthy"}
+	if len(v.Attention) == 0 {
+		return b
+	}
+	b.Class, b.Icon = "warn", "warn"
 	for _, a := range v.Attention {
 		if a.Class == "bad" {
 			b.Class, b.Icon = "bad", "alert"
 		}
 	}
-	if n := len(v.Attention); n == 1 {
-		b.Title = "1 thing needs attention now"
-	} else {
-		b.Title = strconv.Itoa(n) + " things need attention now"
+	b.Href, b.Link = "#attention", "See what needs attention"
+	down := 0
+	for _, r := range v.Rows {
+		if r.Status == "down" {
+			down++
+		}
 	}
-	first := v.Attention[0]
-	b.Cause, b.Href, b.Link = first.Text, first.Href, first.Link
-	if first.Kind == "differs" {
-		b.Href, b.Link = "#fleet-table", "See the table"
+	kernels := "kernels"
+	if v.Total == 1 {
+		kernels = "kernel"
+	}
+	verb := "is"
+	if n := v.Total - v.Up; n > 1 {
+		verb = "are"
+	}
+	switch notUp := v.Total - v.Up; {
+	case notUp > 0 && down == notUp:
+		b.Title = fmt.Sprintf("%d of %d %s %s down", notUp, v.Total, kernels, verb)
+	case notUp > 0:
+		b.Title = fmt.Sprintf("%d of %d %s %s not up", notUp, v.Total, kernels, verb)
+	case len(v.Attention) == 1:
+		b.Title = "All kernels are up. 1 thing needs attention"
+	default:
+		b.Title = fmt.Sprintf("All kernels are up. %d things need attention", len(v.Attention))
 	}
 	return b
 }
@@ -242,9 +259,8 @@ func buildFleet(states []fleet.State, now time.Time) fleetView {
 		}
 	}
 	v.MajVersion, v.MajConfig = majority(versions), majority(configs)
-	var upHistory [][]fleet.Point
 	for _, st := range states {
-		r := fleetRow{S: st, Status: statusOf(st, now), Spark: sparkOf(st.History, trendPoints)}
+		r := fleetRow{S: st, Status: statusOf(st, now)}
 		r.Reason = reasonOf(st, r.Status, now)
 		if st.Connected {
 			r.VersionDrift = st.Hello.Version != v.MajVersion
@@ -261,55 +277,15 @@ func buildFleet(states []fleet.State, now time.Time) fleetView {
 			v.Calls += st.Total.Calls
 			v.C5 += st.Total.C5
 			v.Firing += st.Snap.Firing
-			upHistory = append(upHistory, st.History)
 		}
 		if r.VersionDrift || r.ConfigDrift {
 			v.Drift++
 		}
 		v.Rows = append(v.Rows, r)
 	}
-	v.CallsTrend = sumTrend(upHistory, trendPoints, func(p fleet.Point) float64 { return p.Rate.Calls })
-	v.C5Trend = sumTrend(upHistory, trendPoints, func(p fleet.Point) float64 { return p.Rate.C5 })
 	v.Attention = attentionOf(v)
 	v.Health = healthOf(v)
 	return v
-}
-
-// changesData is the "Recent changes" card: the newest entries of the dashboard's audit log.
-func (s *Server) changesData(ctx context.Context) map[string]any {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	rows, err := s.st.ListAudit(ctx, "", "", 8)
-	if err != nil {
-		s.log.Error("recent changes", "err", err)
-	}
-	return map[string]any{"Changes": rows, "ChangesErr": err != nil}
-}
-
-// The fleet page. The live stream redraws the banner, the tiles, the table and the "Needs attention" list
-// every second. The "Recent changes" card reads the database: it comes with the page and then asks for
-// /fragments/changes every 10 seconds, so the stream never touches the database.
-func (s *Server) fleetPage(c *Ctx) {
-	data := s.changesData(c.R.Context())
-	data["Title"], data["V"] = "Fleet", buildFleet(s.fleet.States(), s.now())
-	c.Render("fleet", data)
-}
-
-// changesFragment gives the "Recent changes" card again. Like the rail fragment, it sends someone who must
-// change the password to that page, and does not let htmx swap in a redirect.
-func (s *Server) changesFragment(c *Ctx) {
-	if c.User.MustChange {
-		c.W.Header().Set("HX-Redirect", "/account/password")
-		c.W.WriteHeader(http.StatusNoContent)
-		return
-	}
-	c.Fragment("fleet", "changes_card", s.changesData(c.R.Context()))
-}
-
-func (s *Server) liveFleet(c *Ctx) {
-	c.live(func() string {
-		return c.fragmentHTML("fleet", "fleet_body", map[string]any{"V": buildFleet(s.fleet.States(), s.now())})
-	})
 }
 
 // ---------- one kernel ----------
@@ -391,88 +367,10 @@ func (s *Server) liveKernel(c *Ctx) {
 	c.live(func() string {
 		v, ok := s.kernelView(name)
 		if !ok {
-			return `<p class="err">This kernel is no longer in the fleet. <a href="/">Go to the fleet</a>.</p>`
+			return `<p class="err">This kernel is no longer in the fleet. <a href="/">Go to the overview</a>.</p>`
 		}
 		v.OOB = true
 		return c.fragmentHTML("kernel", "kernel_body", map[string]any{"V": v, "Name": name})
-	})
-}
-
-// ---------- failures and the kernels' audit events, merged ----------
-
-func (s *Server) mergedFailures(kernel, feature, op string) []fleet.Failure {
-	var all []fleet.Failure
-	for _, st := range s.fleet.States() {
-		if kernel != "" && st.Name != kernel {
-			continue
-		}
-		for _, f := range st.Failures {
-			if (feature == "" || f.Feature == feature) && (op == "" || f.Op == op) {
-				all = append(all, f)
-			}
-		}
-	}
-	sort.Slice(all, func(i, j int) bool { return all[i].Time.After(all[j].Time) })
-	return head(all, 200)
-}
-
-// filterQuery is the query of a page filter, for the URL of its live stream.
-func filterQuery(q url.Values, keys ...string) string {
-	v := url.Values{}
-	for _, k := range keys {
-		if x := q.Get(k); x != "" {
-			v.Set(k, x)
-		}
-	}
-	return v.Encode()
-}
-
-func (s *Server) failuresPage(c *Ctx) {
-	q := c.R.URL.Query()
-	c.Render("failures", map[string]any{"Title": "Failed calls", "Failures": s.mergedFailures(q.Get("kernel"), q.Get("feature"), q.Get("op")),
-		"Kernels": s.kernelNames(), "Kernel": q.Get("kernel"), "Feature": q.Get("feature"), "Op": q.Get("op"),
-		"LiveQuery": filterQuery(q, "kernel", "feature", "op"), "Filtered": q.Get("kernel") != "" || q.Get("feature") != "" || q.Get("op") != ""})
-}
-
-func (s *Server) liveFailures(c *Ctx) {
-	q := c.R.URL.Query()
-	filtered := q.Get("kernel") != "" || q.Get("feature") != "" || q.Get("op") != ""
-	c.live(func() string {
-		return c.fragmentHTML("failures", "failures_body", map[string]any{"Failures": s.mergedFailures(q.Get("kernel"), q.Get("feature"), q.Get("op")), "Filtered": filtered})
-	})
-}
-
-// mergedAudit gives the newest audit events of the kernels. kernel keeps one kernel; action keeps the
-// actions that start with it, in any case.
-func (s *Server) mergedAudit(kernel, action string) []fleet.AuditEvent {
-	var all []fleet.AuditEvent
-	action = strings.ToLower(strings.TrimSpace(action))
-	for _, st := range s.fleet.States() {
-		if kernel != "" && st.Name != kernel {
-			continue
-		}
-		for _, e := range st.Audit {
-			if action == "" || strings.HasPrefix(strings.ToLower(e.Action), action) {
-				all = append(all, e)
-			}
-		}
-	}
-	sort.Slice(all, func(i, j int) bool { return all[i].Time.After(all[j].Time) })
-	return head(all, 200)
-}
-
-func (s *Server) kernelAuditPage(c *Ctx) {
-	q := c.R.URL.Query()
-	c.Render("kernel_audit", map[string]any{"Title": "Kernel audit events", "Events": s.mergedAudit(q.Get("kernel"), q.Get("action")),
-		"Kernels": s.kernelNames(), "Kernel": q.Get("kernel"), "Action": q.Get("action"),
-		"LiveQuery": filterQuery(q, "kernel", "action"), "Filtered": q.Get("kernel") != "" || q.Get("action") != ""})
-}
-
-func (s *Server) liveKernelAudit(c *Ctx) {
-	q := c.R.URL.Query()
-	filtered := q.Get("kernel") != "" || q.Get("action") != ""
-	c.live(func() string {
-		return c.fragmentHTML("kernel_audit", "kernel_audit_body", map[string]any{"Events": s.mergedAudit(q.Get("kernel"), q.Get("action")), "Filtered": filtered})
 	})
 }
 
@@ -692,30 +590,6 @@ func minutesText(m int) string {
 	return plural(m, "minute", "minutes")
 }
 
-// ---------- the dashboard's own audit log ----------
-
-func (s *Server) auditPage(c *Ctx) {
-	q := c.R.URL.Query()
-	rows, err := s.st.ListAudit(c.R.Context(), q.Get("actor"), q.Get("action"), 300)
-	if err != nil {
-		c.Error(500, "Could not read the audit log.")
-		return
-	}
-	type row struct {
-		store.AuditRow
-		DetailText string
-	}
-	out := make([]row, len(rows))
-	for i, r := range rows {
-		d := string(r.Detail)
-		if d == "null" || d == "{}" {
-			d = ""
-		}
-		out[i] = row{r, d}
-	}
-	c.Render("audit", map[string]any{"Title": "Dashboard audit log", "Rows": out, "Actor": q.Get("actor"), "Action": q.Get("action")})
-}
-
 // ---------- the kernels' admin data, side by side ----------
 
 type dataSource struct {
@@ -740,31 +614,50 @@ var dataSources = map[string]dataSource{
 	"limits":    {"Rate limits", "/admin/limits", ""},
 	"log-level": {"Log level", "/admin/log-level", ""},
 	"policy":    {"Policy", "/admin/policy", ""},
-	"audit":     {"Kernel audit logs (last 200)", "/admin/audit?limit=200", ""},
 	"metrics":   {"Metrics", "/admin/metrics", "needs the scope metrics"},
-}
-
-func (s *Server) dataNames() []string {
-	var out []string
-	for k := range dataSources {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 func (s *Server) dataPage(c *Ctx) {
 	what := c.R.PathValue("what")
-	src, ok := dataSources[what]
-	if !ok {
+	if _, ok := dataSources[what]; !ok {
 		c.Error(404, "There is no such view.")
 		return
 	}
-	kernels := c.R.URL.Query()["kernel"]
+	c.Render("data", s.dataPageData(c, what, c.R.URL.Query()["kernel"]))
+}
+
+// dataPageData is what a data page needs: the cards, the kernel chips, and the kernel picker of its forms.
+func (s *Server) dataPageData(c *Ctx, what string, kernels []string) map[string]any {
+	src := dataSources[what]
 	data := s.dataBody(c, what, kernels)
-	data["Title"], data["Query"], data["Names"], data["Sources"] = src.Title, dataQuery(kernels), s.dataNames(), dataSources
+	data["Title"], data["Query"] = src.Title, dataQuery(kernels)
 	data["Choices"] = kernelChoices(what, s.kernelNames(), kernels)
-	c.Render("data", data)
+	data["Pick"] = newPick(s.kernelNames(), s.knownKernels(kernels))
+	data["CanOperate"] = roleRank(c.User.Role) >= roleRank(RoleOperator)
+	data["CanAdmin"] = roleRank(c.User.Role) >= roleRank(RoleAdmin)
+	data["Form"] = (*dataForm)(nil)
+	if what == "events" {
+		data["Topics"] = eventTopics(data["Cards"].([]dataCard))
+	}
+	return data
+}
+
+// eventTopics are the topics that the kernels know, for the list of the replay form.
+func eventTopics(cards []dataCard) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, c := range cards {
+		if v, ok := c.View.(*eventsView); ok {
+			for _, t := range v.Topics {
+				if !seen[t.Topic] {
+					seen[t.Topic] = true
+					out = append(out, t.Topic)
+				}
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func (s *Server) dataFragment(c *Ctx) {
@@ -787,8 +680,10 @@ func dataQuery(kernels []string) string {
 	return "?" + v.Encode()
 }
 
-// ---------- actions: a change sent to several kernels ----------
+// ---------- changes: one change sent to several kernels ----------
 
+// actionDef is one kind of change of the admin API. Home is the page with its form: the switches post to /act/{id};
+// the other changes have typed forms of their own (runtime.go, change.go), which build the body on the server.
 type actionDef struct {
 	ID     string
 	Title  string
@@ -796,23 +691,26 @@ type actionDef struct {
 	Path   string // with {name} parts
 	Role   string
 	Params []string
-	Body   string // a hint for the body
-	Help   string
+	Home   string
 }
 
 var actionList = []actionDef{
-	{"feature-set", "Switch a feature on or off, or limit it to a share of callers", "PUT", "/admin/features/{name}", RoleOperator, []string{"name"}, `{"enabled": false}  or  {"percent": 10}`, ""},
-	{"operation-set", "Switch one operation on or off", "PUT", "/admin/operations/{feature}/{op}", RoleOperator, []string{"feature", "op"}, `{"enabled": false}`, ""},
-	{"tenant-set", "Switch a feature on or off for one tenant", "PUT", "/admin/features/{name}/tenants/{tenant}", RoleOperator, []string{"name", "tenant"}, `{"enabled": false}`, ""},
-	{"log-level", "Change the log level", "PUT", "/admin/log-level", RoleOperator, nil, `{"level": "debug"}`, ""},
-	{"policy-reload", "Reload the policy file", "POST", "/admin/policy/reload", RoleOperator, nil, "", ""},
-	{"events-replay", "Send events again", "POST", "/admin/events/replay", RoleOperator, nil, `see the admin API page of the docs`, "Check the body in the kernel docs before you send it to every kernel."},
-	{"workflow-signal", "Send a signal to a workflow", "POST", "/admin/workflows/{id}/signal/{name}", RoleOperator, []string{"id", "name"}, "the signal body", ""},
-	{"workflow-terminate", "End a workflow", "POST", "/admin/workflows/{id}/terminate", RoleOperator, []string{"id"}, "", ""},
-	{"limits", "Change the rate limits", "PUT", "/admin/limits", RoleAdmin, nil, `see GET /admin/limits for the shape`, ""},
-	{"token-revoke", "End an admin token of the kernels", "POST", "/admin/tokens/{name}/revoke", RoleAdmin, []string{"name"}, "", "Do not revoke the token that this dashboard uses."},
-	{"key-revoke", "End an API key", "POST", "/admin/keys/{name}/revoke", RoleAdmin, []string{"name"}, "", ""},
+	{"feature-set", "Switch a feature on or off, or limit it to a share of callers", "PUT", "/admin/features/{name}", RoleOperator, []string{"name"}, "/features"},
+	{"operation-set", "Switch one operation on or off", "PUT", "/admin/operations/{feature}/{op}", RoleOperator, []string{"feature", "op"}, "/operations"},
+	{"tenant-set", "Switch a feature on or off for one tenant", "PUT", "/admin/features/{name}/tenants/{tenant}", RoleOperator, []string{"name", "tenant"}, "/features"},
+	{"log-level", "Change the log level", "PUT", "/admin/log-level", RoleOperator, nil, "/settings/runtime#log-level"},
+	{"policy-reload", "Reload the policy file", "POST", "/admin/policy/reload", RoleOperator, nil, "/settings/runtime#policy"},
+	{"limits", "Change the rate limits", "PUT", "/admin/limits", RoleAdmin, nil, "/settings/runtime#limits"},
+	{"events-replay", "Send events again", "POST", "/admin/events/replay", RoleOperator, nil, "/data/events#replay"},
+	{"workflow-signal", "Send a signal to a workflow", "POST", "/admin/workflows/{id}/signal/{name}", RoleOperator, []string{"id", "name"}, "/data/workflows#signal"},
+	{"workflow-terminate", "End a workflow", "POST", "/admin/workflows/{id}/terminate", RoleOperator, []string{"id"}, "/data/workflows#end"},
+	{"token-revoke", "Revoke an admin token of the kernels", "POST", "/admin/tokens/{name}/revoke", RoleAdmin, []string{"name"}, "/data/tokens"},
+	{"key-revoke", "Revoke an API key", "POST", "/admin/keys/{name}/revoke", RoleAdmin, []string{"name"}, "/data/keys"},
 }
+
+// switchActions are the changes that /act/{id} takes: the switches of the features and operations pages. Every
+// other change goes through its typed form.
+var switchActions = map[string]bool{"feature-set": true, "operation-set": true, "tenant-set": true}
 
 func findAction(id string) (actionDef, bool) {
 	for _, a := range actionList {
@@ -823,14 +721,64 @@ func findAction(id string) (actionDef, bool) {
 	return actionDef{}, false
 }
 
-func (s *Server) actionsPage(c *Ctx) {
-	var list []actionDef
-	for _, a := range actionList {
-		if roleRank(c.User.Role) >= roleRank(a.Role) {
-			list = append(list, a)
+// mustAction is findAction for an id that is in actionList.
+func mustAction(id string) actionDef {
+	a, ok := findAction(id)
+	if !ok {
+		panic("no action " + id)
+	}
+	return a
+}
+
+// actionPath puts the parameters into the path of a change.
+func actionPath(def actionDef, params map[string]string) string {
+	path := def.Path
+	for _, p := range def.Params {
+		path = strings.ReplaceAll(path, "{"+p+"}", url.PathEscape(params[p]))
+	}
+	return path
+}
+
+// knownKernels keeps the names of kernels that the fleet has, in the order of the form.
+func (s *Server) knownKernels(names []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, k := range names {
+		if !seen[k] && s.fleet.Node(k) != nil {
+			seen[k] = true
+			out = append(out, k)
 		}
 	}
-	c.Render("actions", map[string]any{"Title": "Actions", "Actions": list, "Kernels": s.kernelNames()})
+	return out
+}
+
+// sendChange sends one change to the kernels, in the name of the person, and writes it to the audit log of the
+// dashboard with the answer of each kernel. The body of a change never holds a secret.
+func (s *Server) sendChange(c *Ctx, def actionDef, params map[string]string, body []byte, names []string) *actView {
+	path := actionPath(def, params)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.R.Context()), 30*time.Second)
+	defer cancel()
+	results := s.fleet.FanOut(ctx, names, def.Method, path, body, c.User.Username)
+	v := &actView{Title: changeTitle(def, params, body), Method: def.Method, Path: path, Body: string(body), Total: len(results)}
+	summary := map[string]string{}
+	for _, res := range results {
+		if res.OK() {
+			v.OK++
+			summary[res.Kernel] = "ok"
+		} else {
+			summary[res.Kernel] = res.Error
+		}
+		v.Rows = append(v.Rows, actResult{Result: res, Pretty: string(res.Body)})
+	}
+	if params == nil {
+		params = map[string]string{}
+	}
+	logged := string(body)
+	if def.ID == "workflow-signal" && len(body) > 0 {
+		logged = "(a payload of " + strconv.Itoa(len(body)) + " bytes, not stored)" // a payload can hold anything
+	}
+	c.audit("act."+def.ID, path, map[string]any{"kernels": summary, "params": params, "body": logged})
+	return v
 }
 
 // buildBody makes the JSON body: the body field if there is one, otherwise the b_<key> fields
@@ -873,16 +821,15 @@ func buildBody(r *http.Request) ([]byte, error) {
 func (s *Server) act(c *Ctx) {
 	r := c.R
 	def, ok := findAction(r.PathValue("id"))
-	if !ok {
-		c.Error(404, "There is no such action.")
+	if !ok || !switchActions[def.ID] {
+		c.Error(404, "There is no such switch. The other changes have their own forms: see Settings.")
 		return
 	}
 	if roleRank(c.User.Role) < roleRank(def.Role) {
-		c.Error(403, "This action needs the role "+def.Role+".")
+		c.Error(403, "This change needs the role "+def.Role+".")
 		return
 	}
 	_ = r.ParseForm()
-	path := def.Path
 	params := map[string]string{}
 	for _, p := range def.Params {
 		v := strings.TrimSpace(r.PostFormValue("p_" + p))
@@ -891,41 +838,54 @@ func (s *Server) act(c *Ctx) {
 			return
 		}
 		params[p] = v
-		path = strings.ReplaceAll(path, "{"+p+"}", url.PathEscape(v))
 	}
 	body, err := buildBody(r)
 	if err != nil {
 		c.Error(400, err.Error())
 		return
 	}
-	var names []string
-	for _, k := range r.PostForm["kernels"] {
-		if s.fleet.Node(k) != nil {
-			names = append(names, k)
+	if def.ID == "feature-set" {
+		var b map[string]json.RawMessage
+		if json.Unmarshal(body, &b) == nil {
+			if raw, ok := b["percent"]; ok && string(raw) != "null" {
+				n, err := strconv.Atoi(string(raw))
+				if err != nil || n < 0 || n > 100 {
+					c.Error(400, "The share is a whole number from 0 to 100.")
+					return
+				}
+			}
 		}
 	}
+	// A switch in the features table, or of an operation in the operations list, sends {"enabled": true} or
+	// {"enabled": false} only.
+	toggle := r.PostFormValue("from") == "toggle" && (def.ID == "feature-set" || def.ID == "operation-set")
+	var toggleOn bool
+	if toggle {
+		var b map[string]json.RawMessage
+		if json.Unmarshal(body, &b) != nil || len(b) != 1 || (string(b["enabled"]) != "true" && string(b["enabled"]) != "false") {
+			c.Error(400, "A switch sends on or off only.")
+			return
+		}
+		toggleOn = string(b["enabled"]) == "true"
+	}
+	names := s.knownKernels(r.PostForm["kernels"])
 	if len(names) == 0 {
 		c.Error(400, "Choose at least one kernel.")
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
-	defer cancel()
-	results := s.fleet.FanOut(ctx, names, def.Method, path, body, c.User.Username)
-	v := &actView{Title: changeTitle(def, params, body), Method: def.Method, Path: path, Body: string(body), Total: len(results)}
-	summary := map[string]string{}
-	for _, res := range results {
-		if res.OK() {
-			v.OK++
-			summary[res.Kernel] = "ok"
+	v := s.sendChange(c, def, params, body, names)
+	// A switch in the table goes back to the same view, with a toast.
+	if toggle {
+		if def.ID == "operation-set" {
+			s.toggleResult(c, params["feature"], params["op"], r.PostFormValue("back"), toggleOn, names, v)
 		} else {
-			summary[res.Kernel] = res.Error
+			s.toggleResult(c, params["name"], "", r.PostFormValue("back"), toggleOn, names, v)
 		}
-		v.Rows = append(v.Rows, actResult{Result: res, Pretty: string(res.Body)})
+		return
 	}
-	c.audit("act."+def.ID, path, map[string]any{"kernels": summary, "params": params, "body": string(body)})
-	// A change from the panel of the features page shows its result on that page, under the same panel.
+	// A change from the drawer of the features page shows its result on that page, under the same drawer.
 	if r.PostFormValue("from") == "features" && (def.ID == "feature-set" || def.ID == "tenant-set") {
-		s.featureResult(c, params["name"], names, v)
+		s.featureResult(c, params["name"], r.PostFormValue("back"), names, v)
 		return
 	}
 	// A change from the page of an operation shows its result on that page.
@@ -933,5 +893,12 @@ func (s *Server) act(c *Ctx) {
 		s.operationResult(c, params["feature"], params["op"], names, v)
 		return
 	}
-	c.Render("act_result", map[string]any{"Title": v.Title, "V": v})
+	s.actResultPage(c, v, def.Home, "Features")
+}
+
+// actResultPage shows the answer of each kernel to a change, with a way back to the page of its form.
+func (s *Server) actResultPage(c *Ctx, v *actView, back, backText string) {
+	path, _, _ := strings.Cut(back, "#")
+	path, _, _ = strings.Cut(path, "?")
+	c.Render("act_result", map[string]any{"Title": v.Title, "V": v, "Back": back, "BackText": backText, "Path": path})
 }

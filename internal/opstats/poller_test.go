@@ -328,3 +328,160 @@ func TestRunStops(t *testing.T) {
 		t.Fatal("Run did not stop")
 	}
 }
+
+// startFleet connects the test kernels and waits for their streams.
+func startFleet(t *testing.T, ctx context.Context, kernels map[string]*testKernel) *fleet.Fleet {
+	t.Helper()
+	fl := fleet.NewFleet(nil)
+	for name, k := range kernels {
+		n, err := fleet.New(fleet.Options{Name: name, URL: k.srv.URL, Token: "tok", Insecure: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fl.Add(n)
+	}
+	go fl.Run(ctx)
+	waitFor(t, "the streams", func() bool {
+		for name := range kernels {
+			if fl.Node(name).State().Snap.Time.IsZero() {
+				return false
+			}
+		}
+		return true
+	})
+	return fl
+}
+
+func (k *testKernel) readCount() int {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.reads
+}
+
+func TestBaseline(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	short := newTestKernel(t, "2026-12-20T09:00:00Z",
+		promText(op{"shop", "buy", 10, 0, [3]int64{10, 0, 0}}), // the baseline at 10:00:30
+		promText(op{"shop", "buy", 12, 0, [3]int64{12, 0, 0}}), // 10:00:55: 25 s, too short
+		promText(op{"shop", "buy", 20, 1, [3]int64{20, 1, 0}}), // 10:01:55: 85 s since the baseline
+		promText(op{"shop", "buy", 26, 1, [3]int64{26, 1, 0}}), // 10:02:55: a plain minute
+	)
+	fl := startFleet(t, ctx, map[string]*testKernel{"short": short})
+
+	out := &sink{}
+	p := New(fl, out, slog.New(&recorder{}))
+	var clockMu sync.Mutex
+	var clock time.Time
+	set := func(m, s int) {
+		clockMu.Lock()
+		clock = time.Date(2026, 12, 20, 10, m, s, 0, time.UTC)
+		clockMu.Unlock()
+	}
+	p.now = func() time.Time { clockMu.Lock(); defer clockMu.Unlock(); return clock }
+	poll := func(m int) { set(m, 55); p.Poll(ctx, time.Date(2026, 12, 20, 10, m, 0, 0, time.UTC)) }
+
+	// The baseline reads each kernel once and stores nothing; a second call reads nothing.
+	set(0, 30)
+	p.Baseline(ctx)
+	p.Baseline(ctx)
+	if n := short.readCount(); n != 1 {
+		t.Fatalf("baseline reads: %d, want 1", n)
+	}
+	if rows, ks := out.take("short"); rows != "" || len(ks) != 0 {
+		t.Fatalf("the baseline stored %q %v", rows, ks)
+	}
+	// 25 s after the baseline is too short for a row: only the kernel row.
+	poll(0)
+	if rows, ks := out.take("short"); rows != "" || len(ks) != 1 {
+		t.Errorf("short first difference stored %q %v", rows, ks)
+	}
+	// The next poll stores one row over the whole time since the baseline.
+	poll(1)
+	if rows, _ := out.take("short"); rows != "10:01 shop.buy calls=11 5xx=1 buckets=[10 1 0] span=85 restarted=false" {
+		t.Errorf("first row: %s", rows)
+	}
+	// Then plain minutes, with no duplicate rows.
+	poll(2)
+	if rows, _ := out.take("short"); rows != "10:02 shop.buy calls=6 5xx=0 buckets=[6 0 0] span=60 restarted=false" {
+		t.Errorf("next row: %s", rows)
+	}
+}
+
+func TestBaselineFullPeriod(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	k := newTestKernel(t, "2026-12-20T09:00:00Z",
+		promText(op{"shop", "buy", 5, 0, [3]int64{5, 0, 0}}),
+		promText(op{"shop", "buy", 9, 0, [3]int64{9, 0, 0}}),
+	)
+	fl := startFleet(t, ctx, map[string]*testKernel{"k": k})
+	out := &sink{}
+	p := New(fl, out, slog.New(&recorder{}))
+	clock := time.Date(2026, 12, 20, 9, 59, 55, 0, time.UTC)
+	p.now = func() time.Time { return clock }
+	p.Baseline(ctx)
+	// A baseline a full period before the poll gives the first row at the first poll.
+	clock = time.Date(2026, 12, 20, 10, 0, 55, 0, time.UTC)
+	p.Poll(ctx, time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC))
+	if rows, _ := out.take("k"); rows != "10:00 shop.buy calls=4 5xx=0 buckets=[4 0 0] span=60 restarted=false" {
+		t.Errorf("first row: %s", rows)
+	}
+}
+
+func TestBaselineRestart(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	k := newTestKernel(t, "2026-12-20T09:00:00Z", promText(op{"shop", "buy", 50, 0, [3]int64{50, 0, 0}}))
+	fl := startFleet(t, ctx, map[string]*testKernel{"k": k})
+	out := &sink{}
+	p := New(fl, out, slog.New(&recorder{}))
+	var clockMu sync.Mutex
+	clock := time.Date(2026, 12, 20, 10, 0, 30, 0, time.UTC)
+	p.now = func() time.Time { clockMu.Lock(); defer clockMu.Unlock(); return clock }
+	p.Baseline(ctx)
+	// The kernel restarts before the short first poll: that read becomes the new start.
+	k.restart("2026-12-20T10:00:40Z", promText(op{"shop", "buy", 3, 0, [3]int64{3, 0, 0}}))
+	waitFor(t, "the new hello", func() bool { return fl.Node("k").State().Restarts == 1 })
+	clockMu.Lock()
+	clock = time.Date(2026, 12, 20, 10, 0, 55, 0, time.UTC)
+	clockMu.Unlock()
+	p.Poll(ctx, time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC))
+	if rows, _ := out.take("k"); rows != "" {
+		t.Errorf("short poll after a restart stored %s", rows)
+	}
+	k.mu.Lock()
+	k.answers = []string{promText(op{"shop", "buy", 7, 0, [3]int64{7, 0, 0}})}
+	k.mu.Unlock()
+	clockMu.Lock()
+	clock = time.Date(2026, 12, 20, 10, 1, 55, 0, time.UTC)
+	clockMu.Unlock()
+	p.Poll(ctx, time.Date(2026, 12, 20, 10, 1, 0, 0, time.UTC))
+	if rows, _ := out.take("k"); rows != "10:01 shop.buy calls=4 5xx=0 buckets=[4 0 0] span=60 restarted=false" {
+		t.Errorf("row after the restart: %s", rows)
+	}
+}
+
+func TestRunBaselines(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	up := newTestKernel(t, "2026-12-20T09:00:00Z", promText(op{"shop", "buy", 1, 0, [3]int64{1, 0, 0}}))
+	late := newTestKernel(t, "2026-12-20T09:00:00Z", "500", promText(op{"shop", "buy", 1, 0, [3]int64{1, 0, 0}}))
+	fl := startFleet(t, ctx, map[string]*testKernel{"up": up, "late": late})
+	out := &sink{}
+	p := New(fl, out, slog.New(&recorder{}))
+	p.Every, p.Scan = time.Hour, 50*time.Millisecond
+	done := make(chan struct{})
+	go func() { p.Run(ctx); close(done) }()
+	// Read at once at start, and the kernel whose first read failed is read again at the next scan.
+	waitFor(t, "the baseline reads", func() bool { return up.readCount() >= 1 && late.readCount() >= 2 })
+	time.Sleep(200 * time.Millisecond)
+	if up.readCount() != 1 || late.readCount() != 2 {
+		t.Errorf("reads after the baseline: up %d late %d, want 1 and 2", up.readCount(), late.readCount())
+	}
+	cancel()
+	<-done
+	if rows, ks := out.take("up"); rows != "" || len(ks) != 0 {
+		t.Errorf("the baseline stored %q %v", rows, ks)
+	}
+}

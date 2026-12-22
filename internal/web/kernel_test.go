@@ -64,8 +64,8 @@ func TestKernelLiveFragment(t *testing.T) {
 		`<div class="kernel-lower" id="kernel-lower" hx-swap-oob="true">`,
 		`<span class="pill ok">on</span>`, `<span class="pill off">off</span>`, `<span class="pill c" data-c="closed">closed</span>`,
 		`<td class="num">0.25</td>`, `<td class="num badtext">0.50</td>`, `<td class="num">12,345</td>`,
-		`<a href="/history?kernel=b&amp;feature=orders&amp;range=1h">History<span class="sr-only"> of orders</span></a>`,
-		`<a href="/failures?kernel=b">All failures</a>`, `<td class="num badtext">503</td>`,
+		`<a href="/?kernel=b&amp;feature=orders&amp;range=1h">History<span class="sr-only"> of orders</span></a>`,
+		`<a href="/logs?level=error&amp;kernel=b">All failures</a>`, `<td class="num badtext">503</td>`,
 		`No audit events since the dashboard connected.`,
 	} {
 		if !strings.Contains(html, want) {
@@ -133,7 +133,7 @@ func TestKernelPage(t *testing.T) {
 		`<a class="chip" href="/kernels/kp1?range=1h" aria-current="true">1 hour</a>`, `<a class="chip" href="/kernels/kp1?range=15m">15 min</a>`,
 		`<form method="get" action="/kernels/kp1" class="inline history-filters">`,
 		`<div class="kernel-lower" id="kernel-lower">`,
-		`<a href="/data/limits?kernel=kp1">Limits</a>`, `<a href="/failures?kernel=kp1">All failures</a>`,
+		`<a href="/settings/runtime?kernel=kp1">Limits</a>`, `<a href="/logs?level=error&amp;kernel=kp1">All failures</a>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the kernel page has no %s", want)

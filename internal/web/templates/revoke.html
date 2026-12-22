@@ -1,0 +1,17 @@
+{{/* The form that revokes an admin token or an API key (change.go): the name typed again, and the kernels. */}}
+{{define "content"}}
+<p class="crumb"><a href="{{.Back}}">{{if eq .K.What "tokens"}}Tokens{{else}}API keys{{end}}</a> ›</p>
+<h1>{{.Title}}</h1>
+<section class="card narrow left" aria-labelledby="rk-title">
+  <h2 id="rk-title">Revoke <span class="mono">{{.Name}}</span></h2>
+  <div class="note warn" role="note">{{template "icon" "warn"}}<p>{{.K.Warn}} You cannot undo this.</p></div>
+{{if .Err}}  <div class="note bad" role="alert">{{template "icon" "alert"}}<p>{{.Err}}</p></div>
+{{end}}  <form method="post" action="/data/{{.K.What}}/revoke">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="name" value="{{.Name}}">
+    <label for="rk-confirm">Type <span class="mono">{{.Name}}</span> to confirm<input id="rk-confirm" name="confirm" value="{{.Typed}}" required autocomplete="off" spellcheck="false"></label>
+    {{template "kernel_pick" .Pick}}
+    <div class="row"><button type="submit" class="btn danger">Revoke</button><a class="btn" href="{{.Back}}">Cancel</a></div>
+  </form>
+</section>
+{{end}}

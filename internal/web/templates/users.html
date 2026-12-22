@@ -2,7 +2,7 @@
 <h1>Users</h1>
 <section class="card" aria-labelledby="users-title">
   <div class="card-head"><h2 id="users-title">People who can sign in <span class="muted small">{{len .Users}}</span></h2></div>
-  <div class="scroll"><table class="users-table"><thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">State</th><th scope="col">Last sign-in</th><th scope="col">Change role or state</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
+  <div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the people who can sign in"><table class="users-table"><thead><tr><th scope="col">User</th><th scope="col">Role</th><th scope="col">State</th><th scope="col">Last sign-in</th><th scope="col">Change role or state</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>
   {{range .Users}}<tr>
   <td><b>{{.Username}}</b></td>
   <td><span class="pill role" data-role="{{.Role}}">{{.Role}}</span></td>

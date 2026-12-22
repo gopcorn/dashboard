@@ -29,35 +29,11 @@ type dataCard struct {
 // dataLayouts names the pages with a layout of their own. A page that is not here shows the generic view.
 var dataLayouts = map[string]bool{
 	"info": true, "calls": true, "events": true, "storage": true, "processes": true, "runners": true, "workflows": true,
-	"catalog": true, "security": true, "tokens": true, "keys": true, "limits": true, "policy": true, "log-level": true, "audit": true,
+	"catalog": true, "security": true, "tokens": true, "keys": true, "limits": true, "policy": true, "log-level": true,
 }
 
 // dataWide names the pages whose cards hold wide tables: one card a row.
-var dataWide = map[string]bool{"calls": true, "storage": true, "catalog": true, "runners": true, "workflows": true, "keys": true, "audit": true}
-
-// dataChange is the link to the card on /actions that changes what a page shows. Role is the role it needs.
-type dataChange struct {
-	Href, Text, Role string
-}
-
-var dataChanges = map[string]dataChange{
-	"limits":    {"/actions#limits", "Change the rate limits", RoleAdmin},
-	"tokens":    {"/actions#token-revoke", "End an admin token", RoleAdmin},
-	"keys":      {"/actions#key-revoke", "End an API key", RoleAdmin},
-	"events":    {"/actions#events-replay", "Send events again", RoleOperator},
-	"workflows": {"/actions#workflow-signal", "Send a signal to a workflow", RoleOperator},
-	"policy":    {"/actions#policy-reload", "Reload the policy file", RoleOperator},
-	"log-level": {"/actions#log-level", "Change the log level", RoleOperator},
-}
-
-// changeFor gives the change link of a page for a role, or nil when the role may not make the change.
-func changeFor(what, role string) *dataChange {
-	c, ok := dataChanges[what]
-	if !ok || roleRank(role) < roleRank(c.Role) {
-		return nil
-	}
-	return &c
-}
+var dataWide = map[string]bool{"calls": true, "storage": true, "catalog": true, "runners": true, "workflows": true, "keys": true}
 
 // ---------- the known shapes ----------
 
@@ -209,6 +185,8 @@ type tokenRow struct {
 	Expires  *time.Time `json:"expires"`
 	Revoked  bool       `json:"revoked"`
 	Expired  bool       `json:"-"`
+	Self     bool       `json:"-"` // the token that this dashboard uses on the kernel
+	Revoke   string     `json:"-"` // the address of the revoke form; "" when the person may not revoke it
 }
 
 // keyRow is one API key. Like tokenRow, it has no field for the key itself.
@@ -222,6 +200,7 @@ type keyRow struct {
 	LastUsed *time.Time `json:"last_used"`
 	Requests int64      `json:"requests"`
 	Revoked  bool       `json:"revoked"`
+	Revoke   string     `json:"-"` // the address of the revoke form; "" when the person may not revoke it
 }
 
 type dRateRule struct {
@@ -261,18 +240,6 @@ type policyView struct {
 
 type logLevelView struct {
 	Level string `json:"level"`
-}
-
-type kernelAuditRow struct {
-	Time      time.Time         `json:"time"`
-	Actor     string            `json:"actor"`
-	OnBehalf  string            `json:"on_behalf_of"`
-	Action    string            `json:"action"`
-	Feature   string            `json:"feature"`
-	Outcome   string            `json:"outcome"`
-	Remote    string            `json:"remote"`
-	RequestID string            `json:"request_id"`
-	Detail    map[string]string `json:"detail"`
 }
 
 // parseView reads the answer of a kernel in the shape of the page. It returns nil when the page has no
@@ -377,11 +344,6 @@ func parseView(what string, body json.RawMessage, now time.Time) any {
 		if list(&v) && v.Level != "" {
 			return &v
 		}
-	case "audit":
-		var v listView[kernelAuditRow]
-		if list(&v.Rows) {
-			return &v
-		}
 	}
 	return nil
 }
@@ -466,8 +428,34 @@ func (s *Server) dataCards(ctx context.Context, what string, kernels []string) [
 
 // dataBody is the data of the template "data_body": the page and the fragment share it.
 func (s *Server) dataBody(c *Ctx, what string, kernels []string) map[string]any {
-	return map[string]any{"What": what, "Src": dataSources[what], "Cards": s.dataCards(c.R.Context(), what, kernels),
-		"Wide": dataWide[what], "Change": changeFor(what, c.User.Role)}
+	cards := s.dataCards(c.R.Context(), what, kernels)
+	s.markRevoke(c, what, cards)
+	return map[string]any{"What": what, "Src": dataSources[what], "Cards": cards, "Wide": dataWide[what]}
+}
+
+// markRevoke gives each token and key that an admin may revoke the address of its revoke form. The token that
+// the dashboard uses on a kernel is marked, and has no such address.
+func (s *Server) markRevoke(c *Ctx, what string, cards []dataCard) {
+	admin := roleRank(c.User.Role) >= roleRank(RoleAdmin)
+	for _, card := range cards {
+		switch v := card.View.(type) {
+		case *listView[tokenRow]:
+			self := s.ownTokens(c, []string{card.Kernel})[card.Kernel]
+			for i := range v.Rows {
+				r := &v.Rows[i]
+				r.Self = self != "" && r.Name == self
+				if admin && !r.Revoked && !r.Self {
+					r.Revoke = revokeHref("tokens", r.Name, card.Kernel)
+				}
+			}
+		case *listView[keyRow]:
+			for i := range v.Rows {
+				if r := &v.Rows[i]; admin && !r.Revoked {
+					r.Revoke = revokeHref("keys", r.Name, card.Kernel)
+				}
+			}
+		}
+	}
 }
 
 // dataChoice is one chip of the kernel picker of a data page.

@@ -19,7 +19,7 @@
   <div class="card-head"><h2 id="acc-passkeys">Passkeys</h2></div>
   <p class="hint">A passkey signs you in with your device: a fingerprint, your face, a PIN or a security key. Your password still works.</p>
   {{if .Passkeys}}
-  <div class="scroll"><table><thead><tr><th scope="col">Name</th><th scope="col">Added (UTC)</th><th scope="col">Last used (UTC)</th><th scope="col"><span class="sr-only">Remove</span></th></tr></thead><tbody>
+  <div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the passkeys"><table><thead><tr><th scope="col">Name</th><th scope="col">Added (UTC)</th><th scope="col">Last used (UTC)</th><th scope="col"><span class="sr-only">Remove</span></th></tr></thead><tbody>
   {{range .Passkeys}}<tr><td><b>{{.Name}}</b></td><td>{{ts .CreatedAt}}</td><td>{{if .LastUsed}}{{ts .LastUsed}}{{else}}<span class="muted">never</span>{{end}}</td>
   <td class="actions"><form method="post" action="/account/passkeys/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link danger-text">Remove<span class="sr-only"> the passkey {{.Name}}</span></button></form></td></tr>{{end}}
   </tbody></table></div>

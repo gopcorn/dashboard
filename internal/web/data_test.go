@@ -16,7 +16,7 @@ import (
 
 // The files in testdata/data are answers of scratch kernels: info, calls, catalog, limits, policy, security,
 // tokens, keys, log-level, events, storage and processes from the survey kernel (out/), and *_eu1.json,
-// *_eu2.json, audit_eu1.json and workflows_501.json from the two kernels of the screenshots, which have event,
+// *_eu2.json and workflows_501.json from the two kernels of the screenshots, which have event,
 // storage and key sources. runners, processes and workflows were empty on every scratch kernel: their
 // *_sample.json files follow the JSON tags of the kernel structs (runner.Info, the processes list, the
 // workflow rows).
@@ -42,7 +42,7 @@ func renderData(t *testing.T, what, role string, results ...fleet.Result) string
 	}
 	now := time.Date(2026, 12, 20, 15, 0, 0, 0, time.UTC)
 	data := map[string]any{"What": what, "Src": dataSources[what], "Cards": buildDataCards(what, results, nil, now),
-		"Wide": dataWide[what], "Change": changeFor(what, role), "User": nil}
+		"Wide": dataWide[what], "User": nil}
 	var buf bytes.Buffer
 	if err := pages["data"].ExecuteTemplate(&buf, "data_body", data); err != nil {
 		t.Fatal(err)
@@ -183,8 +183,6 @@ func TestDataSecurityLimitsPolicy(t *testing.T) {
 	wantAll(t, "policy", html, `<td class="mono">orders.list</td><td><span class="pill">user</span></td>`, `<span class="tag">wallet:read</span>`, `c3f9e0bcfb77`)
 	html = renderData(t, "log-level", RoleViewer, okResult("eu-1", readData(t, "log-level.json")))
 	wantAll(t, "log-level", html, `<dd><span class="pill">warn</span></dd>`)
-	html = renderData(t, "audit", RoleViewer, okResult("eu-1", readData(t, "audit_eu1.json")))
-	wantAll(t, "audit", html, `<td class="mono">alert.firing</td>`, `<span class="muted">rule</span> shop-p95`, `1 event.`)
 }
 
 // A kernel that is down, refuses the token or has no such route: a sentence in its card, never a blank.
@@ -204,27 +202,6 @@ func TestDataErrorsAndFallback(t *testing.T) {
 	wantAll(t, "calls", html, `<div class="raw-json"><ul><li>not</li>`)
 	if html := renderData(t, "info", RoleViewer); !strings.Contains(html, "No kernels are set up.") {
 		t.Error("no kernels: no empty state")
-	}
-}
-
-// Only a person with the role of the change sees the link to its card on /actions.
-func TestDataChangeLinks(t *testing.T) {
-	for _, tc := range []struct{ what, role, href string }{
-		{"limits", RoleAdmin, "/actions#limits"}, {"limits", RoleOperator, ""}, {"limits", RoleViewer, ""},
-		{"tokens", RoleAdmin, "/actions#token-revoke"}, {"keys", RoleOperator, ""},
-		{"events", RoleOperator, "/actions#events-replay"}, {"events", RoleViewer, ""}, {"info", RoleAdmin, ""},
-	} {
-		c := changeFor(tc.what, tc.role)
-		got := ""
-		if c != nil {
-			got = c.Href
-			if _, ok := findAction(strings.TrimPrefix(c.Href, "/actions#")); !ok {
-				t.Errorf("%s: the link goes to no action card: %s", tc.what, c.Href)
-			}
-		}
-		if got != tc.href {
-			t.Errorf("%s as %s: link %q, want %q", tc.what, tc.role, got, tc.href)
-		}
 	}
 }
 
@@ -258,14 +235,17 @@ func TestDataPages(t *testing.T) {
 	viewer, _ := signIn(t, ts, st, "vera", RoleViewer)
 	admin, _ := signIn(t, ts, st, "ada", RoleAdmin)
 
-	_, body := get(viewer, ts.URL, "/data/limits")
-	wantAll(t, "viewer limits", body, `<a href="/data/limits" aria-current="page">`, `<dt>Time limit of a call</dt><dd>2 s</dd>`, `<b>No data from k2.</b>`,
-		`hx-get="/fragments/data/limits" hx-trigger="every 5s"`, `<a href="/data/limits?kernel=k1">k1</a>`)
-	if strings.Contains(body, `/actions#limits`) {
-		t.Error("a viewer sees the link to change the limits")
+	// The limits are on the runtime settings now: the old page redirects there, with its kernel.
+	if res, _ := get(viewer, ts.URL, "/data/limits?kernel=k1"); res.StatusCode != 301 || res.Header.Get("Location") != "/settings/runtime?kernel=k1#limits" {
+		t.Errorf("/data/limits: %d %q", res.StatusCode, res.Header.Get("Location"))
 	}
-	_, body = get(admin, ts.URL, "/data/limits")
-	wantAll(t, "admin limits", body, `<a class="btn" href="/actions#limits">`, `Change the rate limits`)
+	_, body := get(viewer, ts.URL, "/settings/runtime")
+	wantAll(t, "viewer runtime", body, `<dt>Call timeout</dt><dd>2000 ms</dd>`, `<b>No limits from k2.</b>`, `Only an admin can change the limits.`)
+	if strings.Contains(body, `action="/settings/runtime/limits"`) {
+		t.Error("a viewer sees the form of the limits")
+	}
+	_, body = get(admin, ts.URL, "/settings/runtime")
+	wantAll(t, "admin runtime", body, `<form method="post" action="/settings/runtime/limits" class="rt-form limits-form">`, `name="timeout_ms" type="number" min="100" max="300000" step="1" inputmode="numeric" value="2000"`)
 	_, body = get(admin, ts.URL, "/data/tokens?kernel=k1")
 	wantAll(t, "admin tokens", body, `<td><b>dev</b></td>`, `<a href="/data/tokens?kernel=k1" aria-current="true">k1</a>`, `hx-get="/fragments/data/tokens?kernel=k1"`)
 	if strings.Contains(body, "No data from k2") {

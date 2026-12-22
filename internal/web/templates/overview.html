@@ -1,0 +1,91 @@
+{{/* The overview, the home page. overview_live is what the live stream /live/fleet draws again every second: the
+     health line and the key numbers, and out of band the "Needs attention" list and the kernels table. It reads
+     no database. The traffic card reads the database, so it comes with the page only. */}}
+{{define "overview_live"}}{{template "overview_top" .}}{{if .OOB}}
+{{template "attention_card" .}}
+{{template "logs_card" .}}
+{{template "kernels_card" .}}{{end}}{{end}}
+
+{{define "overview_top"}}{{with .O}}
+{{with .V.Health}}<div class="banner{{with .Class}} {{.}}{{end}} health">{{template "icon" .Icon}}<p><b class="banner-title" data-announce="fleet">{{.Title}}</b>{{if .Href}} <a href="{{.Href}}">{{.Link}}</a>{{end}}</p></div>{{end}}
+<section class="tiles kpis" aria-label="Key numbers">{{range .KPIs}}
+  <div class="tile{{with .Class}} {{.}}{{end}}">
+    <span class="label">{{.Label}}</span>
+    <span class="value">{{if .Value}}{{nbsp .Value}}{{else}}{{template "none" "no value"}}{{end}}</span>
+    <span class="sub">{{.Sub}}</span>
+  </div>{{end}}
+</section>
+{{end}}{{end}}
+
+{{define "attention_card"}}<section class="card attention" id="attention" aria-labelledby="attention-title"{{if .OOB}} hx-swap-oob="true"{{end}}>
+  <div class="card-head"><h2 id="attention-title">Needs attention</h2>{{with .O.V.Attention}}<span class="muted small">{{len .}} {{if eq (len .) 1}}item{{else}}items{{end}}</span>{{end}}</div>
+{{if .O.V.Attention}}<ul class="list">
+{{range .O.V.Attention}}<li><span class="pill {{.Class}}">{{.Kind}}</span><div class="list-main"><span>{{.Text}}</span>{{if .Detail}}<span class="muted small">{{.Detail}}</span>{{end}}</div><a class="list-link" href="{{.Href}}">{{.Link}}</a></li>
+{{end}}</ul>
+{{else}}<p class="empty">Nothing needs attention.</p>{{end}}
+</section>{{end}}
+
+{{define "kernels_card"}}{{with .O.V}}<section class="card fleet-table" id="fleet-table" aria-labelledby="fleet-table-title"{{if $.OOB}} hx-swap-oob="true"{{end}}>
+  <div class="card-head"><h2 id="fleet-table-title">Kernels</h2>{{if .Rows}}<span class="muted small">{{.Up}} of {{.Total}} up</span>{{end}}</div>
+{{if not .Rows}}<p class="empty">Add kernels to the file that <code>DASHBOARD_KERNELS_FILE</code> names, or to <code>DASHBOARD_KERNELS</code>.</p>
+{{else}}<div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the kernels"><table class="compact">
+<thead><tr><th scope="col">Kernel</th><th scope="col">Status</th><th scope="col">Version</th><th scope="col">Config</th><th scope="col" class="num">Calls/s</th><th scope="col" class="num">5xx/s</th><th scope="col" class="num">In flight</th><th scope="col" class="num">Features on</th><th scope="col" class="num">Alerts</th><th scope="col">Up for</th></tr></thead>
+<tbody>
+{{range .Rows}}
+<tr>
+  <td><a href="/kernels/{{.S.Name}}"><b>{{.S.Name}}</b></a></td>
+  <td class="status-cell"><span class="pill s" data-s="{{.Status}}">{{.Status}}</span>{{if .Reason}}<div class="reason small">{{.Reason}}</div>{{end}}</td>
+  <td>{{if .S.Hello.Version}}{{.S.Hello.Version}}{{else}}{{template "none" "not known"}}{{end}}{{if .VersionDrift}} <span class="pill warn" title="Most kernels run another version">differs</span>{{end}}</td>
+  <td>{{if .S.Hello.ConfigHash}}<code>{{short .S.Hello.ConfigHash}}</code>{{else}}{{template "none" "not known"}}{{end}}{{if .ConfigDrift}} <span class="pill warn" title="Most kernels run another config">differs</span>{{end}}</td>
+  <td class="num">{{rate .S.Total.Calls}}</td>
+  <td class="num {{if gt .S.Total.C5 0.0}}badtext{{end}}">{{rate .S.Total.C5}}</td>
+  <td class="num">{{.S.Snap.InFlight}}</td>
+  <td class="num">{{.FeaturesOn}} / {{.FeaturesTotal}}</td>
+  <td class="num {{if .S.Snap.Firing}}badtext{{end}}">{{.S.Snap.Firing}}</td>
+  <td>{{if eq .Status "down"}}{{template "none" "down"}}{{else}}{{uptime .S.Snap.UptimeSeconds}}{{end}}</td>
+</tr>
+{{end}}
+</tbody></table></div>
+{{if .Drift}}<div class="card-foot">Most kernels run version <b>{{.MajVersion}}</b> with config <code>{{short .MajConfig}}</code>. A kernel with the mark <span class="pill warn">differs</span> runs another version or config.</div>{{end}}
+{{end}}
+</section>{{end}}{{end}}
+
+{{/* logs_card is the 5 newest entries of the logs (logs.go). The live stream draws it from memory: the failed
+     calls and the audit events of the kernels, and the last read of the audit log. */}}
+{{define "logs_card"}}<section class="card latest-logs" id="latest-logs" aria-labelledby="latest-logs-title"{{if .OOB}} hx-swap-oob="true"{{end}}>
+  <div class="card-head"><h2 id="latest-logs-title">Latest errors and changes</h2><a href="/logs">Open logs</a></div>
+{{if .Logs}}<ul class="list">
+{{range .Logs}}<li><span class="pill {{.LevelClass}}">{{.LevelWord}}</span><div class="list-main"><span class="mono">{{with .Actor}}{{.}} {{end}}<b>{{.Subject}}</b>{{if .Status}} <b class="badtext">{{.Status}}</b>{{end}}</span><span class="muted small">{{if .Kernel}}{{.Kernel}}{{else if .Kernels}}{{joined .Kernels}}{{else}}dashboard{{end}}{{with .Message}} · {{.}}{{end}}</span></div><time class="muted small" datetime="{{iso .Time}}" title="{{ts .Time}} UTC">{{ago .Time}}</time></li>
+{{end}}</ul>
+{{else}}<p class="empty">No failed calls and no audit entries yet.</p>{{end}}
+</section>{{end}}
+
+{{/* busiest_card is the operations with the most calls. It reads the database (or, before the first stored
+     minute, the kernels), so the live stream does not draw it: htmx asks for /fragments/busiest every 30
+     seconds. That read also gives the live stream its stored numbers. */}}
+{{define "busiest_card"}}<section class="card busiest" id="busiest" aria-labelledby="busiest-title" hx-get="/fragments/busiest" hx-trigger="every 30s" hx-swap="outerHTML">
+  <div class="card-head"><h2 id="busiest-title">Busiest operations</h2><a href="/operations">All operations</a></div>
+{{with .B}}{{if .Rows}}<div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the busiest operations"><table class="compact">
+<thead><tr><th scope="col">Operation</th><th scope="col" class="num">{{.CallsHead}}</th><th scope="col" class="num"><abbr title="Server errors">5xx</abbr></th><th scope="col" class="num">p95</th></tr></thead>
+<tbody>{{range .Rows}}
+<tr><td><a class="mono" href="{{.Href}}">{{.Label}}</a></td><td class="num">{{.Calls}}</td><td class="num{{if .High}} badtext{{end}}">{{.Err}}</td><td class="num" title="{{.P95Note}}">{{nbsp .P95}}</td></tr>{{end}}
+</tbody></table></div>
+<div class="card-foot">{{.Foot}}</div>
+{{else}}<p class="empty">{{.Empty}}</p>{{end}}{{end}}
+</section>{{end}}
+
+{{define "content"}}
+<h1>Overview</h1>
+<div class="overview">
+<div id="live" class="ov-live" hx-ext="sse" sse-connect="/live/fleet" sse-swap="update">{{template "overview_top" .}}</div>
+<div class="ov-main">{{if .HistoryErr}}<section class="card history"><div class="card-head"><h2>Traffic</h2></div><p class="err">The dashboard cannot read the stored numbers now. Reload the page to try again.</p></section>{{else}}{{template "history_card" .H}}{{end}}
+{{template "busiest_card" .}}
+</div>
+<div class="ov-side">
+{{template "attention_card" .}}
+{{template "logs_card" .}}
+</div>
+{{template "kernels_card" .}}
+<p class="muted small ov-note">The health line, the key numbers, the lists and the table update live, once a second.</p>
+</div>
+{{end}}

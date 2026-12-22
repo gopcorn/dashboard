@@ -102,29 +102,3 @@ func TestAlertsPage(t *testing.T) {
 		t.Errorf("audit of the silence: %+v", rows)
 	}
 }
-
-// The live tables of failures and kernel audit events: mono request ids, UTC times, and an empty state that
-// says whether the filter hides the rows.
-func TestLiveTables(t *testing.T) {
-	pages, err := parseTemplates()
-	if err != nil {
-		t.Fatal(err)
-	}
-	run := func(page, name string, data map[string]any) string {
-		var b strings.Builder
-		if err := pages[page].ExecuteTemplate(&b, name, data); err != nil {
-			t.Fatal(err)
-		}
-		return b.String()
-	}
-	t0 := time.Date(2026, 12, 20, 14, 47, 46, 0, time.UTC)
-	html := run("failures", "failures_body", map[string]any{"Failures": []fleet.Failure{{Kernel: "eu-1", Time: t0, Feature: "shop", Op: "buy", Status: 503, Code: "ledger_unavailable", DurationMs: 44, Caller: "anonymous", RequestID: "a41166000283d523"}}})
-	wantAll(t, "failures", html, `<td class="nowrap">2026-12-20 14:47:46</td>`, `<td class="mono">a41166000283d523</td>`, `<span class="pill bad">503</span>`,
-		`href="/operations/shop/buy?kernel=eu-1"`, `<div class="scroll tall" tabindex="0" role="region" aria-label="Table of the failed calls">`, `1 failed call, newest first.`)
-	wantAll(t, "failures", run("failures", "failures_body", map[string]any{"Filtered": true}), `No failed call matches the filter. <a href="/failures">Show all failed calls</a>`)
-	wantAll(t, "failures", run("failures", "failures_body", map[string]any{}), `No failed calls since the dashboard connected.`)
-
-	html = run("kernel_audit", "kernel_audit_body", map[string]any{"Events": []fleet.AuditEvent{{Kernel: "eu-2", Time: t0, Actor: "dashboard", OnBehalf: "olga", Action: "flag.set", Feature: "shop", Outcome: "ok", Request: "c4047520742420d5"}}})
-	wantAll(t, "kernel audit", html, `<td class="mono">c4047520742420d5</td>`, `<span class="muted">for</span> <b>olga</b>`, `<span class="pill ok">ok</span>`, `1 event, newest first.`)
-	wantAll(t, "kernel audit", run("kernel_audit", "kernel_audit_body", map[string]any{"Filtered": true}), `No audit event matches the filter.`)
-}

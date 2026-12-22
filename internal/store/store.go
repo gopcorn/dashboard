@@ -477,6 +477,30 @@ func (s *Store) ListAudit(ctx context.Context, actor, action string, limit int) 
 	return out, rows.Err()
 }
 
+// ListAuditTargets returns the newest changes sent to the kernels (act.*) whose target is exact, or starts with
+// one of prefixes, at most limit.
+func (s *Store) ListAuditTargets(ctx context.Context, exact string, prefixes []string, limit int) ([]AuditRow, error) {
+	if prefixes == nil {
+		prefixes = []string{}
+	}
+	rows, err := s.pool.Query(ctx, `SELECT id, at, actor, action, target, ip, detail FROM audit
+		WHERE action LIKE 'act.%' AND (target = $1 OR EXISTS (SELECT 1 FROM unnest($2::text[]) p WHERE left(target, length(p)) = p))
+		ORDER BY id DESC LIMIT $3`, exact, prefixes, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AuditRow
+	for rows.Next() {
+		var r AuditRow
+		if err := rows.Scan(&r.ID, &r.At, &r.Actor, &r.Action, &r.Target, &r.IP, &r.Detail); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // ListAuditRange returns the entries from from to to, the newest first, at most limit. An entry whose action
 // matches one of the LIKE patterns in skip is left out. When kernel is not "", an action sent to kernels
 // (act.*) counts only if it went to that kernel.

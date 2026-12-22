@@ -356,8 +356,8 @@ func TestMetricsPage(t *testing.T) {
 		!strings.Contains(page, `History is switched off, so the dashboard does not read the metrics of the kernels.`) {
 		t.Fatalf("empty page: %d", res.StatusCode)
 	}
-	if !strings.Contains(page, `<a href="/metrics" aria-current="page">`) || !strings.Contains(page, `<span>Metrics</span>`) {
-		t.Error("the rail has no current Metrics link")
+	if !strings.Contains(page, `<a href="/metrics" aria-current="page">`) || !strings.Contains(page, `<a href="/" aria-current="page">`) {
+		t.Error("the tabs have no current Metrics link, or the rail does not mark Overview")
 	}
 	if res, _ := get(c, ts.URL, "/metrics?kernel=nope"); res.StatusCode != 404 {
 		t.Errorf("an unknown kernel: %d", res.StatusCode)

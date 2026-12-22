@@ -75,12 +75,12 @@
     <p>{{if and .Op (not .Newest.IsZero)}}Choose a longer range, or show all operations.{{else if not .Newest.IsZero}}The newest stored minute of {{.Scope}} is {{ts .Newest}} UTC. Choose a longer range.{{else if not .Enabled}}History is switched off, so the dashboard does not read the metrics of the kernels.{{else}}The dashboard reads the metrics of each kernel once a minute, at second 55. It needs two reads for a difference, so the first row comes at the end of the first full minute after the dashboard starts. The token of each kernel needs the scope <code>metrics</code>.{{end}}</p>
   </div>
   {{end}}
-  <div class="card-foot metrics-notes">
+  <details class="howto card-foot"><summary>How to read this<span class="sr-only">: charts</span></summary><div class="metrics-notes">
     <p>Each stored row is what one operation of one kernel did in one minute: the growth of the kernel counters between two reads. The first minute after a dashboard start has no data, because the first read has nothing to compare with.</p>
     <p>Percentiles come from the latency buckets of the kernels, not from single calls. <b>≈</b> marks a value that the page estimates inside its bucket. <b>&gt;</b> marks a value above the last bucket bound. The time of a call is the whole call, with kernel refusals (some at 0 s) and nested calls.</p>
     <p>{{if not .Kernel}}For All kernels the page adds up the buckets and the counts of all kernels, and then finds the percentiles from the sums. It never averages the percentiles of the kernels. {{end}}The error rate counts server errors (status 500 and up). The page marks it as high at 5% or more of at least 20 calls. Rates divide by the time that the stored minutes cover.</p>
     {{if eq .Compare "yesterday"}}<p>The comparison reads the same range 24 hours earlier, with the same kernel and operation, and moves it by 24 hours, so both sit at the same time of day. The latency chart shows the p95 of 24 hours ago, and the errors chart shows its server errors. The tiles call a change of less than 5% "about the same". The error rate also needs a change of 0.1 percentage point. The alerts chart has no comparison.</p>{{end}}
-  </div>
+  </div></details>
 </section>
 {{end}}
 
@@ -96,7 +96,7 @@
     {{if or .Q.Feature .Q.Q .Q.Code}}<a class="btn ghost" href="{{.ClearHref}}">Clear the filters</a>{{end}}
   </form>
   {{with .Q.Code}}<p class="filter-chip">Showing only operations with the error <b class="mono">{{.}}</b>. <a href="{{$.M.ClearHref}}">Show all</a></p>{{end}}
-  {{if .Ops}}<div class="scroll"><table class="ops-table">
+  {{if .Ops}}<div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the operations"><table class="ops-table">
   <thead><tr>
     {{range $i, $s := .SortLinks}}{{if eq $i 2}}<th scope="col" class="num">Calls/s</th>{{end}}{{if eq $i 3}}<th scope="col" class="num pcol">p50</th>{{end}}
     <th scope="col"{{with .Class}} class="{{.}}"{{end}} aria-sort="{{if not .Current}}none{{else if eq .Dir "asc"}}ascending{{else}}descending{{end}}"><a class="sort" href="{{.Href}}">{{.Label}}{{if .Current}} <span aria-hidden="true">{{if eq .Dir "asc"}}↑{{else}}↓{{end}}</span>{{end}}</a></th>{{if eq $i 3}}<th scope="col" class="num pcol">p99</th>{{end}}{{end}}
@@ -117,12 +117,12 @@
   </tbody></table></div>
   {{else if .OpsAll}}<p class="empty">No operation matches the filters. <a href="{{.ClearHref}}">Clear the filters</a></p>
   {{else}}<p class="empty">No operation has calls in this range.</p>{{end}}
-  <div class="card-foot">Choose an operation name to show only that operation in the tiles and the charts. Mean is the sum of the call times divided by the calls.</div>
+  <details class="howto card-foot"><summary>How to read this<span class="sr-only">: operations</span></summary><div>Choose an operation name to show only that operation in the tiles and the charts. Mean is the sum of the call times divided by the calls.</div></details>
 </section>
 
 <section class="card metrics-codes" aria-labelledby="codes-title">
   <div class="card-head"><h2 id="codes-title">Top error codes</h2>{{if .CodesAll}}<span class="muted small"><span class="num">{{num .CodesAll}}</span> error responses with a code{{with .Op}} for {{.}}{{end}}</span>{{end}}</div>
-  {{if .Codes}}<div class="scroll"><table>
+  {{if .Codes}}<div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the error codes"><table>
   <thead><tr><th scope="col">Status</th><th scope="col">Code</th><th scope="col" class="num">Count</th><th scope="col" class="num">Share</th><th scope="col">Operations</th></tr></thead>
   <tbody>{{range .Codes}}
   <tr>
@@ -134,7 +134,7 @@
   </tr>{{end}}
   </tbody></table></div>
   {{else}}<p class="empty">No error codes in this range.</p>{{end}}
-  <div class="card-foot">The kernel counts the codes of responses with status 400 and up: the code in the body, or the status name. It keeps at most 20 codes for each operation, then counts the rest as "other". Choose a code to see the operations that have it.</div>
+  <details class="howto card-foot"><summary>How to read this<span class="sr-only">: error codes</span></summary><div>The kernel counts the codes of responses with status 400 and up: the code in the body, or the status name. It keeps at most 20 codes for each operation, then counts the rest as "other". Choose a code to see the operations that have it.</div></details>
 </section>
 {{end}}{{end}}
 
@@ -172,7 +172,7 @@
     <li><svg class="legend-key line {{.Class}}" width="40" height="14" viewBox="0 0 40 14" aria-hidden="true"><line x1="2" y1="7" x2="28" y2="7"/><svg class="last {{.Class}}" x="34" y="7" overflow="visible">{{shape .Class}}</svg></svg><span class="mono">{{.Name}}</span></li>{{end}}{{end}}
     <li><svg class="legend-key mark" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><polygon points="2,13 14,13 8,3"/></svg>A kernel restart</li>
   </ul>
-  <div class="scroll"><table class="kernel-table">
+  <div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the kernels side by side"><table class="kernel-table">
   <thead><tr><th scope="col">Kernel</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Error rate</th><th scope="col" class="num">p50</th><th scope="col" class="num">p95</th><th scope="col" class="num">p99</th><th scope="col">Compared with the others</th></tr></thead>
   <tbody>{{range .KernelRows}}
   <tr>
@@ -189,9 +189,9 @@
   {{else}}
   <div class="empty"><p><b>No kernel has calls in this range.</b></p><p>Choose a longer range.</p></div>
   {{end}}
-  <div class="card-foot metrics-notes">
+  <details class="howto card-foot"><summary>How to read this<span class="sr-only">: kernels side by side</span></summary><div class="metrics-notes">
     <p>Each line is one kernel. The lines differ by their dash pattern and by the shape of the newest point, and each line has its name at its end. A kernel with no calls in a step has no point there, so its line has a gap.</p>
     <p>The percentiles of each kernel come from the buckets of that kernel only, added up over the range. The error rate counts server errors (status 500 and up).</p>
     <p>The mark <b>slower than the others</b> follows one rule: the kernel has at least 100 calls in the range, and its p95 is at least 1.5 times the median p95 of the other kernels that have at least 100 calls. A p95 above the last bucket bound counts as that bound. With only one such kernel, no kernel gets the mark.</p>
-  </div>
+  </div></details>
 </section>{{end}}

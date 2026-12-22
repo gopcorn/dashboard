@@ -1,0 +1,6 @@
+{{/* kernel_pick is the kernel picker of a typed form (a kernelPick): a checkbox for each kernel when there are two
+     or more, like the drawer of the features page; a hidden field when there is one. */}}
+{{define "kernel_pick"}}{{if .Many}}<fieldset class="kernel-pick"><legend>Kernels</legend><div class="pick-list">{{range .Kernels}}<label class="check"><input type="checkbox" name="kernels" value="{{.Name}}"{{if .Checked}} checked{{end}}><span class="kname">{{.Name}}</span></label>{{end}}</div></fieldset>{{else}}{{range .Kernels}}<input type="hidden" name="kernels" value="{{.Name}}">{{end}}{{end}}{{end}}
+
+{{/* tags is a list of short words, such as scopes or subscribers, or "none". */}}
+{{define "tags"}}{{if .}}<span class="tags">{{range .}}<span class="tag">{{if eq . "*"}}* all scopes{{else}}{{.}}{{end}}</span>{{end}}</span>{{else}}{{template "none" "none"}}{{end}}{{end}}

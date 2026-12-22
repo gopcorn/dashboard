@@ -1,6 +1,6 @@
 {{define "content"}}
-<p class="crumb"><a href="/actions">Actions</a> ›</p>
+<p class="crumb"><a href="{{.Back}}">{{.BackText}}</a> ›</p>
 <h1>Result</h1>
 {{template "act_results" .V}}
-<p class="row"><a class="btn" href="/actions">Back to the actions</a> <a class="btn" href="/features">Features</a> <a class="btn ghost" href="/">Fleet</a></p>
+<p class="row"><a class="btn" href="{{.Back}}">Back to {{.BackText}}</a> <a class="btn ghost" href="/">Overview</a></p>
 {{end}}

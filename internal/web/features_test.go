@@ -37,7 +37,7 @@ func TestBuildMatrixAndPanel(t *testing.T) {
 	}
 	states := []fleet.State{a, b, c, d}
 
-	m := buildMatrix(states, infos, "orders", now)
+	m := buildMatrix(states, infos, matrixOpts{Selected: "orders"}, now)
 	if len(m.Rows) != 2 || m.Rows[0].Name != "orders" || !m.Rows[0].Selected || m.Rows[1].Selected {
 		t.Fatalf("rows %+v", m.Rows)
 	}
@@ -52,7 +52,7 @@ func TestBuildMatrixAndPanel(t *testing.T) {
 		t.Errorf("d did not tell its rollout: %+v", cells[3])
 	}
 	// No percent means no rollout: all callers.
-	if w := buildMatrix(states, featureInfos{"c": {"wallet": {Name: "wallet", Enabled: true}}}, "", now).Rows[1].Cells[2]; !w.Known || w.Percent != 100 {
+	if w := buildMatrix(states, featureInfos{"c": {"wallet": {Name: "wallet", Enabled: true}}}, matrixOpts{}, now).Rows[1].Cells[2]; !w.Known || w.Percent != 100 {
 		t.Errorf("wallet on c: %+v", w)
 	}
 
@@ -125,34 +125,54 @@ func TestLimitsOf(t *testing.T) {
 	}
 }
 
-// The live part draws the table only: the rollout bar has no style attribute, and the panel is not in it.
+// The live part draws the table only: the rollout bar has no style attribute, and the drawer is not in it. A viewer
+// gets the state as a word; an operator gets a switch for each cell, with the CSRF token, that comes back to the
+// same view. A circuit that is not closed shows as a pill with a word; the count of operations comes from the catalogs.
 func TestFeaturesLiveFragment(t *testing.T) {
 	pages, err := parseTemplates()
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	states := []fleet.State{up("a", now, 0, fleet.FeatureTotals{Name: "orders", Enabled: true, Circuit: "half-open"}), downState("z", "refused")}
-	m := buildMatrix(states, featureInfos{"a": {"orders": {Name: "orders", Enabled: true, Percent: pct(25)}}}, "orders", now)
-	var buf bytes.Buffer
-	if err := pages["features"].ExecuteTemplate(&buf, "features_body", map[string]any{"M": m}); err != nil {
-		t.Fatal(err)
+	states := []fleet.State{up("a", now, 0, fleet.FeatureTotals{Name: "orders", Enabled: true, Circuit: "half-open"}, fleet.FeatureTotals{Name: "pay", Circuit: "open"}), downState("z", "refused")}
+	m := buildMatrix(states, featureInfos{"a": {"orders": {Name: "orders", Enabled: true, Percent: pct(25)}}}, matrixOpts{Selected: "orders", Q: "", Tab: "operations", Ops: map[string]int{"orders": 3}}, now)
+	draw := func(role string) string {
+		var buf bytes.Buffer
+		if err := pages["features"].ExecuteTemplate(&buf, "features_body", map[string]any{"M": m, "User": &store.User{Role: role}, "CSRF": "tok"}); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
 	}
-	html := buf.String()
+	html := draw(RoleViewer)
 	for _, want := range []string{
-		`<tr class="selected">`, `<a class="feature-link mono" href="/features?feature=orders" aria-current="true">orders</a>`,
+		`<tr class="selected">`, `<a class="feature-link mono" href="/features?feature=orders&amp;tab=operations" aria-current="true">orders</a>`,
+		`<td class="muted small nowrap">3 operations</td>`, `<span class="sr-only">not known</span>`, // pay: no catalog
 		`<span class="pill ok">on</span><span class="pill c" data-c="half-open">circuit half-open</span>`,
-		`<rect class="bar-fill" width="20" height="6" rx="3"/>`, `25 % of callers`,
+		`<span class="pill off">off</span><span class="pill c" data-c="open">circuit open</span>`,
+		`<rect class="bar-fill" width="12" height="6" rx="3"/>`, `25 %<span class="sr-only"> of callers</span>`,
 		`<th scope="col"><a href="/kernels/z">z</a> <span class="pill s" data-s="down">down</span></th>`, `<th scope="col"><a href="/kernels/a">a</a></th>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the live table has no %s:\n%s", want, html)
 		}
 	}
-	for _, no := range []string{` style=`, `feature-panel`, `<form`} {
+	for _, no := range []string{` style=`, `feature-panel`, `<form`, `class="tgl"`} {
 		if strings.Contains(html, no) {
-			t.Errorf("the live table has %s", no)
+			t.Errorf("the viewer's live table has %s", no)
 		}
+	}
+	html = draw(RoleOperator)
+	for _, want := range []string{
+		`<input type="hidden" name="csrf" value="tok"><input type="hidden" name="p_name" value="orders"><input type="hidden" name="kernels" value="a"><input type="hidden" name="from" value="toggle"><input type="hidden" name="back" value="/features?feature=orders&amp;tab=operations">`,
+		`id="tgl-orders-a" name="body" value='{"enabled": false}' aria-pressed="true" aria-label="Turn orders off on a"></button>`,
+		`name="body" value='{"enabled": true}' aria-pressed="false" aria-label="Turn pay on on a"></button></form><span class="pill c" data-c="open">circuit open</span>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("the operator's live table has no %s:\n%s", want, html)
+		}
+	}
+	if strings.Contains(html, ` style=`) || strings.Contains(html, `feature-panel`) {
+		t.Error("the operator's live table has a style or the drawer")
 	}
 }
 
@@ -277,36 +297,37 @@ func TestFeaturePanelAndChange(t *testing.T) {
 		t.Fatalf("features page: %d, panel or stream wrong", res.StatusCode)
 	}
 
-	// An operator: the panel of only-k1 lists k1 only; the panel of orders lists all three.
+	// An operator: the drawer of only-k1 is for k1 only, so it has no kernel picker: the change goes to k1.
 	_, page = get(op, ts.URL, "/features?feature=only-k1")
-	if !strings.Contains(page, `value="k1" checked>`) || strings.Contains(page, `value="k2"`) || strings.Contains(page, `value="k3"`) {
-		t.Error("the panel of only-k1 lists other kernels")
+	if d := drawerOf(page); !strings.Contains(d, `<input type="hidden" name="kernels" value="k1">`) || strings.Contains(d, `type="checkbox"`) ||
+		strings.Contains(d, `value="k2"`) || strings.Contains(d, `Tick none`) || !strings.Contains(d, `applies to k1`) {
+		t.Errorf("the drawer of only-k1 lists other kernels or has a picker:\n%s", d)
 	}
+	// The drawer of orders has the picker of the three kernels.
 	_, page = get(op, ts.URL, "/features?feature=orders")
 	for _, want := range []string{
-		`<aside class="card feature-panel" id="panel"`, `<h2 id="panel-title" class="mono">orders</h2>`,
+		`<aside class="card feature-panel" id="panel"`, `<h2 id="panel-title" class="mono">orders</h2><span class="pill ok">on</span>`,
+		`applies to k1, k2, k3`, `<a class="drawer-close" href="/features">`,
+		`<nav class="drawer-tabs" aria-label="Parts of orders"><a href="/features?feature=orders" aria-current="true">Controls</a><a href="/features?feature=orders&amp;tab=operations">Operations</a><a href="/features?feature=orders&amp;tab=activity">Activity</a></nav>`,
 		`<form method="post" action="/act/feature-set" class="panel-form">`, `name="csrf" value="` + csrf + `"`,
-		`<input type="hidden" name="p_name" value="orders">`, `value="k1" checked>`, `value="k2" checked>`, `value="k3" checked>`,
+		`<input type="hidden" name="p_name" value="orders">`, `<input type="hidden" name="back" value="/features?feature=orders">`,
+		`type="checkbox" name="kernels" value="k1" checked>`, `value="k2" checked>`, `value="k3" checked>`,
 		`href="/features?feature=orders&amp;pick=none">Tick none</a>`, `sse-connect="/live/features?feature=orders"`,
 		`Now: 10 % on every kernel.`, `<span class="mono">acme</span><span class="pill off">off</span>`,
-		`formaction="/act/tenant-set"`, `Timeout 30000 ms.`, `<tr class="selected">`, `<a href="/features" aria-current="page">`,
+		`formaction="/act/tenant-set"`, `>Force on</button>`, `>Use global</button>`, `Timeout 30000 ms.`, `<a href="/settings/runtime#limits">Settings › Runtime</a>`,
+		`<tr class="selected">`, `<a href="/features" aria-current="page">`, `<div class="drawer-foot">`,
 	} {
 		if !strings.Contains(page, want) {
-			t.Errorf("the operator's panel has no %s", want)
+			t.Errorf("the operator's drawer has no %s", want)
 		}
 	}
-	// Turn off needs the confirm step: the only button that sends {"enabled": false} without a tenant is in the details.
-	details := strings.Index(page, `<details class="confirm">`)
-	confirm := strings.Index(page, `>Confirm turn off</button>`)
-	closeDetails := strings.Index(page, `</details>`)
-	if details < 0 || !(details < confirm && confirm < closeDetails) {
-		t.Error("Confirm turn off is not inside the details")
+	// The Enabled switch of the drawer sends off to the ticked kernels; the tenant Force off is the only other button with off.
+	d := drawerOf(page)
+	if !strings.Contains(d, `<button type="submit" class="tgl" name="body" value='{"enabled": false}' formnovalidate aria-pressed="true" aria-label="Turn orders off on the ticked kernels"></button>`) {
+		t.Errorf("the drawer has no Enabled switch:\n%s", d)
 	}
-	if n := strings.Count(page, `value='{"enabled": false}'`) + strings.Count(page, `value="{&#34;enabled&#34;: false}"`); n != 2 { // the global one and the tenant one
-		t.Errorf("%d buttons send enabled false, want 2", n)
-	}
-	if i := strings.Index(page, `formaction="/act/tenant-set" name="body" value='{"enabled": false}'`); i < 0 || (i > details && i < closeDetails) {
-		t.Error("the tenant button is missing or in the confirm box")
+	if n := strings.Count(d, `value='{"enabled": false}'`); n != 2 {
+		t.Errorf("%d buttons of the drawer send enabled false, want 2", n)
 	}
 	if strings.Contains(page, ` style=`) {
 		t.Error("the page has a style attribute")
@@ -320,12 +341,13 @@ func TestFeaturePanelAndChange(t *testing.T) {
 		t.Error("an unknown feature has a panel")
 	}
 
-	// A viewer: the facts, no form, no buttons.
+	// A viewer: the facts, no form, no buttons, no switch in the table.
 	_, page = get(viewer, ts.URL, "/features?feature=orders")
-	if !strings.Contains(page, `id="panel"`) || !strings.Contains(page, `cannot change them`) || !strings.Contains(page, `Now: 10 % on every kernel.`) {
-		t.Error("the viewer's panel has no facts")
+	if !strings.Contains(page, `id="panel"`) || !strings.Contains(page, `cannot change them`) || !strings.Contains(page, `Now: 10 % on every kernel.`) ||
+		!strings.Contains(page, `<span class="pill ok">on</span>`) {
+		t.Error("the viewer's drawer has no facts")
 	}
-	for _, no := range []string{`action="/act/`, `Confirm turn off`, `name="kernels"`, `formaction`} {
+	for _, no := range []string{`action="/act/`, `class="tgl`, `name="kernels"`, `formaction`, `aria-label="Turn orders`} {
 		if strings.Contains(page, no) {
 			t.Errorf("the viewer's panel has %s", no)
 		}
@@ -378,17 +400,232 @@ func TestFeaturePanelAndChange(t *testing.T) {
 		t.Errorf("audit detail %s", rows[0].Detail)
 	}
 
-	// The same change from the actions page keeps its own result page, in the same cards.
+	// The same change with no "from" keeps its own result page, in the same cards.
 	delete(change, "from")
 	change["kernels"] = []string{"k3"}
 	res, page = postBody(op, ts.URL, "/act/feature-set", withCSRF(change, csrf))
 	if res.StatusCode != 200 || !strings.Contains(page, `<h1>Result</h1>`) || !strings.Contains(page, `<b>1 of 1 kernel</b> accepted the change.`) ||
 		!strings.Contains(page, `<a href="/kernels/k3">k3</a><span class="pill ok">done</span>`) || strings.Contains(page, `id="panel"`) {
-		t.Errorf("the actions result page: %d", res.StatusCode)
+		t.Errorf("the result page: %d", res.StatusCode)
 	}
-	// The actions page still lists the actions with a kernel picker.
-	if _, page = get(op, ts.URL, "/actions"); !strings.Contains(page, `<section class="card action-card" id="feature-set"`) || !strings.Contains(page, `<input type="checkbox" name="kernels" value="k1">`) {
-		t.Error("the actions page lost its cards or its kernel picker")
+	// The generic actions page is gone: it redirects to the runtime settings.
+	if res, _ := get(op, ts.URL, "/actions"); res.StatusCode != 301 || res.Header.Get("Location") != "/settings/runtime" {
+		t.Errorf("/actions: %d %q", res.StatusCode, res.Header.Get("Location"))
+	}
+}
+
+// drawerOf is the drawer of a features page: from the aside to its end. "" when there is none.
+func drawerOf(page string) string {
+	i := strings.Index(page, `<aside class="card feature-panel"`)
+	if i < 0 {
+		return ""
+	}
+	j := strings.Index(page[i:], `</aside>`)
+	if j < 0 {
+		return page[i:]
+	}
+	return page[i : i+j]
+}
+
+// featureServer is a dashboard with the fake kernels k1 (works), k2 (refuses changes) and k3 (works), once their
+// streams sent the features.
+func featureServer(t *testing.T) (*httptest.Server, *store.Store, []*featureKernel) {
+	t.Helper()
+	ks := []*featureKernel{newFeatureKernel(t, "k1", false), newFeatureKernel(t, "k2", true), newFeatureKernel(t, "k3", false)}
+	fl := fleet.NewFleet(nil)
+	var nodes []*fleet.Node
+	for i, k := range ks {
+		n, err := fleet.New(fleet.Options{Name: fmt.Sprintf("k%d", i+1), URL: k.URL, Token: "tok", Insecure: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fl.Add(n)
+		nodes = append(nodes, n)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go fl.Run(ctx)
+	ts, st := testServerWith(t, fl)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		ready := true
+		for _, n := range nodes {
+			ready = ready && len(n.State().Snap.Features) == 2
+		}
+		if ready {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return ts, st, ks
+}
+
+// The switch in the table: an operator gets a small form for each cell, a viewer the state. A switch goes to its
+// own kernel, comes back to the same view (drawer, tab, filter) and leaves a toast with an Undo. A kernel that
+// refuses gives an error toast with no Undo. The drawer keeps its tabs and the filter in each link, and the
+// Activity tab lists the changes of this feature only.
+func TestFeatureToggleAndDrawerTabs(t *testing.T) {
+	ts, st, ks := featureServer(t)
+	op, csrf := signIn(t, ts, st, "otto", RoleOperator)
+	viewer, vcsrf := signIn(t, ts, st, "vic", RoleViewer)
+
+	view := "/features?feature=orders&q=ord&tab=activity"
+	_, page := get(op, ts.URL, view)
+	for _, want := range []string{
+		`<form method="post" action="/act/feature-set" class="tgl-form"><input type="hidden" name="csrf" value="` + csrf + `"><input type="hidden" name="p_name" value="orders"><input type="hidden" name="kernels" value="k1"><input type="hidden" name="from" value="toggle"><input type="hidden" name="back" value="/features?feature=orders&amp;q=ord&amp;tab=activity">`,
+		`name="body" value='{"enabled": false}' aria-pressed="true" aria-label="Turn orders off on k1"></button>`,
+		`aria-label="Turn orders off on k3"`,
+		// The filter keeps the drawer and its tab; the links keep the filter.
+		`<input type="hidden" name="feature" value="orders"><input type="hidden" name="tab" value="activity">`, `name="q" value="ord"`,
+		`sse-connect="/live/features?feature=orders&amp;q=ord&amp;tab=activity"`, `<a class="drawer-close" href="/features?q=ord">`,
+		`<a href="/features?feature=orders&amp;q=ord&amp;tab=activity" aria-current="true">Activity</a>`,
+		`<a class="feature-link mono" href="/features?feature=orders&amp;q=ord&amp;tab=activity" aria-current="true">orders</a>`,
+		`1 of 4 features on 3 kernels`, `No changes yet.`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page %s has no %s", view, want)
+		}
+	}
+	if strings.Contains(page, `only-k1`) {
+		t.Error("the filter ord kept only-k1")
+	}
+	// A viewer sees the state, not the switch, and cannot post it.
+	_, vpage := get(viewer, ts.URL, "/features")
+	if strings.Contains(vpage, `tgl-form`) || strings.Contains(vpage, `class="tgl"`) || !strings.Contains(vpage, `<span class="pill ok">on</span>`) {
+		t.Error("a viewer has a switch in the table")
+	}
+	toggle := url.Values{"p_name": {"orders"}, "kernels": {"k1"}, "from": {"toggle"}, "back": {view}, "body": {`{"enabled": false}`}}
+	if res := post(viewer, ts.URL, "/act/feature-set", withCSRF(toggle, vcsrf)); res.StatusCode != 403 {
+		t.Errorf("a viewer used a switch: %d", res.StatusCode)
+	}
+	if res := post(op, ts.URL, "/act/feature-set", toggle); res.StatusCode != 403 {
+		t.Errorf("a switch without csrf: %d", res.StatusCode)
+	}
+
+	// The operator turns orders off on k1: only k1 hears of it, and the page comes back to the same view.
+	res := post(op, ts.URL, "/act/feature-set", withCSRF(toggle, csrf))
+	if res.StatusCode != 303 || res.Header.Get("Location") != view {
+		t.Fatalf("switch: %d to %q, want 303 to %s", res.StatusCode, res.Header.Get("Location"), view)
+	}
+	if got := ks[0].changes(); len(got) != 1 || got[0] != `otto /admin/features/orders {"enabled": false}` {
+		t.Errorf("k1 got %q", got)
+	}
+	if len(ks[1].changes())+len(ks[2].changes()) != 0 {
+		t.Error("a switch on k1 went to other kernels")
+	}
+	_, page = get(op, ts.URL, view)
+	for _, want := range []string{
+		`Done:</span> orders is off on k1.</p><form method="post" action="/act/feature-set" class="toast-undo"><input type="hidden" name="csrf" value="` + csrf + `"><input type="hidden" name="p_name" value="orders"><input type="hidden" name="kernels" value="k1"><input type="hidden" name="from" value="toggle"><input type="hidden" name="back" value="/features?feature=orders&amp;q=ord&amp;tab=activity"><button type="submit" class="toast-undo-btn" name="body" value="{&#34;enabled&#34;: true}">Undo</button></form>`,
+		// The Activity tab has the change, with who and where.
+		`<b>Turn off orders</b></span><span class="small muted">otto · done on k1</span>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("after the switch the page has no %s", want)
+		}
+	}
+	// The toast shows once.
+	if _, page = get(op, ts.URL, view); strings.Contains(page, `toast-undo`) {
+		t.Error("the toast came again")
+	}
+
+	// The Undo posts the same way and turns it on again.
+	undo := url.Values{"p_name": {"orders"}, "kernels": {"k1"}, "from": {"toggle"}, "back": {view}, "body": {`{"enabled": true}`}}
+	if res := post(op, ts.URL, "/act/feature-set", withCSRF(undo, csrf)); res.StatusCode != 303 {
+		t.Errorf("undo: %d", res.StatusCode)
+	}
+	if got := ks[0].changes(); len(got) != 2 || got[1] != `otto /admin/features/orders {"enabled": true}` {
+		t.Errorf("k1 got %q", got)
+	}
+
+	// k2 refuses: an error toast, no Undo.
+	toggle["kernels"] = []string{"k2"}
+	if res := post(op, ts.URL, "/act/feature-set", withCSRF(toggle, csrf)); res.StatusCode != 303 {
+		t.Errorf("switch on k2: %d", res.StatusCode)
+	}
+	_, page = get(op, ts.URL, view)
+	if !strings.Contains(page, `Not done:</span> orders did not change on k2: the kernel answered 500: could not save.`) || strings.Contains(page, `toast-undo`) {
+		t.Error("the refused switch has no error toast, or has an Undo")
+	}
+
+	// A back that is not a view of the features page goes to /features. A switch sends on or off only.
+	toggle["kernels"], toggle["back"] = []string{"k3"}, []string{"https://evil.example/features"}
+	if res := post(op, ts.URL, "/act/feature-set", withCSRF(toggle, csrf)); res.StatusCode != 303 || res.Header.Get("Location") != "/features" {
+		t.Errorf("a foreign back: %d to %q", res.StatusCode, res.Header.Get("Location"))
+	}
+	toggle["body"] = []string{`{"percent": 0}`}
+	if res := post(op, ts.URL, "/act/feature-set", withCSRF(toggle, csrf)); res.StatusCode != 400 {
+		t.Errorf("a switch with a share: %d", res.StatusCode)
+	}
+	// The share is a whole number from 0 to 100, also from the drawer.
+	for _, bad := range []url.Values{{"body": {`{"percent": 150}`}}, {"body": {`{"percent": 2.5}`}}, {"b_percent": {"-1"}}} {
+		form := url.Values{"p_name": {"orders"}, "kernels": {"k3"}, "from": {"features"}}
+		for k, v := range bad {
+			form[k] = v
+		}
+		if res := post(op, ts.URL, "/act/feature-set", withCSRF(form, csrf)); res.StatusCode != 400 {
+			t.Errorf("share %v: %d, want 400", bad, res.StatusCode)
+		}
+	}
+	if n := len(ks[2].changes()); n != 1 {
+		t.Errorf("k3 got %d changes, want 1 (the switch with the foreign back)", n)
+	}
+
+	// The Activity tab of only-k1 does not list the changes of orders; a change of only-k1 is there.
+	only := url.Values{"p_name": {"only-k1"}, "kernels": {"k1"}, "from": {"toggle"}, "back": {"/features"}, "body": {`{"enabled": true}`}}
+	post(op, ts.URL, "/act/feature-set", withCSRF(only, csrf))
+	_, page = get(op, ts.URL, "/features?feature=only-k1&tab=activity")
+	if d := drawerOf(page); strings.Contains(d, "orders") || !strings.Contains(d, `<b>Turn on only-k1</b>`) {
+		t.Errorf("the activity of only-k1:\n%s", d)
+	}
+	_, page = get(op, ts.URL, "/features?feature=orders&tab=activity")
+	if d := drawerOf(page); strings.Contains(d, "only-k1") || strings.Count(d, `<li>`) != 4 {
+		t.Errorf("the activity of orders has %d lines, want 4:\n%s", strings.Count(d, `<li>`), d)
+	}
+
+	// The Operations tab: these fake kernels send no catalog, so the tab says so.
+	_, page = get(op, ts.URL, "/features?feature=orders&tab=operations")
+	if d := drawerOf(page); !strings.Contains(d, `aria-current="true">Operations</a>`) || !strings.Contains(d, `did not send their catalog`) || strings.Contains(d, `class="panel-form"`) {
+		t.Errorf("the operations tab:\n%s", d)
+	}
+	// A filter that keeps nothing says so.
+	if _, page = get(op, ts.URL, "/features?q=zzz"); !strings.Contains(page, `No feature has “zzz” in its name.`) {
+		t.Error("an empty filter has no empty state")
+	}
+}
+
+// The operations of a feature over the kernels: one line for each operation, its switch over the kernels and
+// the sum of its calls. The count of the table counts an operation once.
+func TestPanelOpsAndCounts(t *testing.T) {
+	cats := map[string][]catalogFeature{
+		"a": {{Name: "shop", Ops: []catalogOp{{Name: "buy", Enabled: true, Access: "public"}, {Name: "list", Enabled: true, Access: "public", PolicyAccess: "user"}}}, {Name: "wallet", Ops: []catalogOp{{Name: "debit"}}}},
+		"b": {{Name: "shop", Ops: []catalogOp{{Name: "buy", Enabled: false, Access: "public"}, {Name: "refund", Enabled: true, Access: "user"}}}},
+	}
+	if c := opCounts(cats); c["shop"] != 3 || c["wallet"] != 1 {
+		t.Errorf("counts %v", c)
+	}
+	ops := panelOps(cats, map[string]map[string]opMetrics{"a": {"shop.buy": {Calls: 5}}, "b": {"shop.buy": {Calls: 2}}}, "shop", []string{"a", "b"})
+	if len(ops) != 3 || ops[0].Op != "buy" || ops[0].On != 1 || ops[0].Of != 2 || ops[0].Calls != 7 || !ops[0].CallsKnown ||
+		ops[1].Op != "list" || ops[1].Access != "user" || !ops[1].ByPolicy || ops[2].Op != "refund" {
+		t.Errorf("ops %+v", ops)
+	}
+	if ops := panelOps(cats, nil, "shop", []string{"a"}); len(ops) != 2 || ops[0].CallsKnown {
+		t.Errorf("ops with no numbers %+v", ops)
+	}
+}
+
+func TestSafeBack(t *testing.T) {
+	for in, want := range map[string]string{
+		"/features?feature=a&tab=operations&q=x": "/features?feature=a&q=x&tab=operations",
+		"/features?feature=a&tab=nope":           "/features?feature=a",
+		"/features?tab=activity":                 "/features",
+		"/features?pick=none&evil=1":             "/features",
+		"https://evil.example/features":          "/features",
+		"//evil.example/features":                "/features",
+		"/users":                                 "/features",
+	} {
+		if got := safeBack(in); got != want {
+			t.Errorf("safeBack(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 
@@ -398,4 +635,39 @@ func withCSRF(v url.Values, csrf string) url.Values {
 		out[k] = x
 	}
 	return out
+}
+
+// With kernels that send their catalog, the table counts the operations of each feature, and the Operations tab of
+// the drawer lists them with their access, state and calls, each a link to its page.
+func TestFeatureDrawerOperations(t *testing.T) {
+	k := newOpsKernel(t, "k1", false)
+	fl := fleet.NewFleet(nil)
+	n, err := fleet.New(fleet.Options{Name: "k1", URL: k.URL, Token: "tok", Insecure: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fl.Add(n)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go fl.Run(ctx)
+	ts, st := testServerWith(t, fl)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && len(n.State().Snap.Features) == 0 {
+		time.Sleep(20 * time.Millisecond)
+	}
+	op, _ := signIn(t, ts, st, "opal", RoleOperator)
+	_, page := get(op, ts.URL, "/features?feature=shop&tab=operations")
+	d := drawerOf(page)
+	for _, want := range []string{
+		`4 operations · applies to k1`, `<td class="muted small nowrap">4 operations</td>`,
+		`<td><a class="mono" href="/operations/shop/buy">buy</a></td><td><span class="pill">public</span></td><td><span class="pill ok">on</span></td>`,
+		`<a class="mono" href="/operations/shop/refund">refund</a></td><td><span class="pill">user</span></td>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the operations tab has no %s:\n%s", want, d)
+		}
+	}
+	if strings.Contains(d, `class="panel-form"`) || strings.Contains(d, `type="checkbox"`) {
+		t.Error("the operations tab has the controls")
+	}
 }

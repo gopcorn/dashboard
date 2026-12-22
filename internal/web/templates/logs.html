@@ -1,0 +1,36 @@
+{{/* The logs: one stream of failed calls and audit entries, newest first (logs.go). logs_body is what the live
+     stream /live/logs draws again: the histogram, the list and its foot. */}}
+{{define "logs_body"}}
+{{if .AuditErr}}<p class="err">The dashboard cannot read its audit log now. The list shows the kernels only.</p>{{end}}
+{{with .Hist}}<div class="log-hist">{{.SVG}}<p class="log-hist-axis muted small"><span>{{.From}}</span><span>{{.To}}</span></p></div>{{end}}
+{{if .Entries}}<div class="scroll tall" tabindex="0" role="region" aria-label="Table of the log entries"><table class="logs-table"><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Level</th><th scope="col">Kernel</th><th scope="col">Message</th><th scope="col">Request</th></tr></thead><tbody>
+{{range .Entries}}<tr{{if eq .Level "error"}} class="log-error"{{end}}><td class="mono nowrap">{{ts .Time}}</td><td><span class="pill {{.LevelClass}}">{{.LevelWord}}</span></td><td class="nowrap">{{if .Kernel}}<a href="/kernels/{{.Kernel}}">{{.Kernel}}</a>{{else if .Kernels}}{{joined .Kernels}}{{else}}<span class="muted">dashboard</span>{{end}}</td><td class="mono log-msg">{{with .Actor}}{{.}} {{end}}{{if .Href}}<a class="op-link" href="{{.Href}}">{{.Subject}}</a>{{else}}<b>{{.Subject}}</b>{{end}}{{if .Status}} <b class="badtext">{{.Status}}</b>{{end}}{{with .Message}} {{.}}{{end}}{{if .HasDuration}} <span class="muted">· {{ms .DurationMs}}</span>{{end}}</td><td class="mono nowrap">{{with .RequestID}}<a class="req-link" href="/logs?q={{.}}" title="Show this call and the calls it made">{{.}}</a>{{else}}–{{end}}</td></tr>
+{{end}}</tbody></table></div>
+<p class="card-foot">{{.Foot}} The list updates live.</p>
+{{else}}<p class="empty">{{.Empty}}{{if .Filtered}} <a href="/logs">Show every entry</a>{{end}}</p>{{end}}
+{{end}}
+
+{{define "content"}}
+<h1>Logs</h1>
+<p class="muted intro">Failed calls and audit entries, newest first. They come from every kernel and from the dashboard. The dashboard keeps the last 200 failed calls and the last 200 audit events of each kernel. The dashboard keeps no bodies and no error text.</p>
+<section class="card filter-card log-filters" aria-label="Filter">
+  <div class="log-levels"><nav class="chips" aria-label="Level">{{range .Levels}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav><span class="muted small">Warn and info need a kernel log feed.</span></div>
+<form method="get" action="/logs" class="filters">
+  {{with .F.Level}}<input type="hidden" name="level" value="{{.}}">{{end}}
+  {{with .F.Source}}<input type="hidden" name="source" value="{{.}}">{{end}}
+  {{with .F.Op}}<input type="hidden" name="op" value="{{.}}">{{end}}
+  <label>Search <input class="log-q" type="search" name="q" value="{{.F.Q}}" autocomplete="off" spellcheck="false" placeholder="Message, operation, request id, actor"></label>
+  <label>Kernel <select name="kernel"><option value="">All kernels</option>{{range .Kernels}}<option{{if eq . $.F.Kernel}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Feature <input name="feature" value="{{.F.Feature}}" autocomplete="off" spellcheck="false" placeholder="Any feature"></label>
+  <label>Time <select name="range">{{range .Ranges}}<option value="{{.Key}}"{{if eq .Key $.F.Range}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+  <button class="btn">Filter</button>
+  {{if .Filtered}}<a class="clear-link" href="/logs">Clear the filter</a>{{end}}
+</form>
+{{with .SourceNote}}<p class="filter-chip">{{.}} <a href="{{$.NoSource}}">Show every source</a></p>{{end}}
+{{with .F.Op}}<p class="filter-chip">Only the operation {{.}}. <a href="{{$.NoOp}}">Show every operation</a></p>{{end}}
+</section>
+<section class="card table-card" aria-labelledby="logs-title">
+  <div class="card-head"><h2 id="logs-title">Entries</h2><span class="live-note muted small">Live</span></div>
+  <div id="live" hx-ext="sse" sse-connect="/live/logs{{with .LiveQuery}}?{{.}}{{end}}" sse-swap="update">{{template "logs_body" .}}</div>
+</section>
+{{end}}

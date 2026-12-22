@@ -1,0 +1,94 @@
+{{/* Settings › Runtime (runtime.go): a card for the log level, the policy and the rate limits of the kernels, each
+     with a typed form, and the danger zone. The page does not refresh itself: a form keeps what you type. */}}
+{{define "content"}}{{$f := .Limits}}{{$many := .Pick.Many}}
+<div class="page-head"><h1>Runtime</h1></div>
+<p class="muted intro">These settings change a running kernel. A change to the log level or the limits lasts until the kernel restarts.</p>
+<div class="rt-grid">
+
+<section class="card" id="log-level" aria-labelledby="ll-title">
+  <div class="card-head"><h2 id="ll-title">Log level</h2><span class="small muted">{{.Pick.Applies}}</span></div>
+{{if .CanOperate}}  <form method="post" action="/settings/runtime/log-level" class="rt-form">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <div class="seg" role="group" aria-labelledby="ll-title">{{range .Levels}}<button type="submit" class="btn{{if eq . $.Level}} current{{end}}" name="level" value="{{.}}">{{.}}{{if eq . $.Level}}<span class="sr-only"> (now)</span>{{end}}</button>{{end}}</div>
+    {{template "kernel_pick" .Pick}}
+  </form>
+{{else}}  <p>{{if .Level}}Now: <span class="pill">{{.Level}}</span>{{else}}<span class="muted">The kernels have different log levels.</span>{{end}}</p>
+{{end}}  <p class="hint">Debug writes much more. Go back to info when you finish.</p>
+{{if $many}}  <ul class="plain-list rt-kernels">{{range .Logs}}<li><span class="kname">{{.Kernel}}</span>{{if .Err}}<span class="small err">{{.Err}}</span>{{else}}<span class="pill">{{.Level}}</span>{{end}}</li>{{end}}</ul>
+{{else}}{{range .Logs}}{{if .Err}}  <div class="note bad" role="status">{{template "icon" "alert"}}<p><b>No log level from {{.Kernel}}.</b> {{.Err}}</p></div>
+{{end}}{{end}}{{end}}</section>
+
+<section class="card" id="policy" aria-labelledby="pol-title">
+  <div class="card-head"><h2 id="pol-title">Policy</h2><span class="small muted">{{.Pick.Applies}}</span></div>
+{{range $pol := .Policies}}{{if .Err}}  <div class="note bad" role="status">{{template "icon" "alert"}}<p><b>No policy from {{.Kernel}}.</b> {{.Err}}</p></div>
+{{else}}{{with .View}}  <dl class="kv facts">{{if $many}}<dt>Kernel</dt><dd class="kname">{{$pol.Kernel}}</dd>{{end}}
+    <dt>File</dt><dd class="mono">{{or .File "none"}}</dd>
+    <dt>Loaded</dt><dd>{{with .LoadedAt}}{{ts .}} UTC{{else}}<span class="muted">never</span>{{end}}</dd>
+    <dt>Checksum</dt><dd class="mono">{{if .SHA}}sha256 {{hash .SHA}}{{else}}–{{end}}</dd>
+  </dl>
+{{if .Rules}}  <details class="raw"><summary>Rules of operations ({{len .Rules}})</summary><div class="scroll"><table>
+    <thead><tr><th scope="col">Operation</th><th scope="col">Access</th><th scope="col">Scopes needed</th></tr></thead>
+    <tbody>{{range .Rules}}<tr><td class="mono">{{.Op}}</td><td>{{with .Access}}<span class="pill">{{.}}</span>{{else}}{{template "none" "not changed"}}{{end}}</td><td>{{template "tags" .Requires}}</td></tr>{{end}}</tbody>
+  </table></div></details>
+{{end}}{{end}}{{end}}{{end}}{{if .CanOperate}}  <form method="post" action="/settings/runtime/policy" class="rt-form">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{template "kernel_pick" .Pick}}
+    <button class="btn">Reload policy</button>
+  </form>
+{{end}}  <p class="hint">The kernel reads its policy file again. A file with an error changes nothing.</p>
+</section>
+
+<section class="card rt-wide" id="limits" aria-labelledby="lim-title">
+  <div class="card-head"><h2 id="lim-title">Rate limits</h2><span class="small muted">{{.Pick.Applies}}</span></div>
+{{range .LimitErrs}}  <div class="note bad" role="status">{{template "icon" "alert"}}<p><b>No limits from {{.Kernel}}.</b> {{.Err}}</p></div>
+{{end}}{{with $f}}{{if $.CanAdmin}}  <form method="post" action="/settings/runtime/limits" class="rt-form limits-form">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="from_kernel" value="{{.From}}">
+{{if .Err}}    <div class="note bad" role="alert">{{template "icon" "alert"}}<p>{{.Err}}</p></div>
+{{end}}{{if .Differ}}    <p class="hint">The fields show the limits of {{.From}}. The other kernels have other limits. The review shows each difference.</p>
+{{end}}    <div class="limit-fields">
+      <label for="lim-timeout">Call timeout<span class="unit-input"><input id="lim-timeout" name="timeout_ms" type="number" min="100" max="300000" step="1" inputmode="numeric" value="{{.TimeoutMs}}" required{{with .E "timeout_ms"}} aria-invalid="true" aria-describedby="timeout_ms-err"{{end}}><span class="unit" aria-hidden="true">ms</span></span>{{with .E "timeout_ms"}}<span class="field-err" id="timeout_ms-err">{{.}}</span>{{else}}<span class="hint">In milliseconds, 100 to 300000.</span>{{end}}</label>
+      <label for="lim-inflight">Concurrent calls<span class="unit-input"><input id="lim-inflight" name="max_in_flight" type="number" min="0" max="1000000" step="1" inputmode="numeric" value="{{.MaxInFlight}}" required{{with .E "max_in_flight"}} aria-invalid="true" aria-describedby="max_in_flight-err"{{end}}><span class="unit" aria-hidden="true">max</span></span>{{with .E "max_in_flight"}}<span class="field-err" id="max_in_flight-err">{{.}}</span>{{else}}<span class="hint">0 means no limit.</span>{{end}}</label>
+      <label for="lim-rate">Rate<span class="unit-input"><input id="lim-rate" name="per_second" type="number" min="0" max="1000000" step="0.001" inputmode="decimal" value="{{.PerSecond}}" required{{with .E "per_second"}} aria-invalid="true" aria-describedby="per_second-err"{{end}}><span class="unit" aria-hidden="true">calls/s</span></span>{{with .E "per_second"}}<span class="field-err" id="per_second-err">{{.}}</span>{{else}}<span class="hint">0 switches the rate limit off.</span>{{end}}</label>
+      <label for="lim-burst">Burst<span class="unit-input"><input id="lim-burst" name="burst" type="number" min="0" max="1000000" step="1" inputmode="numeric" value="{{.Burst}}" required{{with .E "burst"}} aria-invalid="true" aria-describedby="burst-err"{{end}}><span class="unit" aria-hidden="true">calls</span></span>{{with .E "burst"}}<span class="field-err" id="burst-err">{{.}}</span>{{else}}<span class="hint">Calls above the rate, at once.</span>{{end}}</label>
+    </div>
+    <input type="hidden" name="rules" value="{{len .Rules}}">
+    <div class="scroll"><table class="rules-table">
+      <caption class="sr-only">Rate limits of operations</caption>
+      <thead><tr><th scope="col">Operation rule</th><th scope="col" class="num">Calls / s</th><th scope="col" class="num">Burst</th><th scope="col"><span class="sr-only">Remove</span></th></tr></thead>
+      <tbody>
+{{range $i, $r := .Rules}}{{$p := print "rule" $i "_"}}      <tr><td class="mono">{{.Op}}<input type="hidden" name="{{$p}}op" value="{{.Op}}"></td>
+        <td class="num"><input class="num-input" type="number" name="{{$p}}rate" min="0.001" max="1000000" step="0.001" inputmode="decimal" value="{{.Rate}}" aria-label="Calls a second for {{.Op}}"{{with $f.E (print $p "rate")}} aria-invalid="true" aria-describedby="{{$p}}rate-err"{{end}}>{{with $f.E (print $p "rate")}}<span class="field-err" id="{{$p}}rate-err">{{.}}</span>{{end}}</td>
+        <td class="num"><input class="num-input" type="number" name="{{$p}}burst" min="1" max="1000000" step="1" inputmode="numeric" value="{{.Burst}}" aria-label="Burst for {{.Op}}"{{with $f.E (print $p "burst")}} aria-invalid="true" aria-describedby="{{$p}}burst-err"{{end}}>{{with $f.E (print $p "burst")}}<span class="field-err" id="{{$p}}burst-err">{{.}}</span>{{end}}</td>
+        <td class="end"><label class="check"><input type="checkbox" name="{{$p}}remove" value="1"{{if .Remove}} checked{{end}}><span>Remove<span class="sr-only"> the rule of {{.Op}}</span></span></label></td></tr>
+{{else}}      <tr><td colspan="4" class="muted">No operation has a rule of its own.</td></tr>
+{{end}}      <tr class="add-row"><td>{{if .Ops}}<label class="sr-only" for="new-op">Operation of the new rule</label><select id="new-op" name="new_op"{{with .E "new_op"}} aria-invalid="true" aria-describedby="new_op-err"{{end}}><option value="">Add operation rule…</option>{{range .Ops}}<option value="{{.}}"{{if eq . $f.NewOp}} selected{{end}}>{{.}}</option>{{end}}</select>{{else}}<label class="sr-only" for="new-op">Operation of the new rule, as feature.op</label><input id="new-op" name="new_op" value="{{.NewOp}}" placeholder="Add operation rule: feature.op" autocomplete="off" spellcheck="false"{{with .E "new_op"}} aria-invalid="true" aria-describedby="new_op-err"{{end}}>{{end}}{{with .E "new_op"}}<span class="field-err" id="new_op-err">{{.}}</span>{{end}}</td>
+        <td class="num"><input class="num-input" type="number" name="new_rate" min="0.001" max="1000000" step="0.001" inputmode="decimal" value="{{.NewRate}}" aria-label="Calls a second for the new rule"{{with .E "new_rate"}} aria-invalid="true" aria-describedby="new_rate-err"{{end}}>{{with .E "new_rate"}}<span class="field-err" id="new_rate-err">{{.}}</span>{{end}}</td>
+        <td class="num"><input class="num-input" type="number" name="new_burst" min="1" max="1000000" step="1" inputmode="numeric" value="{{.NewBurst}}" aria-label="Burst for the new rule"{{with .E "new_burst"}} aria-invalid="true" aria-describedby="new_burst-err"{{end}}>{{with .E "new_burst"}}<span class="field-err" id="new_burst-err">{{.}}</span>{{end}}</td>
+        <td></td></tr>
+      </tbody>
+    </table></div>
+    {{template "kernel_pick" $.Pick}}
+    <div class="card-foot rt-foot"><p>Review the change before it goes to the kernels. The audit log keeps your name.</p><span class="row"><button type="reset" class="btn">Discard</button><button type="submit" class="btn primary">Review changes</button></span></div>
+  </form>
+{{else}}  <dl class="kv facts">
+    <dt>Call timeout</dt><dd>{{.TimeoutMs}} ms</dd>
+    <dt>Concurrent calls</dt><dd>{{if eq .MaxInFlight "0"}}<span class="muted">no limit</span>{{else}}at most {{.MaxInFlight}}{{end}}</dd>
+    <dt>Rate</dt><dd>{{if eq .PerSecond "0"}}<span class="pill off">off</span>{{else}}{{.PerSecond}} calls a second, bursts of {{.Burst}}{{end}}</dd>
+  </dl>
+{{if .Rules}}  <div class="scroll"><table>
+    <thead><tr><th scope="col">Operation rule</th><th scope="col" class="num">Calls / s</th><th scope="col" class="num">Burst</th></tr></thead>
+    <tbody>{{range .Rules}}<tr><td class="mono">{{.Op}}</td><td class="num">{{.Rate}}</td><td class="num">{{.Burst}}</td></tr>{{end}}</tbody>
+  </table></div>
+{{else}}  <p class="hint">No operation has a rule of its own.</p>
+{{end}}{{if $many}}  <p class="hint">These are the limits of {{.From}}.{{if .Differ}} The other kernels have other limits.{{end}}</p>
+{{end}}  <p class="hint">Only an admin can change the limits.</p>
+{{end}}{{end}}</section>
+
+{{if .Danger}}<section class="card rt-wide" id="danger" aria-labelledby="dz-title">
+  <div class="card-head"><h2 id="dz-title">Danger zone</h2><span class="small muted">You cannot undo these</span></div>
+  <ul class="danger-list">{{range .Danger}}<li><div><b>{{.Title}}</b><p class="small muted">{{.Warn}}</p></div><a class="btn danger-text" href="{{.Href}}">{{.Button}}<span class="sr-only"> {{.Title}}</span></a></li>{{end}}</ul>
+</section>{{end}}
+</div>
+<p class="rt-links small muted"><a href="{{.Docs}}">API reference</a> <span aria-hidden="true">·</span> the admin API of the kernel</p>
+{{end}}
