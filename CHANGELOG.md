@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0](https://github.com/gopcorn/dashboard/compare/v1.0.0...v1.1.0) (2026-12-22)
+
+
+### Features
+
+* redesign the dashboard around five pages ([cd8f106](https://github.com/gopcorn/dashboard/commit/cd8f10630680988d6cdb0c6aa23fe695352de1f0))
+* redesign the dashboard around five pages ([3cc6468](https://github.com/gopcorn/dashboard/commit/3cc646836f08895bfa67149cb920f18255819119))
+
 ## 1.0.0 (2026-12-21)
 
 
