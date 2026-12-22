@@ -176,7 +176,7 @@ func TestFlashOnThePage(t *testing.T) {
 	}
 	body, cookies := show(s.encodeFlash(flash{Kind: "bad", Text: `<script>alert(1)</script> & "x"`}))
 	for _, want := range []string{`<div class="toasts" role="status" aria-live="polite">`, `<div class="toast bad" data-toast role="alert">`,
-		`Not done:</span> &lt;script&gt;alert(1)&lt;/script&gt; &amp; &#34;x&#34;`, `<script src="/static/toast.js" defer></script>`, `data-toast-close aria-label="Close this message" hidden`} {
+		`Not done:</span> &lt;script&gt;alert(1)&lt;/script&gt; &amp; &#34;x&#34;`, `<script src="/static/toast.js?v=`, `data-toast-close aria-label="Close this message" hidden`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page has no %s", want)
 		}

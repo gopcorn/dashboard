@@ -9,11 +9,34 @@ import (
 
 // ---------- theme and density, from two cookies ----------
 
-// prefs reads the theme and density cookies. Only the exact allowed values count; anything else
-// gives "", which means: follow the system (theme), comfortable (density).
+// The themes of the dashboard. The first is the default. The key is the value of the "theme" cookie and of the
+// data-theme attribute on the html element; base.css has one block of tokens for each.
+const defaultTheme = "neumorphic"
+
+type themeChoice struct {
+	Key, Label, Font, Desc string
+}
+
+var themeChoices = []themeChoice{
+	{"neumorphic", "Neumorphic", "Nunito Sans", "Soft, raised surfaces on a cool grey ground."},
+	{"graphite", "Graphite", "IBM Plex Sans", "A dark theme with flat surfaces and a soft blue accent."},
+	{"ink", "Ink", "Inter", "White, black text and thin borders. The most minimal."},
+}
+
+// prefs reads the theme and density cookies. Only the exact allowed values count. A theme that is not allowed gives
+// the default theme; the density gives "" (comfortable). The first version of the dashboard saved "dark" and
+// "light"; they move to graphite and ink, so a person who chose a dark page keeps a dark page.
 func prefs(r *http.Request) (theme, density string) {
-	if c, err := r.Cookie("theme"); err == nil && (c.Value == "light" || c.Value == "dark") {
-		theme = c.Value
+	theme = defaultTheme
+	if c, err := r.Cookie("theme"); err == nil {
+		switch c.Value {
+		case "neumorphic", "graphite", "ink":
+			theme = c.Value
+		case "dark":
+			theme = "graphite"
+		case "light":
+			theme = "ink"
+		}
 	}
 	if c, err := r.Cookie("density"); err == nil && c.Value == "compact" {
 		density = c.Value

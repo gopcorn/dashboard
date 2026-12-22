@@ -1,0 +1,48 @@
+/* motion.css: how the dashboard answers a hand. The timings and easings are tokens in base.css.
+   The rules: only colour, shadow, opacity and transform change (no layout work); feedback takes 300 ms at most;
+   an enter eases out, a leave eases in. With reduced motion, base.css makes every duration 0.01 ms, and the
+   keyframes below are inside a media query that does not match. */
+
+/* Hover, press and focus: the same short answer for every control. */
+button, .btn, .chips a, .chips button, .nav a, .tabs a, .subtabs a, .usermenu summary, .theme-card, .menu-btn,
+input, select, textarea, .search-box, tbody tr td, .drawer-close, details.confirm > summary {
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+
+/* Press: the control goes down a little. In the neumorphic theme the raised shadow turns inward (the other themes set
+   --shadow-inset to none, so they only shrink a little). A disabled control, or one that is busy, does not move. */
+.btn:active:not(:disabled, [aria-disabled="true"], .is-busy), button:not([class]):active:not(:disabled, .is-busy) { transform: translateY(1px) scale(0.98); box-shadow: var(--shadow-inset); }
+.chips a:active, .chips button:active, .theme-card:active { transform: scale(0.97); }
+.tgl:active:not(:disabled) { transform: scale(0.94); }
+button:disabled, .btn:disabled, [aria-disabled="true"].btn { transition: none; }
+
+/* A busy control: a form is on its way (a plain form sets .is-busy in motion.js) or htmx has a request (.htmx-request).
+   A small ring turns after the text. The button keeps its place; a second click does nothing. */
+.is-busy, button.htmx-request, .btn.htmx-request { cursor: progress; pointer-events: none; }
+.is-busy::after, button.htmx-request::after, .btn.htmx-request::after { content: ""; flex: none; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; }
+
+/* A theme change cross-fades (prefs.js starts the view transition). */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--dur-base); animation-timing-function: var(--ease-inout); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .is-busy::after, button.htmx-request::after, .btn.htmx-request::after { animation: spin 700ms linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* The ring of the keyboard focus fades in and settles; it never fades out, so the focus is never lost. */
+  :focus-visible { animation: ring-in var(--dur-fast) var(--ease-out); }
+  @keyframes ring-in { from { outline-color: transparent; outline-offset: 5px; } }
+
+  /* Menus and panels: a short fade and slide in. The palette and the toast have their own entrance in components.css. */
+  .usermenu[open] .usermenu-panel { animation: pop-in var(--dur-fast) var(--ease-out); transform-origin: bottom left; }
+  @keyframes pop-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+  /* A toast leaves faster than it came (toast.js adds the class). */
+  .toast.leaving { animation: toast-out var(--dur-fast) var(--ease-in) forwards; }
+  @keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+
+  /* Live data: a value that changed in the stream shows a short tint (motion.js adds the class). Colour only: nothing
+     moves and nothing changes size, so a busy fleet stays calm. */
+  .flash { animation: flash 700ms var(--ease-out); border-radius: 4px; }
+  @keyframes flash { from { background-color: var(--accent-soft); } to { background-color: transparent; } }
+}

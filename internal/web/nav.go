@@ -31,6 +31,7 @@ var navSections = []navSection{
 	}},
 	{Key: "settings", Label: "Settings", Href: "/settings", Icon: "settings", Tabs: []navTab{
 		{Label: "Runtime", Links: []navLink{{"Runtime", "/settings/runtime", RoleViewer}}},
+		{Label: "Appearance", Links: []navLink{{"Appearance", "/settings/appearance", RoleViewer}}},
 		{Label: "Access", Links: []navLink{
 			{"Tokens", "/data/tokens", RoleViewer},
 			{"API keys", "/data/keys", RoleViewer},

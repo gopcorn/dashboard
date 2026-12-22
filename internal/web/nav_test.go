@@ -140,7 +140,7 @@ func TestNavCurrentSection(t *testing.T) {
 	if v := buildNav("/data/keys", RoleViewer); v.Sub == nil || v.SubName != "Access" || !v.Sub[1].Current {
 		t.Errorf("keys: %+v", v)
 	}
-	if v := buildNav("/settings/runtime", RoleViewer); v.Sub != nil || len(v.Tabs) != 4 || !v.Tabs[0].Current || v.Tabs[0].Label != "Runtime" {
+	if v := buildNav("/settings/runtime", RoleViewer); v.Sub != nil || len(v.Tabs) != 5 || !v.Tabs[0].Current || v.Tabs[0].Label != "Runtime" {
 		t.Errorf("runtime: %+v", v)
 	}
 }
@@ -185,7 +185,7 @@ func TestNavRedirectsAndPages(t *testing.T) {
 	for _, want := range []string{
 		`<a href="/operations" aria-current="page">`, `<nav class="tabs" aria-label="Operations">`,
 		`<a href="/data/calls" aria-current="page">Calls</a>`, `<span>Operations</span><span aria-hidden="true">›</span>`,
-		`<details class="usermenu">`, `data-pref="density"`,
+		`<details class="usermenu">`, `data-pref="density"`, `<a href="/settings/appearance">Appearance</a>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("/data/calls has no %s", want)

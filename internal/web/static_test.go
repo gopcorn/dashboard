@@ -46,12 +46,18 @@ func TestContentSecurityPolicy(t *testing.T) {
 func TestStylesheetsAndFontsAreServed(t *testing.T) {
 	h := bareServer(t)
 	for path, ctype := range map[string]string{
-		"/static/base.css":                               "text/css",
-		"/static/shell.css":                              "text/css",
-		"/static/components.css":                         "text/css",
-		"/static/fonts/atkinson-hyperlegible-next.woff2": "font/woff2",
-		"/static/fonts/atkinson-hyperlegible-mono.woff2": "font/woff2",
-		"/static/fonts/OFL.txt":                          "text/plain",
+		"/static/base.css":                      "text/css",
+		"/static/shell.css":                     "text/css",
+		"/static/components.css":                "text/css",
+		"/static/fonts/nunito-sans.woff2":       "font/woff2",
+		"/static/fonts/ibm-plex-sans.woff2":     "font/woff2",
+		"/static/fonts/inter.woff2":             "font/woff2",
+		"/static/fonts/jetbrains-mono.woff2":    "font/woff2",
+		"/static/fonts/dm-mono-400.woff2":       "font/woff2",
+		"/static/fonts/dm-mono-500.woff2":       "font/woff2",
+		"/static/fonts/ibm-plex-mono-400.woff2": "font/woff2",
+		"/static/fonts/ibm-plex-mono-500.woff2": "font/woff2",
+		"/static/fonts/OFL.txt":                 "text/plain",
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
@@ -60,7 +66,7 @@ func TestStylesheetsAndFontsAreServed(t *testing.T) {
 		}
 	}
 	css, _ := fs.ReadFile(staticFS, "static/base.css")
-	for _, f := range []string{"/static/fonts/atkinson-hyperlegible-next.woff2", "/static/fonts/atkinson-hyperlegible-mono.woff2"} {
+	for _, f := range []string{"/static/fonts/nunito-sans.woff2", "/static/fonts/ibm-plex-sans.woff2", "/static/fonts/inter.woff2", "/static/fonts/jetbrains-mono.woff2", "/static/fonts/dm-mono-400.woff2", "/static/fonts/dm-mono-500.woff2", "/static/fonts/ibm-plex-mono-400.woff2", "/static/fonts/ibm-plex-mono-500.woff2"} {
 		if !strings.Contains(string(css), f) {
 			t.Errorf("base.css does not use %s", f)
 		}
@@ -71,7 +77,7 @@ func TestStylesheetsAndFontsAreServed(t *testing.T) {
 // loaded with defer, and use no eval, no inline HTML and no dialog boxes of the browser.
 func TestScriptsAreFilesWithNoEval(t *testing.T) {
 	h := bareServer(t)
-	for _, name := range []string{"palette.js", "toast.js", "prefs.js", "live.js", "keys.js"} {
+	for _, name := range []string{"palette.js", "toast.js", "prefs.js", "live.js", "keys.js", "motion.js"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", "/static/"+name, nil))
 		if rec.Code != 200 || !strings.Contains(rec.Header().Get("Content-Type"), "javascript") || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
@@ -85,7 +91,7 @@ func TestScriptsAreFilesWithNoEval(t *testing.T) {
 		}
 	}
 	b, _ := fs.ReadFile(templateFS, "templates/_layout.html")
-	for _, want := range []string{`<script src="/static/toast.js" defer></script>`, `<script src="/static/palette.js" defer></script>`, `<script src="/static/live.js" defer></script>`, `<script src="/static/keys.js" defer></script>`} {
+	for _, want := range []string{`<script src="{{asset "toast.js"}}" defer></script>`, `<script src="{{asset "palette.js"}}" defer></script>`, `<script src="{{asset "live.js"}}" defer></script>`, `<script src="{{asset "keys.js"}}" defer></script>`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("the layout does not load %s", want)
 		}
@@ -440,16 +446,21 @@ func contrast(a, b string) float64 {
 	return (la + 0.05) / (lb + 0.05)
 }
 
-// The text and the grounds that the pages use together keep 4.5:1 in the light and the dark theme; the switch,
-// the field edges and the focus ring keep 3:1. The compact density changes only the spacing, never a colour.
+// The text and the grounds that the pages use together keep 4.5:1 in every theme; the switch, the field edges and
+// the focus ring keep 3:1. The compact density changes only the spacing, never a colour.
 func TestThemeContrast(t *testing.T) {
 	css := mustRead(t, "static/base.css")
-	light := themeTokens(t, css, ":root")
-	dark := themeTokens(t, css, `:root[data-theme="dark"]`)
-	system := themeTokens(t, css, `:root:not([data-theme="light"])`)
-	for k, v := range dark {
-		if system[k] != v {
-			t.Errorf("the dark theme of the system has --%s %s, data-theme=dark has %s", k, system[k], v)
+	themes := map[string]map[string]string{
+		"neumorphic": themeTokens(t, css, ":root"),
+		"graphite":   themeTokens(t, css, `:root[data-theme="graphite"]`),
+		"ink":        themeTokens(t, css, `:root[data-theme="ink"]`),
+	}
+	// Every theme sets the same tokens, so a component never meets a missing one.
+	for name, th := range themes {
+		for k := range themes["neumorphic"] {
+			if th[k] == "" {
+				t.Errorf("%s has no --%s", name, k)
+			}
 		}
 	}
 	text := [][2]string{
@@ -471,7 +482,7 @@ func TestThemeContrast(t *testing.T) {
 		{"switch-off", "accent-soft"}, {"switch-on", "accent-soft"}, // the switches in a selected row
 		{"accent", "accent-soft"}, // the focus ring in a selected row, and the ring of a plain pill in a selected row
 	}
-	for name, th := range map[string]map[string]string{"light": light, "dark": dark} {
+	for name, th := range themes {
 		for _, list := range []struct {
 			pairs [][2]string
 			min   float64

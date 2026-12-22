@@ -1,7 +1,7 @@
 /* components.css: cards, tiles, tables, pills, banners, forms, buttons, switches, charts. */
 
 /* Cards */
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; min-width: 0; overflow-x: auto; display: flex; flex-direction: column; gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--edge); box-shadow: var(--shadow-card); border-radius: var(--radius); padding: 20px; min-width: 0; overflow-x: auto; display: flex; flex-direction: column; gap: 12px; }
 .card > h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 .card > h2 .small { font-weight: 500; }
 .card form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
@@ -22,7 +22,7 @@
 
 /* Tiles: a label, a value, an optional line under it. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; margin: 0; }
-.tile { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tile { background: var(--surface); border: 1px solid var(--edge); box-shadow: var(--shadow-card); border-radius: var(--radius); padding: 16px 20px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .tile .label { font-size: 14px; color: var(--muted); }
 .tile .value { font-size: 28px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .tile .sub { font-size: 13px; color: var(--muted); }
@@ -39,16 +39,16 @@
 
 /* Tables. A table sits in .scroll, which gives the frame and scrolls sideways when it is too wide. */
 /* position: relative keeps the text for screen readers (.sr-only, absolute) in the frame, so it never widens the page. */
-.scroll { position: relative; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
-.card .scroll { border: 0; border-radius: 0; background: none; margin: 0 -20px; }
+.scroll { position: relative; overflow-x: auto; background: var(--surface); border: 1px solid var(--edge); box-shadow: var(--shadow-card); border-radius: var(--radius); }
+.card .scroll { border: 0; border-radius: 0; background: none; box-shadow: none; margin: 0 -20px; }
 /* A wide table: the box takes the keyboard focus (tabindex="0"), so the arrow keys scroll it. A soft shade at an edge
    shows that more columns are behind it. The cover stays with the content, the shade stays with the box. */
 .scroll.hscroll, .card .scroll.hscroll {
   background:
     linear-gradient(to right, var(--surface) 30%, transparent) left center / 32px 100% no-repeat local,
     linear-gradient(to left, var(--surface) 30%, transparent) right center / 32px 100% no-repeat local,
-    linear-gradient(to right, rgba(0, 0, 0, 0.12), transparent) left center / 12px 100% no-repeat scroll,
-    linear-gradient(to left, rgba(0, 0, 0, 0.12), transparent) right center / 12px 100% no-repeat scroll,
+    linear-gradient(to right, var(--shade), transparent) left center / 12px 100% no-repeat scroll,
+    linear-gradient(to left, var(--shade), transparent) right center / 12px 100% no-repeat scroll,
     var(--surface);
 }
 .scroll[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -61,7 +61,7 @@ thead + tbody tr:first-child td { border-top-color: var(--line); }
 th:first-child, td:first-child { padding-left: 20px; }
 th:last-child, td:last-child { padding-right: 20px; }
 td.num, th.num, .table .num { text-align: right; }
-tbody tr:hover td { background: color-mix(in srgb, var(--bg) 60%, transparent); }
+tbody tr:hover td { background: var(--hover); }
 td.muted { color: var(--muted); }
 td code { white-space: nowrap; overflow-wrap: normal; }
 td.small code { white-space: normal; overflow-wrap: anywhere; }
@@ -206,12 +206,12 @@ tr.selected .pill:not(.ok, .warn, .bad, .off, .s, .a, .c) { background: var(--su
 /* The switch of a feature: a button that looks like a switch. aria-pressed says the state; the knob moves with it,
    so the state does not rest on the colour alone. "mixed": the kernels differ. */
 .tgl-form, .card td form.tgl-form { display: inline-flex; margin: 0; }
-.tgl, button.tgl { flex: none; position: relative; width: 44px; height: 26px; min-height: 0; padding: 0; border: 0; border-radius: 999px; background: var(--switch-off); cursor: pointer; transition: background 0.15s; }
-.tgl::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--knob); box-shadow: 0 1px 2px var(--shadow); transition: left 0.15s; }
+.tgl, button.tgl { flex: none; position: relative; width: 44px; height: 26px; min-height: 0; padding: 0; border: 0; border-radius: 999px; background: var(--switch-off); cursor: pointer; transition: background-color var(--dur-base) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
+.tgl::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--knob); box-shadow: 0 1px 2px var(--shadow); transition: transform var(--dur-base) var(--ease-out); }
 .tgl[aria-pressed="true"] { background: var(--switch-on); }
-.tgl[aria-pressed="true"]::after { left: 21px; }
+.tgl[aria-pressed="true"]::after { transform: translateX(18px); }
 .tgl[aria-pressed="mixed"] { background: var(--warn-bar); }
-.tgl[aria-pressed="mixed"]::after { left: 12px; }
+.tgl[aria-pressed="mixed"]::after { transform: translateX(9px); }
 .tgl:hover { box-shadow: 0 0 0 3px var(--accent-soft); }
 .nowrap { white-space: nowrap; }
 .filter-form { margin: 0 0 16px; }
@@ -223,7 +223,7 @@ tr.selected .pill:not(.ok, .warn, .bad, .off, .s, .a, .c) { background: var(--su
 .panel-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .panel-title h2 { overflow-wrap: anywhere; }
 .drawer-close { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin: -8px -10px 0 0; border-radius: var(--radius-sm); color: var(--muted); }
-.drawer-close:hover { background: var(--bg); color: var(--ink); }
+.drawer-close:hover { background: var(--hover); color: var(--ink); }
 .drawer-tabs { flex: none; display: flex; gap: 4px; padding: 0 20px; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: thin; }
 .drawer-tabs a { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 0 8px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--text-2); font-size: 15px; font-weight: 600; white-space: nowrap; }
 .drawer-tabs a:hover { color: var(--ink); text-decoration: none; }
@@ -277,7 +277,7 @@ fieldset.panel-sec > legend { float: left; width: 100%; padding: 0; color: var(-
 details.confirm > summary { list-style: none; }
 details.confirm > summary::-webkit-details-marker { display: none; }
 details.confirm[open] { flex: 1 1 100%; }
-details.confirm[open] > summary { background: var(--bg); }
+details.confirm[open] > summary { background: var(--hover); }
 .confirm-box { margin-top: 10px; padding: 12px 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; border: 1px solid var(--bad-bg); border-left: 4px solid var(--bad); border-radius: var(--radius-sm); background: var(--bad-bg); font-size: 14px; }
 @media (max-width: 1199px) {
   .features-layout.with-panel { grid-template-columns: minmax(0, 1fr); }
@@ -419,7 +419,7 @@ dl.facts dd.mono { display: block; }
 details.howto { font-size: 13px; color: var(--muted); }
 details.howto > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; list-style: none; font-size: 13px; font-weight: 600; color: var(--muted); }
 details.howto > summary::-webkit-details-marker { display: none; }
-details.howto > summary::before { content: ""; width: 0; height: 0; border-style: solid; border-width: 4px 0 4px 6px; border-color: transparent transparent transparent currentColor; transition: transform 0.15s; }
+details.howto > summary::before { content: ""; width: 0; height: 0; border-style: solid; border-width: 4px 0 4px 6px; border-color: transparent transparent transparent currentColor; transition: transform var(--dur-base) var(--ease-out); }
 details.howto[open] > summary::before { transform: rotate(90deg); }
 details.howto > summary:hover { color: var(--ink); }
 details.howto[open] > summary { margin-bottom: 4px; }
@@ -482,13 +482,13 @@ p.err:empty { display: none; }
 /* Forms. A hint is the help text under or near a field. */
 .hint { font-size: 14px; color: var(--muted); }
 label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; font-weight: 600; color: var(--ink); }
-input, select, textarea { font: inherit; font-size: 15px; font-weight: 400; color: var(--ink); background: var(--surface); border: 1px solid var(--field); border-radius: var(--radius-sm); min-height: 40px; padding: 7px 12px; max-width: 100%; }
+input, select, textarea { font: inherit; font-size: 15px; font-weight: 400; color: var(--ink); background: var(--surface); border: 1px solid var(--field); border-radius: var(--radius-sm); box-shadow: var(--shadow-inset); min-height: 40px; padding: 7px 12px; max-width: 100%; }
 .card form label:has(textarea) { align-self: stretch; }
 textarea { width: 100%; max-width: 720px; line-height: 1.4; font-family: var(--mono); font-size: 14px; }
 select { padding-right: 32px; }
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
-input[type="checkbox"], input[type="radio"] { min-height: 0; width: 18px; height: 18px; padding: 0; margin: 0; accent-color: var(--accent); }
+input[type="checkbox"], input[type="radio"] { box-shadow: none; min-height: 0; width: 18px; height: 18px; padding: 0; margin: 0; accent-color: var(--accent); }
 label.check { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; margin: 4px 16px 4px 0; font-weight: 500; min-height: 32px; }
 fieldset { border: 1px solid var(--line); border-radius: var(--radius-sm); margin: 0; padding: 8px 16px 10px; min-width: 0; align-self: stretch; }
 legend { padding: 0 6px; color: var(--muted); font-size: 14px; font-weight: 600; }
@@ -499,20 +499,22 @@ form.inline label.check { margin: 0 4px; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; }
 
 /* Buttons. A plain button (or .btn) is the quiet kind; .primary, .danger and .ghost change it. .link looks like a link. */
-button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; font-size: 15px; font-weight: 600; min-height: 40px; padding: 0 16px; border-radius: var(--radius-sm); border: 1px solid var(--control); background: var(--surface); color: var(--ink); cursor: pointer; text-decoration: none; white-space: nowrap; }
-button:hover, .btn:hover { background: var(--bg); color: var(--ink); text-decoration: none; }
+button, .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; font-size: 15px; font-weight: 600; min-height: 40px; padding: 0 16px; border-radius: var(--radius-sm); border: 1px solid var(--btn-edge); background: var(--surface); color: var(--ink); cursor: pointer; text-decoration: none; white-space: nowrap; }
+/* A raised button (neumorphic only: the other themes set --shadow-btn to none). Only the plain kinds: not a link, a chip or a switch. */
+.btn, button:not([class]) { box-shadow: var(--shadow-btn); }
+button:hover, .btn:hover { background: var(--hover); color: var(--ink); text-decoration: none; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { background: var(--accent-ink); border-color: var(--accent-ink); color: var(--on-accent); }
 .btn.danger { background: var(--bad); border-color: var(--bad); color: var(--on-accent); }
 .btn.danger:hover { filter: brightness(0.92); background: var(--bad); color: var(--on-accent); }
-.btn.ghost { border-color: transparent; background: none; }
+.btn.ghost { border-color: transparent; background: none; box-shadow: none; }
 .btn.full { width: 100%; }
 .btn .icon { margin-left: -2px; }
 /* The line "or" between the two ways to sign in. It goes away when the passkey button is hidden. */
 .or { display: flex; align-items: center; gap: 12px; margin: -4px 0; color: var(--muted); font-size: 13px; }
 .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 .or:has(+ [hidden]) { display: none; }
-button:disabled, .btn:disabled, [aria-disabled="true"].btn { color: var(--faint); background: var(--bg); border-color: var(--line); cursor: not-allowed; filter: none; }
+button:disabled, .btn:disabled, [aria-disabled="true"].btn { color: var(--faint); background: var(--bg); border-color: var(--line); box-shadow: none; cursor: not-allowed; filter: none; }
 button.link { min-height: 0; padding: 2px 4px; border: 0; background: none; color: var(--accent); font-weight: 600; font-size: inherit; }
 button.link:hover { background: none; color: var(--accent-ink); text-decoration: underline; }
 td button.link { font-size: 14px; }
@@ -524,16 +526,16 @@ td button.link { min-height: 40px; }
 
 /* Switch: a real checkbox with a visible label. */
 .switch { display: inline-flex; flex-direction: row; align-items: center; gap: 10px; font-weight: 500; cursor: pointer; }
-.switch input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 0; border: 0; border-radius: 999px; background: var(--switch-off); cursor: pointer; transition: background 0.15s; }
-.switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--knob); box-shadow: 0 1px 2px var(--shadow); transition: left 0.15s; }
+.switch input { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 44px; height: 26px; margin: 0; border: 0; border-radius: 999px; background: var(--switch-off); cursor: pointer; transition: background-color var(--dur-base) var(--ease-out); }
+.switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--knob); box-shadow: 0 1px 2px var(--shadow); transition: transform var(--dur-base) var(--ease-out); }
 .switch input:checked { background: var(--switch-on); }
-.switch input:checked::after { left: 21px; }
+.switch input:checked::after { transform: translateX(18px); }
 .switch input:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* Range chips */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips a, .chips button { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--control); background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 600; }
-.chips a:hover, .chips button:hover { background: var(--bg); text-decoration: none; }
+.chips a:hover, .chips button:hover { background: var(--hover); text-decoration: none; }
 .chips [aria-current="true"], .chips [aria-pressed="true"], .chips [aria-current="true"]:hover, .chips [aria-pressed="true"]:hover { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 
 /* Toasts: the message of the last change (flash.go, toast.js). An icon and a word say the state, not the colour alone. */
@@ -553,14 +555,14 @@ td button.link { min-height: 40px; }
 .toast-close:hover { background: color-mix(in srgb, currentColor 16%, transparent); color: inherit; }
 .toast :focus-visible { outline-color: currentColor; }
 @media (prefers-reduced-motion: no-preference) {
-  .toast { animation: toast-in 0.2s ease-out; }
+  .toast { animation: toast-in var(--dur-base) var(--ease-out); }
   @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 }
 
 /* The command palette (palette.js): a modal dialog with a field, a list of results and a line of keys. */
 .palette { width: min(640px, calc(100% - 32px)); max-height: min(560px, calc(100vh - 96px)); margin: 12vh auto auto; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); box-shadow: 0 16px 48px var(--shadow); overflow: hidden; }
 .palette[open] { display: flex; flex-direction: column; }
-.palette::backdrop { background: rgba(14, 17, 23, 0.45); }
+.palette::backdrop { background: var(--backdrop); }
 .palette-field { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 16px; border-bottom: 1px solid var(--line); color: var(--muted); }
 .palette-field input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; font-size: 17px; }
 .palette-field input:focus-visible { outline: none; }
@@ -582,7 +584,7 @@ td button.link { min-height: 40px; }
   .palette-foot > span { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .palette[open] { animation: palette-in 0.12s ease-out; }
+  .palette[open] { animation: palette-in var(--dur-fast) var(--ease-out); }
   @keyframes palette-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 }
 
@@ -783,3 +785,29 @@ figcaption b { font-size: 15px; }
   .banner, .note, .result-card, .alert-card, p.err, .confirm-box { border-color: CanvasText; }
   p.err::before { forced-color-adjust: none; background: CanvasText; color: Canvas; }
 }
+
+/* Appearance: the three theme choices. Each preview is drawn in the tokens of its own theme (base.css), so it is
+   a true picture of the theme. The chosen card has a thick ring and the word "Selected", not only a colour. */
+.theme-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 20px; }
+button.theme-card { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 6px; height: auto; padding: 12px; text-align: left; white-space: normal; font-weight: 500; border: 1px solid var(--field); background: var(--surface); box-shadow: var(--shadow-btn); }
+button.theme-card:hover { background: var(--surface); }
+button.theme-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
+.theme-name { font-weight: 700; font-size: 16px; }
+.theme-state { display: none; color: var(--accent-ink); font-weight: 600; }
+.theme-card[aria-pressed="true"] .theme-state { display: inline; }
+.tp { display: flex; min-height: 112px; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg); color: var(--ink); font-family: var(--sans); border: 1px solid var(--line); }
+.tp-rail { flex: none; width: 34%; display: flex; flex-direction: column; gap: 8px; padding: 12px 10px; background: var(--surface); border-right: 1px solid var(--edge); box-shadow: var(--shadow-rail); }
+.tp-dot { width: 14px; height: 14px; border-radius: 4px; background: var(--accent); }
+.tp-nav { height: 8px; border-radius: 4px; background: var(--accent-soft); }
+.tp-nav.short { width: 60%; background: var(--line); }
+.tp-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.tp-title { font-size: 18px; font-weight: 700; line-height: 1; }
+.tp-card { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--edge); box-shadow: var(--shadow-card); }
+.tp-line { height: 6px; border-radius: 3px; background: var(--muted); }
+.tp-line.short { width: 55%; background: var(--line); }
+.tp-btn { width: 44px; height: 14px; border-radius: 7px; background: var(--accent); }
+
+/* Ink has a black accent, so a link has the colour of the text. The underline is what shows that it is a link.
+   The tabs, chips and the section list are marked by their own shape, so they keep none. */
+:root[data-theme="ink"] main a:not(.btn, .tabs a, .subtabs a, .chips a, [aria-current]) { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+:root[data-theme="ink"] main a:not(.btn, .tabs a, .subtabs a, .chips a, [aria-current]):hover { text-decoration-thickness: 2px; }

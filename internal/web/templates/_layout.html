@@ -1,21 +1,23 @@
 {{define "layout"}}<!DOCTYPE html>
-<html lang="en"{{with .Theme}} data-theme="{{.}}"{{end}}{{with .Density}} data-density="{{.}}"{{end}}>
+<html lang="en" data-theme="{{.Theme}}"{{with .Density}} data-density="{{.}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"selfRequestsOnly":true}'>
 <title>{{.Title}} · Dashboard</title>
-<link rel="stylesheet" href="/static/base.css">
-<link rel="stylesheet" href="/static/shell.css">
-<link rel="stylesheet" href="/static/components.css">
-<script src="/static/htmx.min.js"></script>
-<script src="/static/htmx-sse.js"></script>
-<script src="/static/passkey.js" defer></script>
-<script src="/static/prefs.js" defer></script>
-<script src="/static/toast.js" defer></script>
-{{if and .User (not .User.MustChange)}}<script src="/static/palette.js" defer></script>
-<script src="/static/live.js" defer></script>
-<script src="/static/keys.js" defer></script>{{end}}
+<link rel="stylesheet" href="{{asset "base.css"}}">
+<link rel="stylesheet" href="{{asset "shell.css"}}">
+<link rel="stylesheet" href="{{asset "components.css"}}">
+<link rel="stylesheet" href="{{asset "motion.css"}}">
+<script src="{{asset "htmx.min.js"}}"></script>
+<script src="{{asset "htmx-sse.js"}}"></script>
+<script src="{{asset "passkey.js"}}" defer></script>
+<script src="{{asset "prefs.js"}}" defer></script>
+<script src="{{asset "toast.js"}}" defer></script>
+<script src="{{asset "motion.js"}}" defer></script>
+{{if and .User (not .User.MustChange)}}<script src="{{asset "palette.js"}}" defer></script>
+<script src="{{asset "live.js"}}" defer></script>
+<script src="{{asset "keys.js"}}" defer></script>{{end}}
 </head>
 <body {{if .CSRF}}data-csrf="{{.CSRF}}" hx-headers='{"X-CSRF": "{{.CSRF}}"}'{{end}}>
 <a class="skip" href="#main">Skip to the main content</a>
@@ -37,13 +39,6 @@
     <details class="usermenu">
       <summary><span class="sr-only">Your account: </span><span class="name">{{.User.Username}}</span> <span class="pill">{{.User.Role}}</span>{{template "icon" "more"}}</summary>
       <div class="usermenu-panel">
-        <div class="pref" role="group" aria-labelledby="pref-theme"><span class="pref-label" id="pref-theme">Theme</span>
-          <div class="chips">
-            <button type="button" data-pref="theme" data-value="" aria-pressed="{{if not .Theme}}true{{else}}false{{end}}">System</button>
-            <button type="button" data-pref="theme" data-value="light" aria-pressed="{{if eq .Theme "light"}}true{{else}}false{{end}}">Light</button>
-            <button type="button" data-pref="theme" data-value="dark" aria-pressed="{{if eq .Theme "dark"}}true{{else}}false{{end}}">Dark</button>
-          </div>
-        </div>
         <div class="pref" role="group" aria-labelledby="pref-density"><span class="pref-label" id="pref-density">Density</span>
           <div class="chips">
             <button type="button" data-pref="density" data-value="" aria-pressed="{{if not .Density}}true{{else}}false{{end}}">Comfortable</button>
@@ -51,6 +46,7 @@
           </div>
         </div>
         <div class="usermenu-links">
+          <a href="/settings/appearance"{{if eq .Path "/settings/appearance"}} aria-current="page"{{end}}>Appearance</a>
           <a href="/account"{{if eq .Path "/account"}} aria-current="page"{{end}}>Account</a>
           <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="link">Sign out</button></form>
         </div>

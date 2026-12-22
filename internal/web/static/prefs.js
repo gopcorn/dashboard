@@ -1,14 +1,14 @@
-// Theme and density. A button in the rail sets a cookie and changes the page at once.
+// Theme and density. A button (the theme cards of Settings > Appearance, the density chips in the rail) sets a cookie and changes the page at once.
 // The server reads the same cookies, so the next page has the choice before it is drawn.
 // Also the menu button of small screens (at the end).
 (function () {
   "use strict";
-  var allowed = { theme: ["", "light", "dark"], density: ["", "compact"] };
+  var allowed = { theme: ["neumorphic", "graphite", "ink"], density: ["", "compact"] };
   var root = document.documentElement;
 
   function save(name, value) {
     var tail = "; Path=/; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
-    // No value means the default (follow the system, comfortable): remove the cookie.
+    // No value means the default (comfortable density): remove the cookie. A theme is always saved by name.
     document.cookie = value ? name + "=" + value + "; Max-Age=31536000" + tail : name + "=; Max-Age=0" + tail;
   }
 
@@ -27,7 +27,12 @@
     var name = b.getAttribute("data-pref"), value = b.getAttribute("data-value") || "";
     if (!Object.prototype.hasOwnProperty.call(allowed, name) || allowed[name].indexOf(value) < 0) return;
     save(name, value);
-    show(name, value);
+    // A theme change cross-fades (the View Transition API). With no support, or with reduced motion, it is instant.
+    if (name === "theme" && document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.startViewTransition(function () { show(name, value); });
+    } else {
+      show(name, value);
+    }
   });
 
   // The menu on small screens. With no script it is a checkbox with the label "Menu" (CSS opens the drawer).

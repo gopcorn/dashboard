@@ -145,6 +145,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /settings", s.page(RoleViewer, true, sectionRedirect("settings"))) // the first page of the section
 	m.HandleFunc("POST /act/{id}", s.page(RoleOperator, true, s.act))                    // the switches of the features and operations pages
 	m.HandleFunc("GET /settings/runtime", s.page(RoleViewer, true, s.runtimePage))
+	m.HandleFunc("GET /settings/appearance", s.page(RoleViewer, true, s.appearancePage))
 	m.HandleFunc("POST /settings/runtime/log-level", s.page(RoleOperator, true, s.logLevelSet))
 	m.HandleFunc("POST /settings/runtime/policy", s.page(RoleOperator, true, s.policyReload))
 	m.HandleFunc("POST /settings/runtime/limits", s.page(RoleAdmin, true, s.limitsReview))

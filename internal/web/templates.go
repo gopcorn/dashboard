@@ -1,6 +1,8 @@
 package web
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -40,9 +42,10 @@ func parseTemplates() (map[string]*template.Template, error) {
 }
 
 var funcs = template.FuncMap{
-	"rate": fmtRate,
-	"nbsp": func(s string) string { return strings.NewReplacer(" ms", "\u00a0ms", " s", "\u00a0s").Replace(s) }, // a number stays with its unit
-	"num":  fmtInt,
+	"asset": assetURL,
+	"rate":  fmtRate,
+	"nbsp":  func(s string) string { return strings.NewReplacer(" ms", "\u00a0ms", " s", "\u00a0s").Replace(s) }, // a number stays with its unit
+	"num":   fmtInt,
 	"ago": func(t time.Time) string {
 		if t.IsZero() {
 			return "never"
@@ -167,3 +170,22 @@ func trend(vals []float64, label, class string) template.HTML {
 		`<polygon class="area" points="0,%d %s %d,%d"/><polyline fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" points="%s"/></svg>`,
 		template.HTMLEscapeString(cls), w, h, template.HTMLEscapeString(label), hi, h, line, w, h, line))
 }
+
+// assetVersion is a short hash of every file under static/. The layout adds it to the address of each stylesheet and
+// script (?v=...), so a new release is never drawn with the files of the old one that a browser keeps for an hour.
+var assetVersion = func() string {
+	h := sha256.New()
+	_ = fs.WalkDir(staticFS, "static", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		b, _ := fs.ReadFile(staticFS, p)
+		h.Write([]byte(p))
+		h.Write(b)
+		return nil
+	})
+	return hex.EncodeToString(h.Sum(nil))[:10]
+}()
+
+// assetURL is the template function asset: "/static/name?v=hash".
+func assetURL(name string) string { return "/static/" + name + "?v=" + assetVersion }

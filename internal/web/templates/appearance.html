@@ -1,0 +1,20 @@
+{{/* Settings › Appearance (appearance.go): the choice of the theme. Each choice is a button with a small preview that
+     is drawn in the tokens of that theme (data-theme-preview in base.css). prefs.js saves the choice in a cookie. */}}
+{{define "content"}}
+<div class="page-head"><h1>Appearance</h1></div>
+<p class="muted intro">Choose how the dashboard looks. The choice is saved in this browser only.</p>
+<section class="card" aria-labelledby="theme-title">
+  <h2 id="theme-title">Theme</h2>
+  <div class="theme-grid" role="group" aria-labelledby="theme-title">
+{{range .Themes}}    <button type="button" class="theme-card" data-pref="theme" data-value="{{.Key}}" aria-pressed="{{if eq .Key $.Theme}}true{{else}}false{{end}}">
+      <span class="tp" data-theme-preview="{{.Key}}" aria-hidden="true">
+        <span class="tp-rail"><span class="tp-dot"></span><span class="tp-nav"></span><span class="tp-nav short"></span></span>
+        <span class="tp-body"><span class="tp-title">Aa</span><span class="tp-card"><span class="tp-line"></span><span class="tp-line short"></span></span><span class="tp-btn"></span></span>
+      </span>
+      <span class="theme-name">{{.Label}}{{if eq .Key $.Default}} <span class="muted">(default)</span>{{end}}<span class="theme-state"> · Selected</span></span>
+      <span class="muted small">{{.Desc}}</span>
+      <span class="muted small">Font: {{.Font}}</span>
+    </button>
+{{end}}  </div>
+</section>
+{{end}}

@@ -9,9 +9,14 @@
     var close = toast.querySelector("[data-toast-close]");
     var timer = null, left = WAIT, started = 0, hover = false, focus = false;
 
+    // A toast fades out before it goes (the class "leaving" has the animation). With reduced motion it goes at once.
     function remove() {
       clearTimeout(timer);
-      toast.remove();
+      if (toast.classList.contains("leaving")) return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { toast.remove(); return; }
+      toast.classList.add("leaving");
+      toast.addEventListener("animationend", function () { toast.remove(); }, { once: true });
+      setTimeout(function () { toast.remove(); }, 400); // a safety net, if the animation never ends
     }
     function run() {
       if (toast.classList.contains("bad") || hover || focus || timer) return;

@@ -38,13 +38,18 @@ func TestThemeAndDensityCookies(t *testing.T) {
 		cookies []*http.Cookie
 		want    string
 	}{
-		{nil, `<html lang="en">`},
-		{[]*http.Cookie{{Name: "theme", Value: "dark"}}, `<html lang="en" data-theme="dark">`},
-		{[]*http.Cookie{{Name: "theme", Value: "light"}, {Name: "density", Value: "compact"}}, `<html lang="en" data-theme="light" data-density="compact">`},
-		{[]*http.Cookie{{Name: "density", Value: "compact"}}, `<html lang="en" data-density="compact">`},
-		{[]*http.Cookie{{Name: "theme", Value: "Dark"}, {Name: "density", Value: "comfortable"}}, `<html lang="en">`},
-		{[]*http.Cookie{{Name: "theme", Value: "blue"}, {Name: "density", Value: "compact2"}}, `<html lang="en">`},
-		{[]*http.Cookie{{Name: "theme", Value: `dark" onload="x`}}, `<html lang="en">`},
+		{nil, `<html lang="en" data-theme="neumorphic">`},
+		{[]*http.Cookie{{Name: "theme", Value: "graphite"}}, `<html lang="en" data-theme="graphite">`},
+		{[]*http.Cookie{{Name: "theme", Value: "ink"}, {Name: "density", Value: "compact"}}, `<html lang="en" data-theme="ink" data-density="compact">`},
+		{[]*http.Cookie{{Name: "theme", Value: "neumorphic"}}, `<html lang="en" data-theme="neumorphic">`},
+		// The first version saved dark and light. They move to graphite and ink.
+		{[]*http.Cookie{{Name: "theme", Value: "dark"}}, `<html lang="en" data-theme="graphite">`},
+		{[]*http.Cookie{{Name: "theme", Value: "light"}}, `<html lang="en" data-theme="ink">`},
+		{[]*http.Cookie{{Name: "density", Value: "compact"}}, `<html lang="en" data-theme="neumorphic" data-density="compact">`},
+		// Anything else gives the default.
+		{[]*http.Cookie{{Name: "theme", Value: "Graphite"}, {Name: "density", Value: "comfortable"}}, `<html lang="en" data-theme="neumorphic">`},
+		{[]*http.Cookie{{Name: "theme", Value: "blue"}, {Name: "density", Value: "compact2"}}, `<html lang="en" data-theme="neumorphic">`},
+		{[]*http.Cookie{{Name: "theme", Value: `ink" onload="x`}}, `<html lang="en" data-theme="neumorphic">`},
 	} {
 		req := httptest.NewRequest("GET", "/login", nil)
 		for _, c := range tc.cookies {
@@ -61,7 +66,7 @@ func TestThemeAndDensityCookies(t *testing.T) {
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/login", nil))
-	if !strings.Contains(rec.Body.String(), `<script src="/static/prefs.js" defer></script>`) {
+	if !strings.Contains(rec.Body.String(), `<script src="/static/prefs.js?v=`) {
 		t.Error("the page does not load prefs.js")
 	}
 	rec = httptest.NewRecorder()
@@ -216,7 +221,7 @@ func TestRailNumbersFromTheFleet(t *testing.T) {
 		t.Fatalf("sign-in: %d", res.StatusCode)
 	}
 	u, _ := url.Parse(ts.URL)
-	c.Jar.SetCookies(u, []*http.Cookie{{Name: "theme", Value: "dark"}, {Name: "density", Value: "compact"}})
+	c.Jar.SetCookies(u, []*http.Cookie{{Name: "theme", Value: "graphite"}, {Name: "density", Value: "compact"}})
 
 	// k1 and k2 are up (alerts 2 + 1, features off 1 + 2), k3 cannot be reached.
 	res, frag := get(c, ts.URL, "/fragments/rail")
@@ -240,14 +245,13 @@ func TestRailNumbersFromTheFleet(t *testing.T) {
 	// The first paint has the same numbers (not out of band), the choices of the person, and the marks of the rail.
 	_, page := get(c, ts.URL, "/")
 	for _, want := range []string{
-		`<html lang="en" data-theme="dark" data-density="compact">`,
+		`<html lang="en" data-theme="graphite" data-density="compact">`,
 		`<span>3 kernels</span><span class="sub">1 down</span>`,
 		`<span>Overview</span> <span class="badge bad" id="badge-alerts">3<span class="sr-only"> firing</span></span></a>`,
 		`<span>Features</span> <span class="badge" id="badge-features">3<span class="sr-only"> off</span></span></a>`,
 		`<span class="live ok" id="rail-live"><span class="dot" aria-hidden="true"></span>Live</span>`,
 		`<a href="/" aria-current="page">`,
-		`data-pref="theme" data-value="dark" aria-pressed="true">Dark</button>`,
-		`data-pref="theme" data-value="" aria-pressed="false">System</button>`,
+		`<a href="/settings/appearance">Appearance</a>`,
 		`data-pref="density" data-value="compact" aria-pressed="true">Compact</button>`,
 		`hx-get="/fragments/rail" hx-trigger="every 2s" hx-swap="outerHTML"`,
 	} {
@@ -274,5 +278,41 @@ func TestRailNumbersFromTheFleet(t *testing.T) {
 	}
 	if res, body := get(c2, ts.URL, "/fragments/rail"); res.StatusCode != 204 || res.Header.Get("HX-Redirect") != "/account/password" || body != "" {
 		t.Errorf("fragment with a one-time password: %d %q %q", res.StatusCode, res.Header.Get("HX-Redirect"), body)
+	}
+}
+
+// Settings > Appearance shows the three themes, marks the one in use, and the rail menu keeps no theme chips.
+func TestAppearancePage(t *testing.T) {
+	ts, st := testServer(t)
+	h, _ := auth.HashPassword("viewer-password-long-enough")
+	if _, err := st.CreateUser(context.Background(), "vera", h, RoleViewer, false); err != nil {
+		t.Fatal(err)
+	}
+	c := client(t)
+	if res := post(c, ts.URL, "/login", url.Values{"username": {"vera"}, "password": {"viewer-password-long-enough"}}); res.StatusCode != 303 {
+		t.Fatalf("sign-in: %d", res.StatusCode)
+	}
+	u, _ := url.Parse(ts.URL)
+	for _, tc := range []struct {
+		cookie, pressed string
+	}{{"", "neumorphic"}, {"graphite", "graphite"}, {"light", "ink"}} {
+		cookies := []*http.Cookie{{Name: "theme", Value: tc.cookie, MaxAge: -1}}
+		if tc.cookie != "" {
+			cookies = []*http.Cookie{{Name: "theme", Value: tc.cookie}}
+		}
+		c.Jar.SetCookies(u, cookies)
+		res, page := get(c, ts.URL, "/settings/appearance")
+		if res.StatusCode != 200 {
+			t.Fatalf("appearance: %d", res.StatusCode)
+		}
+		for _, k := range []string{"neumorphic", "graphite", "ink"} {
+			want := `data-pref="theme" data-value="` + k + `" aria-pressed="` + map[bool]string{true: "true", false: "false"}[k == tc.pressed] + `"`
+			if !strings.Contains(page, want) {
+				t.Errorf("cookie %q: no %s", tc.cookie, want)
+			}
+		}
+		if strings.Contains(page, `data-pref="theme" data-value=""`) || strings.Contains(page, `id="pref-theme"`) {
+			t.Error("the old theme chips are still in the page")
+		}
 	}
 }

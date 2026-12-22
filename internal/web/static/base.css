@@ -1,64 +1,148 @@
-/* base.css: fonts, tokens, reset and type. Neutral grey ground, one blue accent.
-   Status colours always come with a text label. Text keeps at least 4.5:1 on its ground. */
+/* base.css: fonts, themes, reset and type.
+   Three themes. Neumorphic is the default (the :root block). The server sets data-theme on the html element from the
+   "theme" cookie: neumorphic, graphite or ink. A theme sets the same token names, so a component never knows which
+   theme it is in. Each theme brings its own font. Status colours always come with a text label. Text keeps at least
+   4.5:1 on its ground, and TestThemeContrast checks every theme. */
 
 @font-face {
-  font-family: "Atkinson Hyperlegible Next";
-  src: url("/static/fonts/atkinson-hyperlegible-next.woff2") format("woff2");
-  font-weight: 200 800;
+  font-family: "Nunito Sans";
+  src: url("/static/fonts/nunito-sans.woff2") format("woff2");
+  font-weight: 200 1000;
   font-style: normal;
   font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: "Atkinson Hyperlegible Mono";
-  src: url("/static/fonts/atkinson-hyperlegible-mono.woff2") format("woff2");
-  font-weight: 200 800;
+  font-family: "IBM Plex Sans";
+  src: url("/static/fonts/ibm-plex-sans.woff2") format("woff2");
+  font-weight: 100 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("/static/fonts/inter.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "DM Mono";
+  src: url("/static/fonts/dm-mono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "DM Mono";
+  src: url("/static/fonts/dm-mono-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/static/fonts/ibm-plex-mono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/static/fonts/ibm-plex-mono-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/static/fonts/jetbrains-mono.woff2") format("woff2");
+  font-weight: 100 800;
   font-style: normal;
   font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* Light is the default. Contrast, checked in both themes: text 4.5:1 at least on its ground; --field (the edge of a
-   field), --switch-off, --switch-on, --warn-bar and the focus ring (--accent) 3:1 at least on --surface and --bg. */
+/* Neumorphic (the default): one cool grey ground. Cards are raised with two soft shadows; pressed parts sink with two
+   inset shadows. A shadow is not an edge (about 1.2:1), so fields, switches and the focus ring keep a real border.
+   Contrast, checked in every theme: text 4.5:1 at least on its ground; --field (the edge of a field), --switch-off,
+   --switch-on, --warn-bar and the focus ring (--accent) 3:1 at least on --surface and --bg. */
+[data-theme-preview="neumorphic"],
 :root {
   color-scheme: light;
-  --bg: #F6F7F9; --surface: #FFFFFF; --ink: #14171F; --text-2: #4B5260; --muted: #5B6372; --faint: #8A919E;
-  --line: #E4E7EC; --line-soft: #EEF0F3; --control: #C9CED6; --field: #868E9B;
-  --accent: #2F5BEA; --accent-ink: #1E40C2; --accent-soft: #EEF2FE;
-  --ok: #17663F; --ok-bg: #E7F5EE; --ok-dot: #1F8A54;
-  --warn: #8A4B00; --warn-bg: #FDF1E1; --warn-bar: #B87A14;
-  --bad: #A3201A; --bad-bg: #FDECEA;
-  --off: #4B5260; --off-bg: #EEF0F3;
-  --on-accent: #FFFFFF; --knob: #FFFFFF; --switch-off: #7D8493; --switch-on: #2F5BEA; --shadow: rgba(20, 23, 31, 0.18);
-  --sans: "Atkinson Hyperlegible Next", system-ui, sans-serif;
-  --mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace;
-  --radius: 12px; --radius-sm: 8px;
+  --bg: #E6EAF0; --surface: #E6EAF0; --ink: #1E2430; --text-2: #3A4252; --muted: #495163; --faint: #727A8B;
+  --line: #CBD1DC; --line-soft: #D6DBE4; --control: #A9B1C0; --field: #6B7385;
+  --accent: #3A55C8; --accent-ink: #2B43A3; --accent-soft: #D3DBF4;
+  --ok: #17663F; --ok-bg: #D3E7DB; --ok-dot: #1F8A54;
+  --warn: #7A4300; --warn-bg: #EADCC3; --warn-bar: #946300;
+  --bad: #A3201A; --bad-bg: #F0DAD9;
+  --off: #495163; --off-bg: #D5DAE3;
+  --on-accent: #FFFFFF; --knob: #FFFFFF; --switch-off: #6B7385; --switch-on: #3A55C8; --shadow: rgba(30, 36, 48, 0.22);
+  --sans: "Nunito Sans", system-ui, sans-serif;
+  --mono: "DM Mono", ui-monospace, monospace;
+  --radius: 18px; --radius-sm: 12px; --head-w: 700;
+  /* The depth tokens. Flat themes set them to none (or to the line colour), so one rule serves all themes. */
+  --edge: transparent;
+  --shadow-card: 7px 7px 16px #C3C9D4, -7px -7px 16px #FFFFFF;
+  --shadow-btn: 4px 4px 10px #C3C9D4, -4px -4px 10px #FFFFFF;
+  --shadow-inset: inset 3px 3px 7px #C3C9D4, inset -3px -3px 7px #FFFFFF;
+  --shadow-rail: 6px 0 14px -6px #C3C9D4;
+  --hover: rgba(30, 36, 48, 0.06); --btn-edge: transparent;
+  --shade: rgba(30, 36, 48, 0.14); --backdrop: rgba(30, 36, 48, 0.45);
 }
 
-/* Dark: the same names, other values. Set by data-theme="dark", or by the system when no theme is set. */
-:root[data-theme="dark"] {
+/* Graphite: near-black ground, flat surfaces with hairline edges, a soft blue accent. */
+[data-theme-preview="graphite"],
+:root[data-theme="graphite"] {
   color-scheme: dark;
-  --bg: #0E1117; --surface: #171B24; --ink: #E8EAF0; --text-2: #B6BCC8; --muted: #9CA3B1; --faint: #7D8493;
-  --line: #2B313D; --line-soft: #222733; --control: #465062; --field: #68728A;
-  --accent: #7B9BFF; --accent-ink: #A9BEFF; --accent-soft: #1C2442;
-  --ok: #5FD39B; --ok-bg: #12301F; --ok-dot: #3DBB7D;
-  --warn: #F0B35A; --warn-bg: #36270E; --warn-bar: #D08A1E;
-  --bad: #FF8F87; --bad-bg: #3B1613;
-  --off: #B6BCC8; --off-bg: #252B37;
-  --on-accent: #0B1020; --knob: #FFFFFF; --switch-off: #6B7488; --switch-on: #4D70EE; --shadow: rgba(0, 0, 0, 0.5);
+  --bg: #0F1115; --surface: #15181D; --ink: #ECEDEF; --text-2: #C2C6CF; --muted: #A0A5AF; --faint: #7D8493;
+  --line: #262A31; --line-soft: #1E2228; --control: #3C424D; --field: #6B7488;
+  --accent: #8FB8FF; --accent-ink: #B4CFFF; --accent-soft: #1B2536;
+  --ok: #6FD3A0; --ok-bg: #12281E; --ok-dot: #3DBB7D;
+  --warn: #E9B35F; --warn-bg: #2E2410; --warn-bar: #D08A1E;
+  --bad: #FF9A92; --bad-bg: #33161A;
+  --off: #C2C6CF; --off-bg: #22262D;
+  --on-accent: #0B1020; --knob: #FFFFFF; --switch-off: #6B7488; --switch-on: #4D70EE; --shadow: rgba(0, 0, 0, 0.55);
+  --sans: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --radius: 10px; --radius-sm: 8px; --head-w: 600;
+  --edge: var(--line); --shadow-card: none; --shadow-btn: none; --shadow-inset: none; --shadow-rail: none;
+  --hover: #1D2128; --btn-edge: var(--control);
+  --shade: rgba(0, 0, 0, 0.5); --backdrop: rgba(0, 0, 0, 0.6);
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #0E1117; --surface: #171B24; --ink: #E8EAF0; --text-2: #B6BCC8; --muted: #9CA3B1; --faint: #7D8493;
-    --line: #2B313D; --line-soft: #222733; --control: #465062; --field: #68728A;
-    --accent: #7B9BFF; --accent-ink: #A9BEFF; --accent-soft: #1C2442;
-    --ok: #5FD39B; --ok-bg: #12301F; --ok-dot: #3DBB7D;
-    --warn: #F0B35A; --warn-bg: #36270E; --warn-bar: #D08A1E;
-    --bad: #FF8F87; --bad-bg: #3B1613;
-    --off: #B6BCC8; --off-bg: #252B37;
-    --on-accent: #0B1020; --knob: #FFFFFF; --switch-off: #6B7488; --switch-on: #4D70EE; --shadow: rgba(0, 0, 0, 0.5);
-  }
+
+/* Ink: white, near-black text, a black accent, borders only. */
+[data-theme-preview="ink"],
+:root[data-theme="ink"] {
+  color-scheme: light;
+  --bg: #FFFFFF; --surface: #FFFFFF; --ink: #0A0A0A; --text-2: #3F3F46; --muted: #5C5C5C; --faint: #8A8A8A;
+  --line: #E8E8E8; --line-soft: #F0F0F0; --control: #C8C8C8; --field: #858585;
+  --accent: #0A0A0A; --accent-ink: #000000; --accent-soft: #F2F2F2;
+  --ok: #166534; --ok-bg: #F0FDF4; --ok-dot: #1F8A54;
+  --warn: #92400E; --warn-bg: #FFFBEB; --warn-bar: #B45309;
+  --bad: #B91C1C; --bad-bg: #FEF2F2;
+  --off: #3F3F46; --off-bg: #F2F2F2;
+  --on-accent: #FFFFFF; --knob: #FFFFFF; --switch-off: #858585; --switch-on: #0A0A0A; --shadow: rgba(10, 10, 10, 0.18);
+  --sans: "Inter", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --radius: 10px; --radius-sm: 8px; --head-w: 600;
+  --edge: var(--line); --shadow-card: none; --shadow-btn: none; --shadow-inset: none; --shadow-rail: none;
+  --hover: #F5F5F5; --btn-edge: var(--control);
+  --shade: rgba(10, 10, 10, 0.12); --backdrop: rgba(10, 10, 10, 0.4);
+}
+
+/* Motion tokens, the same in every theme. Feedback is fast (hover, press), state changes take a little longer
+   (switches, menus), panels take the longest. Nothing that gives feedback is slower than 300 ms. Enter with ease-out,
+   leave with ease-in. The rule for reduced motion (below) turns all of it off. */
+:root {
+  --dur-fast: 120ms; --dur-base: 200ms; --dur-slow: 300ms;
+  --ease-out: cubic-bezier(0.2, 0, 0, 1); --ease-in: cubic-bezier(0.4, 0, 1, 1); --ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -71,9 +155,9 @@ body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans); -we
 a { color: var(--accent); text-decoration: none; font-weight: 500; }
 a:hover { color: var(--accent-ink); text-decoration: underline; }
 
-h1 { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; }
-h2 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 700; }
-h3 { margin: 0; font-size: 16px; font-weight: 700; }
+h1 { margin: 0; font-size: 28px; line-height: 1.2; font-weight: var(--head-w); letter-spacing: -0.01em; }
+h2 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: var(--head-w); }
+h3 { margin: 0; font-size: 16px; font-weight: var(--head-w); }
 p { margin: 0; }
 ul { margin: 0; padding-left: 20px; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
