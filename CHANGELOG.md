@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0](https://github.com/gopcorn/dashboard/compare/v1.1.0...v1.2.0) (2026-12-22)
+
+
+### Features
+
+* **web:** add theme picker and motion ([70687f3](https://github.com/gopcorn/dashboard/commit/70687f35698d43b6e99512567be21da0329033f3))
+* **web:** show kernel log lines on the Logs page ([43f5599](https://github.com/gopcorn/dashboard/commit/43f55999bccebd02f0ca8840c0d72fd97f229240))
+
 ## [1.1.0](https://github.com/gopcorn/dashboard/compare/v1.0.0...v1.1.0) (2026-12-22)
 
 
