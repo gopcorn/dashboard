@@ -40,7 +40,7 @@ at port 8080 with the development admin token.
 2. An admin token for the dashboard. Give it a name of its own and these scopes (or `*`):
    `read`, `metrics`, `actor:assert`, and for the changes that you want to allow: `flags:write`,
    `policy:write`, `events:write`, `workflows:read`, `workflows:write`, `runners:read`, `limits:write`,
-   `tokens:read`, `tokens:write`, `keys:read`, `keys:write`.
+   `log:write`, `tokens:read`, `tokens:write`, `keys:read`, `keys:write`.
    Add `log:read` if you want kernel log lines on the Logs page. It is optional. It needs kernel **v1.8.0 or later**.
 
    `actor:assert` lets the dashboard tell the kernel which person made a change. The kernel then writes
@@ -54,6 +54,24 @@ at port 8080 with the development admin token.
    KERNEL_TLS_CLIENT_CA=/etc/kernel/dashboard-ca.pem   # the CA that signed the dashboard's certificate
    KERNEL_ADMIN_TOKENS_FILE=/etc/kernel/admin-tokens.json
    ```
+
+   The kernel reads admin tokens only from this file. It ignores `KERNEL_ADMIN_TOKEN`. An entry for the
+   dashboard (`token` needs 16 or more characters, `expires` is optional):
+
+   ```json
+   [
+     {
+       "name": "dashboard",
+       "token": "<a long random secret>",
+       "scopes": ["read", "metrics", "actor:assert", "flags:write", "policy:write", "events:write",
+                  "workflows:read", "workflows:write", "runners:read", "limits:write", "log:read",
+                  "log:write", "tokens:read", "tokens:write", "keys:read", "keys:write"],
+       "expires": "2027-12-31"
+     }
+   ]
+   ```
+
+   See [Admin tokens file](https://gopcorn.github.io/operate/admin-api/#admin-tokens-file).
 
 ## The secure channel to the kernels
 
