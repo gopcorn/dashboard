@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.0](https://github.com/gopcorn/dashboard/compare/v1.2.0...v1.3.0) (2027-01-01)
+
+
+### Features
+
+* log queries, a fields panel and the log lines of features processes on the Logs page ([#13](https://github.com/gopcorn/dashboard/issues/13)) ([73f2f90](https://github.com/gopcorn/dashboard/commit/73f2f90dcc2a4c4baf65f1a8846effa1a6ad7b22))
+* **web:** restyle the dashboard with four gopcorn themes ([#11](https://github.com/gopcorn/dashboard/issues/11)) ([7e043b5](https://github.com/gopcorn/dashboard/commit/7e043b51305821b41cfde540a3d94f60eb4307d2))
+
 ## [1.2.0](https://github.com/gopcorn/dashboard/compare/v1.1.0...v1.2.0) (2026-12-22)
 
 
