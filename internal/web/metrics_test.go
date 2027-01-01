@@ -325,7 +325,10 @@ func TestMetricsPage(t *testing.T) {
 		}
 		fl.Add(n)
 	}
-	ts, st := testServerWith(t, fl)
+	// The clock of the server stands still: when a new minute started after the samples below were made, the page
+	// left one minute of them out. The 10 seconds keep the time off the edge of a minute, as in real use.
+	now := time.Now().UTC().Truncate(time.Minute)
+	ts, st := testServerAt(t, fl, func() time.Time { return now.Add(10 * time.Second) })
 	ctx := context.Background()
 	clean := func() {
 		for _, tbl := range []string{"op_samples", "kernel_samples"} {
@@ -364,7 +367,6 @@ func TestMetricsPage(t *testing.T) {
 	}
 
 	// 24 hours of minutes on mk1, the last 30 minutes on mk2. shop.buy fails a lot 3 hours ago.
-	now := time.Now().UTC().Truncate(time.Minute)
 	var in []store.OpSample
 	var ks []store.KernelSample
 	for i := 0; i < 24*60; i++ {
