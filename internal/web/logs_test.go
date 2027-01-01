@@ -115,7 +115,7 @@ func TestLogsFilters(t *testing.T) {
 		}
 	}
 	// The URL: unknown values fall away, and a chip keeps the rest of the filter.
-	f := logFilterOf(map[string][]string{"level": {"debug"}, "source": {"mars"}, "range": {"7d"}, "kernel": {"eu-1"}, "q": {" req 1 "}})
+	f := logFilterOf(map[string][]string{"level": {"loud"}, "source": {"mars"}, "range": {"7d"}, "kernel": {"eu-1"}, "q": {" req 1 "}})
 	if f != (logFilter{Kernel: "eu-1", Q: "req 1"}) {
 		t.Errorf("filter of the URL: %+v", f)
 	}
@@ -146,10 +146,10 @@ func TestLogsRows(t *testing.T) {
 	all := mergeLogs(logStates(), logRows(), logFilter{}, logT0)
 	html := renderLogs(t, "logs_body", map[string]any{"Entries": all, "Hist": histOf(all, logFilter{}, logT0), "Foot": "7 entries, newest first."})
 	wantAll(t, "logs", html,
-		`<tr class="log-error"><td class="mono nowrap">2026-12-20 14:47:46</td><td><span class="pill bad">ERROR</span></td><td class="nowrap"><a href="/kernels/eu-1">eu-1</a></td>`,
+		`<tr class="log-error"><td class="log-x">`, `<td class="mono nowrap">2026-12-20 14:47:46</td><td><span class="pill bad">ERROR</span></td><td class="nowrap"><a href="/kernels/eu-1">eu-1</a></td>`,
 		`<a class="op-link" href="/operations/shop/buy?kernel=eu-1">shop.buy</a> <b class="badtext">503</b> ledger_unavailable · caller anonymous <span class="muted">· 44 ms</span>`,
 		`<a class="req-link" href="/logs?q=a41166000283d523" title="Show this call and the calls it made">a41166000283d523</a>`,
-		`<tr><td class="mono nowrap">2026-12-20 14:47:44</td><td><span class="pill off">AUDIT</span></td><td class="nowrap">eu-1, eu-2</td>`,
+		`<tr><td class="log-x">`, `<td class="mono nowrap">2026-12-20 14:47:44</td><td><span class="pill off">AUDIT</span></td><td class="nowrap">eu-1, eu-2</td>`,
 		`olga <b>act.feature-set</b> /admin/features/shop`,
 		`<td class="nowrap"><span class="muted">dashboard</span></td>`,
 		`dashboard for olga <b>flag.set</b> ok · feature shop`,
@@ -323,7 +323,7 @@ func TestLogsPage(t *testing.T) {
 		`<a class="op-link" href="/operations/shop/buy?kernel=lk1">shop.buy</a> <b class="badtext">503</b>`,
 		`<a class="req-link" href="/logs?q=req-7f3a"`, `dashboard for olga <b>flag.set</b> ok · feature shop`,
 		`olga <b>act.feature-set</b> /admin/features/shop · done on lk1`, `vera <b>login.ok</b>`,
-		`<nav class="chips" aria-label="Level"><a href="/logs" aria-current="true">All</a><a href="/logs?level=error">Errors</a><a href="/logs?level=warn">Warn</a><a href="/logs?level=info">Info</a><a href="/logs?level=audit">Audit</a></nav>`,
+		`<nav class="chips" aria-label="Level"><a href="/logs" aria-current="true">All</a><a href="/logs?level=error">Errors</a><a href="/logs?level=warn">Warn</a><a href="/logs?level=info">Info</a><a href="/logs?level=debug">Debug</a><a href="/logs?level=audit">Audit</a></nav>`,
 		`Kernel log lines need the operator role.`, `<option>lk1</option>`, `<option value="15m">Last 15 minutes</option>`,
 		`sse-connect="/live/logs"`, `<span class="live-note muted small">Live</span>`, `The dashboard keeps no bodies and no error text.`)
 	for _, no := range []string{"sk-very-secret", "secret-kernel-token-0123", `class="tabs"`} {

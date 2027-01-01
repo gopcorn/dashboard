@@ -1,36 +1,49 @@
 {{/* The logs: one stream of failed calls, audit entries and kernel log lines, newest first (logs.go). logs_body is what the live
      stream /live/logs draws again: the histogram, the list and its foot. */}}
 {{define "logs_body"}}
+{{with .QueryErr}}<p class="err" role="alert">{{.}}</p>{{end}}
+<div class="log-grid">
+{{with .Facets}}<aside class="log-facets" aria-label="Log fields">{{range $f := .}}<section><h3>{{.Label}}</h3><ul>{{range .Values}}<li><a id="lf-{{$f.Key}}-{{.Value}}" href="{{.Href}}"{{if .On}} aria-current="true"{{end}}><span class="log-facet-name">{{.Label}}</span><span class="num">{{.N}}</span></a></li>{{end}}</ul></section>{{end}}</aside>{{end}}
+<div class="log-main">
 {{if .AuditErr}}<p class="err">The dashboard cannot read its audit log now. The list shows the kernels only.</p>{{end}}
 {{with .Hist}}<div class="log-hist">{{.SVG}}<p class="log-hist-axis muted small"><span>{{.From}}</span><span>{{.To}}</span></p></div>{{end}}
-{{if .Entries}}<div class="scroll tall" tabindex="0" role="region" aria-label="Table of the log entries"><table class="logs-table"><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Level</th><th scope="col">Kernel</th><th scope="col">Message</th><th scope="col">Request</th></tr></thead><tbody>
-{{range .Entries}}<tr{{if eq .Level "error"}} class="log-error"{{end}}><td class="mono nowrap">{{ts .Time}}</td><td><span class="pill {{.LevelClass}}">{{.LevelWord}}</span></td><td class="nowrap">{{if .Kernel}}<a href="/kernels/{{.Kernel}}">{{.Kernel}}</a>{{else if .Kernels}}{{joined .Kernels}}{{else}}<span class="muted">dashboard</span>{{end}}</td><td class="mono log-msg">{{with .Actor}}{{.}} {{end}}{{if .Href}}<a class="op-link" href="{{.Href}}">{{.Subject}}</a>{{else}}<b>{{.Subject}}</b>{{end}}{{if .Status}} <b class="badtext">{{.Status}}</b>{{end}}{{with .Message}} {{.}}{{end}}{{if .HasDuration}} <span class="muted">· {{ms .DurationMs}}</span>{{end}}</td><td class="mono nowrap">{{with .RequestID}}<a class="req-link" href="/logs?q={{.}}" title="Show this call and the calls it made">{{.}}</a>{{else}}–{{end}}</td></tr>
+{{if .Entries}}<div class="scroll tall" tabindex="0" role="region" aria-label="Table of the log entries"><table class="logs-table"><thead><tr><th scope="col" class="log-x"><span class="sr-only">Fields</span></th><th scope="col">Time (UTC)</th><th scope="col">Level</th><th scope="col">Kernel</th><th scope="col">Message</th><th scope="col">Request</th></tr></thead><tbody>
+{{range .Entries}}<tr{{if eq .Level "error"}} class="log-error"{{end}}><td class="log-x"><button type="button" class="log-open" data-key="{{.Key}}" data-fields="{{.FieldsJSON}}" aria-expanded="false" aria-label="Show the fields"></button></td><td class="mono nowrap">{{ts .Time}}</td><td><span class="pill {{.LevelClass}}">{{.LevelWord}}</span></td><td class="nowrap">{{if .Kernel}}<a href="/kernels/{{.Kernel}}">{{.Kernel}}</a>{{else if .Kernels}}{{joined .Kernels}}{{else}}<span class="muted">dashboard</span>{{end}}</td><td class="mono log-msg">{{with .Actor}}{{.}} {{end}}{{if .Href}}<a class="op-link" href="{{.Href}}">{{.Subject}}</a>{{else}}<b>{{.Subject}}</b>{{end}}{{if .Status}} <b class="badtext">{{.Status}}</b>{{end}}{{with .Message}} {{.}}{{end}}{{if .HasDuration}} <span class="muted">· {{ms .DurationMs}}</span>{{end}}</td><td class="mono nowrap">{{with .RequestID}}<a class="req-link" href="/logs?q={{.}}" title="Show this call and the calls it made">{{.}}</a>{{else}}–{{end}}</td></tr>
 {{end}}</tbody></table></div>
-<p class="card-foot">{{.Foot}} The list updates live.</p>
+<p class="card-foot">{{.Foot}} {{if .Paused}}The live stream is off.{{else}}The list updates live.{{end}}</p>
 {{else}}<p class="empty">{{.Empty}}{{if .Filtered}} <a href="/logs">Show every entry</a>{{end}}</p>{{end}}
+</div>
+</div>
 {{end}}
 
 {{define "content"}}
 <h1>Logs</h1>
-<p class="muted intro">Failed calls, audit entries and kernel log lines, newest first. They come from every kernel and from the dashboard. The dashboard keeps the last 200 failed calls and the last 200 audit events of each kernel. An operator or an admin also sees the newest 200 log lines of each kernel. The dashboard reads them only while a person views this page, and keeps them 3 seconds. The dashboard keeps no bodies and no error text.</p>
+<p class="muted intro">Failed calls, audit entries and kernel log lines, newest first. They come from every kernel and from the dashboard. The dashboard keeps the last 200 failed calls and the last 200 audit events of each kernel. An operator or an admin also sees the newest 200 log lines of each kernel and of each features process with <code>feature_logs</code>. The dashboard reads them only while a person views this page, and keeps them 3 seconds. The dashboard keeps no bodies and no error text.</p>
 <section class="card filter-card log-filters" aria-label="Filter">
   <div class="log-levels"><nav class="chips" aria-label="Level">{{range .Levels}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</nav>{{with .LogNote}}<span class="muted small">{{.}}</span>{{end}}</div>
 <form method="get" action="/logs" class="filters">
   {{with .F.Level}}<input type="hidden" name="level" value="{{.}}">{{end}}
   {{with .F.Source}}<input type="hidden" name="source" value="{{.}}">{{end}}
   {{with .F.Op}}<input type="hidden" name="op" value="{{.}}">{{end}}
+  {{if .F.Paused}}<input type="hidden" name="live" value="off">{{end}}
+  <label class="log-query">Query <input class="mono" type="text" name="query" value="{{.F.Query}}" maxlength="2000" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="severity&gt;=WARNING AND feature=&#34;orders&#34;" aria-describedby="log-query-help"></label>
   <label>Search <input class="log-q" type="search" name="q" value="{{.F.Q}}" autocomplete="off" spellcheck="false" placeholder="Message, operation, request id, actor"></label>
-  <label>Kernel <select name="kernel"><option value="">All kernels</option>{{range .Kernels}}<option{{if eq . $.F.Kernel}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Kernel <select name="kernel"><option value="">All kernels</option>{{range .Kernels}}<option{{if eq . $.F.Kernel}} selected{{end}}>{{.}}</option>{{end}}{{if .KernelList}}<option value="{{.F.Kernel}}" selected>{{.KernelList}}</option>{{end}}</select></label>
   <label>Feature <input name="feature" value="{{.F.Feature}}" autocomplete="off" spellcheck="false" placeholder="Any feature"></label>
   <label>Time <select name="range">{{range .Ranges}}<option value="{{.Key}}"{{if eq .Key $.F.Range}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
-  <button class="btn">Filter</button>
+  <button class="btn primary">Run query</button>
   {{if .Filtered}}<a class="clear-link" href="/logs">Clear the filter</a>{{end}}
 </form>
+<details class="log-help" id="log-query-help"><summary>Query examples and rules</summary>
+  <ul>{{range .Examples}}<li><a class="mono" href="/logs?query={{.Query}}">{{.Query}}</a> <span class="muted">{{.Text}}</span></li>{{end}}</ul>
+  <p class="hint">Fields: severity, source (log, call, kernel, dashboard), kernel, feature, op, message, request_id, trace_id, actor, status, duration_ms, timestamp, and attrs.NAME for an attribute of a log line. Operators: = and != for the whole value, : for a part of it, =~ and !~ for a regular expression, and &gt; &gt;= &lt; &lt;=. Join terms with AND, OR and NOT in capitals. OR binds before AND.</p>
+</details>
 {{with .SourceNote}}<p class="filter-chip">{{.}} <a href="{{$.NoSource}}">Show every source</a></p>{{end}}
 {{with .F.Op}}<p class="filter-chip">Only the operation {{.}}. <a href="{{$.NoOp}}">Show every operation</a></p>{{end}}
 </section>
 <section class="card table-card" aria-labelledby="logs-title">
-  <div class="card-head"><h2 id="logs-title">Entries</h2><span class="live-note muted small">Live</span></div>
-  <div id="live" hx-ext="sse" sse-connect="/live/logs{{with .LiveQuery}}?{{.}}{{end}}" sse-swap="update">{{template "logs_body" .}}</div>
+  <div class="card-head"><h2 id="logs-title">Entries</h2>{{if .F.Paused}}<span class="muted small">Paused</span>{{else}}<span class="live-note muted small">Live</span>{{end}}<a class="btn log-live" href="{{.LiveSwitch}}">{{if .F.Paused}}Stream logs{{else}}Pause{{end}}</a></div>
+  <div id="live"{{if not .F.Paused}} hx-ext="sse" sse-connect="/live/logs{{with .LiveQuery}}?{{.}}{{end}}" sse-swap="update"{{end}}>{{template "logs_body" .}}</div>
 </section>
+<script src="{{asset "logs.js"}}" defer></script>
 {{end}}

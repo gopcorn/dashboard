@@ -5,6 +5,9 @@ kernels:
     url: http://host.docker.internal:8080
     insecure_plain_http: true # development only
     token: change-me-please-0123 # development only: use token_file in production
+    # feature_logs:                        # the log lines of features that run in their own process
+    #   - url: http://host.docker.internal:9191
+    #     token: change-me-feature-logs-0123 # development only: use token_file in production
   # - name: eu-1
   #   url: https://10.0.1.11:8443          # the kernel's admin address (KERNEL_ADMIN_ADDR)
   #   token_file: /run/secrets/eu-1-token
@@ -12,3 +15,6 @@ kernels:
   #   client_cert: /etc/dashboard/client.pem   # shown to the kernel (KERNEL_TLS_CLIENT_CA on the kernel)
   #   client_key: /etc/dashboard/client-key.pem
   #   metrics_path: /metrics               # where the kernel serves its Prometheus text (WithMetricsPath); default /metrics
+  #   feature_logs:                        # one entry for each features process; it uses the ca_file and the client certificate above
+  #     - url: https://10.0.1.11:9191
+  #       token_file: /run/secrets/eu-1-feature-logs-token
