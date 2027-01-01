@@ -10,6 +10,7 @@
 {{with .V.Health}}<div class="banner{{with .Class}} {{.}}{{end}} health">{{template "icon" .Icon}}<p><b class="banner-title" data-announce="fleet">{{.Title}}</b>{{if .Href}} <a href="{{.Href}}">{{.Link}}</a>{{end}}</p></div>{{end}}
 <section class="tiles kpis" aria-label="Key numbers">{{range .KPIs}}
   <div class="tile{{with .Class}} {{.}}{{end}}">
+    <span class="part {{.Area}}">{{template "icon" .Icon}}</span>
     <span class="label">{{.Label}}</span>
     <span class="value">{{if .Value}}{{nbsp .Value}}{{else}}{{template "none" "no value"}}{{end}}</span>
     <span class="sub">{{.Sub}}</span>

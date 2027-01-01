@@ -4,15 +4,14 @@
    keyframes below are inside a media query that does not match. */
 
 /* Hover, press and focus: the same short answer for every control. */
-button, .btn, .chips a, .chips button, .nav a, .tabs a, .subtabs a, .usermenu summary, .theme-card, .menu-btn,
+button, .btn, .chips a, .chips button, .nav a, .tabs a, .subtabs a, .tabbar a, .usermenu summary, .theme-card, .menu-btn,
 input, select, textarea, .search-box, tbody tr td, .drawer-close, details.confirm > summary {
   transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 
-/* Press: the control goes down a little. In the neumorphic theme the raised shadow turns inward (the other themes set
-   --shadow-inset to none, so they only shrink a little). A disabled control, or one that is busy, does not move. */
-.btn:active:not(:disabled, [aria-disabled="true"], .is-busy), button:not([class]):active:not(:disabled, .is-busy) { transform: translateY(1px) scale(0.98); box-shadow: var(--shadow-inset); }
+/* Press: the control gives way a little. A disabled control, or one that is busy, does not move. */
+.btn:active:not(:disabled, [aria-disabled="true"], .is-busy), button:not([class]):active:not(:disabled, .is-busy) { transform: scale(0.97); }
 .chips a:active, .chips button:active, .theme-card:active { transform: scale(0.97); }
 .tgl:active:not(:disabled) { transform: scale(0.94); }
 button:disabled, .btn:disabled, [aria-disabled="true"].btn { transition: none; }

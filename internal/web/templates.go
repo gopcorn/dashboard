@@ -89,17 +89,18 @@ var funcs = template.FuncMap{
 		}
 		return nil
 	},
-	"list":  func(s ...string) []string { return s },
-	"minus": func(a, b int) int { return a - b },
-	"part":  func(pct, of int) float64 { return float64(min(max(pct, 0), 100)) * float64(of) / 100 }, // pct percent of a length
-	"iso":   func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
-	"trend": trend,
-	"json":  renderJSON,
-	"dur":   fmtDur,                                                                // a time in seconds, in words
-	"upto":  upTo,                                                                  // a percentile, which is the upper bound of a latency bucket
-	"share": fmtShare,                                                              // a share of 0 to 1, in percent
-	"bound": fmtBound,                                                              // a bucket bound in seconds, in words
-	"fnum":  func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }, // a number as it is: 20, 0.5
+	"list":       func(s ...string) []string { return s },
+	"minus":      func(a, b int) int { return a - b },
+	"part":       func(pct, of int) float64 { return float64(min(max(pct, 0), 100)) * float64(of) / 100 }, // pct percent of a length
+	"iso":        func(t time.Time) string { return t.UTC().Format(time.RFC3339) },
+	"trend":      trend,
+	"themeColor": themeColor,
+	"json":       renderJSON,
+	"dur":        fmtDur,                                                                // a time in seconds, in words
+	"upto":       upTo,                                                                  // a percentile, which is the upper bound of a latency bucket
+	"share":      fmtShare,                                                              // a share of 0 to 1, in percent
+	"bound":      fmtBound,                                                              // a bucket bound in seconds, in words
+	"fnum":       func(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }, // a number as it is: 20, 0.5
 	// scale is a bar length of 0 to 100 on a bar that is of units long. A length that is not 0 stays at least 1 unit.
 	"scale": func(v float64, of int) float64 {
 		if v <= 0 {

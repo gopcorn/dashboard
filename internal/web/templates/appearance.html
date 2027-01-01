@@ -6,14 +6,13 @@
 <section class="card" aria-labelledby="theme-title">
   <h2 id="theme-title">Theme</h2>
   <div class="theme-grid" role="group" aria-labelledby="theme-title">
-{{range .Themes}}    <button type="button" class="theme-card" data-pref="theme" data-value="{{.Key}}" aria-pressed="{{if eq .Key $.Theme}}true{{else}}false{{end}}">
+{{range .Themes}}    <button type="button" class="theme-card" data-pref="theme" data-value="{{.Key}}" aria-pressed="{{if eq .Key $.Theme}}true{{else}}false{{end}}" data-color="{{.Side}}">
       <span class="tp" data-theme-preview="{{.Key}}" aria-hidden="true">
         <span class="tp-rail"><span class="tp-dot"></span><span class="tp-nav"></span><span class="tp-nav short"></span></span>
         <span class="tp-body"><span class="tp-title">Aa</span><span class="tp-card"><span class="tp-line"></span><span class="tp-line short"></span></span><span class="tp-btn"></span></span>
       </span>
       <span class="theme-name">{{.Label}}{{if eq .Key $.Default}} <span class="muted">(default)</span>{{end}}<span class="theme-state"> · Selected</span></span>
       <span class="muted small">{{.Desc}}</span>
-      <span class="muted small">Font: {{.Font}}</span>
     </button>
 {{end}}  </div>
 </section>

@@ -11,31 +11,42 @@ import (
 
 // The themes of the dashboard. The first is the default. The key is the value of the "theme" cookie and of the
 // data-theme attribute on the html element; base.css has one block of tokens for each.
-const defaultTheme = "neumorphic"
+const defaultTheme = "gopcorn"
 
 type themeChoice struct {
-	Key, Label, Font, Desc string
+	Key, Label, Desc string
+	Side             string // the colour of the rail (--side): a browser on a phone paints its own bar with it
 }
 
 var themeChoices = []themeChoice{
-	{"neumorphic", "Neumorphic", "Nunito Sans", "Soft, raised surfaces on a cool grey ground."},
-	{"graphite", "Graphite", "IBM Plex Sans", "A dark theme with flat surfaces and a soft blue accent."},
-	{"ink", "Ink", "Inter", "White, black text and thin borders. The most minimal."},
+	{"gopcorn", "Gopcorn", "The colors of the logo: brown, amber and teal on cream.", "#3A2412"},
+	{"ocean", "Ocean", "Blue on a cool, light ground.", "#0C2038"},
+	{"forest", "Forest", "Green on a soft, light ground.", "#0B2213"},
+	{"night", "Night", "The dark theme: amber on dark brown.", "#100A05"},
+}
+
+// themeColor is the rail colour of a theme, for the theme-color meta element.
+func themeColor(key string) string {
+	for _, t := range themeChoices {
+		if t.Key == key {
+			return t.Side
+		}
+	}
+	return themeChoices[0].Side
 }
 
 // prefs reads the theme and density cookies. Only the exact allowed values count. A theme that is not allowed gives
-// the default theme; the density gives "" (comfortable). The first version of the dashboard saved "dark" and
-// "light"; they move to graphite and ink, so a person who chose a dark page keeps a dark page.
+// the default theme; the density gives "" (comfortable). Older versions of the dashboard had
+// other themes. The dark ones ("dark", "graphite") move to night, so a person who chose a dark page keeps a dark page;
+// the light ones give the default.
 func prefs(r *http.Request) (theme, density string) {
 	theme = defaultTheme
 	if c, err := r.Cookie("theme"); err == nil {
 		switch c.Value {
-		case "neumorphic", "graphite", "ink":
+		case "gopcorn", "ocean", "forest", "night":
 			theme = c.Value
-		case "dark":
-			theme = "graphite"
-		case "light":
-			theme = "ink"
+		case "dark", "graphite":
+			theme = "night"
 		}
 	}
 	if c, err := r.Cookie("density"); err == nil && c.Value == "compact" {

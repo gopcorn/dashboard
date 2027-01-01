@@ -1,140 +1,118 @@
 /* base.css: fonts, themes, reset and type.
-   Three themes. Neumorphic is the default (the :root block). The server sets data-theme on the html element from the
-   "theme" cookie: neumorphic, graphite or ink. A theme sets the same token names, so a component never knows which
-   theme it is in. Each theme brings its own font. Status colours always come with a text label. Text keeps at least
+   Four themes: gopcorn (the default, the :root block), ocean, forest and night. The server sets data-theme on the html
+   element from the "theme" cookie. Every theme sets the same colour tokens, so a component never knows which theme it
+   is in, and no component has a colour of its own. Status colours always come with a text label. Text keeps at least
    4.5:1 on its ground, and TestThemeContrast checks every theme. */
 
 @font-face {
-  font-family: "Nunito Sans";
-  src: url("/static/fonts/nunito-sans.woff2") format("woff2");
-  font-weight: 200 1000;
+  font-family: "Wix Madefor Display";
+  src: url("/static/fonts/wix-madefor-display.woff2") format("woff2");
+  font-weight: 400 800;
   font-style: normal;
   font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: "IBM Plex Sans";
-  src: url("/static/fonts/ibm-plex-sans.woff2") format("woff2");
-  font-weight: 100 700;
+  font-family: "Radio Canada Big";
+  src: url("/static/fonts/radio-canada-big.woff2") format("woff2");
+  font-weight: 400 700;
   font-style: normal;
   font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: "Inter";
-  src: url("/static/fonts/inter.woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "DM Mono";
-  src: url("/static/fonts/dm-mono-400.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "DM Mono";
-  src: url("/static/fonts/dm-mono-500.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "IBM Plex Mono";
-  src: url("/static/fonts/ibm-plex-mono-400.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "IBM Plex Mono";
-  src: url("/static/fonts/ibm-plex-mono-500.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "JetBrains Mono";
-  src: url("/static/fonts/jetbrains-mono.woff2") format("woff2");
-  font-weight: 100 800;
+  font-family: "Spline Sans Mono";
+  src: url("/static/fonts/spline-sans-mono.woff2") format("woff2");
+  font-weight: 300 700;
   font-style: normal;
   font-display: swap;
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* Neumorphic (the default): one cool grey ground. Cards are raised with two soft shadows; pressed parts sink with two
-   inset shadows. A shadow is not an edge (about 1.2:1), so fields, switches and the focus ring keep a real border.
-   Contrast, checked in every theme: text 4.5:1 at least on its ground; --field (the edge of a field), --switch-off,
-   --switch-on, --warn-bar and the focus ring (--accent) 3:1 at least on --surface and --bg. */
-[data-theme-preview="neumorphic"],
+/* What a token is for.
+   --bg the tinted page; --surface a card; --inset a tinted part inside a card, and the head of a table.
+   --edge the border of a card; --line and --line-soft the lines in it; --control the border of a button; --field the
+   border of a field (3:1, because it shows where to type).
+   --brand filled controls and chart marks; --accent links, the focus ring and the current tab; --accent-ink their hover.
+   --strong the dark fill of a pressed chip. --side* the rail, with --side-on the current section in it; --hero the light end of the dark tile and of the sign-in page.
+   --area-* one colour for each part of the dashboard, only for the round icon (.part). Red is not one: it is an alert. */
+
+/* Gopcorn (the default): the colours of the logo. Brown #5B3A1E is the rail and the text, amber #F2B544 the current
+   section, teal #1F7F8C the actions and the charts, cream #FFF3D6 the page. Amber is too light to carry text or a mark
+   on white, so it stays on the brown. */
+[data-theme-preview="gopcorn"],
 :root {
   color-scheme: light;
-  --bg: #E6EAF0; --surface: #E6EAF0; --ink: #1E2430; --text-2: #3A4252; --muted: #495163; --faint: #727A8B;
-  --line: #CBD1DC; --line-soft: #D6DBE4; --control: #A9B1C0; --field: #6B7385;
-  --accent: #3A55C8; --accent-ink: #2B43A3; --accent-soft: #D3DBF4;
-  --ok: #17663F; --ok-bg: #D3E7DB; --ok-dot: #1F8A54;
-  --warn: #7A4300; --warn-bg: #EADCC3; --warn-bar: #946300;
-  --bad: #A3201A; --bad-bg: #F0DAD9;
-  --off: #495163; --off-bg: #D5DAE3;
-  --on-accent: #FFFFFF; --knob: #FFFFFF; --switch-off: #6B7385; --switch-on: #3A55C8; --shadow: rgba(30, 36, 48, 0.22);
-  --sans: "Nunito Sans", system-ui, sans-serif;
-  --mono: "DM Mono", ui-monospace, monospace;
-  --radius: 18px; --radius-sm: 12px; --head-w: 700;
-  /* The depth tokens. Flat themes set them to none (or to the line colour), so one rule serves all themes. */
-  --edge: transparent;
-  --shadow-card: 7px 7px 16px #C3C9D4, -7px -7px 16px #FFFFFF;
-  --shadow-btn: 4px 4px 10px #C3C9D4, -4px -4px 10px #FFFFFF;
-  --shadow-inset: inset 3px 3px 7px #C3C9D4, inset -3px -3px 7px #FFFFFF;
-  --shadow-rail: 6px 0 14px -6px #C3C9D4;
-  --hover: rgba(30, 36, 48, 0.06); --btn-edge: transparent;
-  --shade: rgba(30, 36, 48, 0.14); --backdrop: rgba(30, 36, 48, 0.45);
+  --bg: #FDF7E9; --surface: #FFFFFF; --inset: #FBF3E0; --ink: #2B1B0D; --text-2: #54402D; --muted: #665240; --faint: #96826D;
+  --edge: #E0CFB0; --line: #EBDFC8; --line-soft: #F2E9D7; --control: #DCC9A7; --field: #8A745C;
+  --brand: #1F7F8C; --on-accent: #FFFFFF; --accent: #14626D; --accent-ink: #0D4A53; --accent-soft: #E0F1F2;
+  --ok: #0F6B2D; --ok-bg: #D5F5D2; --ok-dot: #1F8A54; --warn: #7A4A00; --warn-bg: #FFE6B3; --warn-bar: #A66A00;
+  --bad: #B3191B; --bad-bg: #FFDCD6; --off: #54402D; --off-bg: #F3E8D2;
+  --strong: #5B3A1E; --on-strong: #FFFFFF; --knob: #FFFFFF; --switch-off: #8A745C; --switch-on: #1F7F8C;
+  --side: #3A2412; --on-side: #FFFFFF; --side-muted: #E3CDA9; --side-hover: #523419; --side-on: #F2B544; --on-side-on: #3A2412; --hero: #7C5127; --hero-muted: #FFF3D6;
+  --side-ok: #8BE0A4; --side-warn: #F8DB83; --side-bad: #FFA79F;
+  --area-blue: #1A4FAE; --area-blue-soft: #DBE8FF; --area-amber: #7A4A00; --area-amber-soft: #FFE6B3; --area-green: #0B5A26; --area-green-soft: #D0F4D5; --area-teal: #0B5A5E; --area-teal-soft: #D0F1F1; --area-violet: #5A35B0; --area-violet-soft: #EBE1FF; --area-rose: #9B1F4D; --area-rose-soft: #FFE0EA;
+  --shadow: rgba(58, 36, 18, 0.18); --shade: rgba(58, 36, 18, 0.12); --backdrop: rgba(43, 27, 13, 0.55);
 }
 
-/* Graphite: near-black ground, flat surfaces with hairline edges, a soft blue accent. */
-[data-theme-preview="graphite"],
-:root[data-theme="graphite"] {
-  color-scheme: dark;
-  --bg: #0F1115; --surface: #15181D; --ink: #ECEDEF; --text-2: #C2C6CF; --muted: #A0A5AF; --faint: #7D8493;
-  --line: #262A31; --line-soft: #1E2228; --control: #3C424D; --field: #6B7488;
-  --accent: #8FB8FF; --accent-ink: #B4CFFF; --accent-soft: #1B2536;
-  --ok: #6FD3A0; --ok-bg: #12281E; --ok-dot: #3DBB7D;
-  --warn: #E9B35F; --warn-bg: #2E2410; --warn-bar: #D08A1E;
-  --bad: #FF9A92; --bad-bg: #33161A;
-  --off: #C2C6CF; --off-bg: #22262D;
-  --on-accent: #0B1020; --knob: #FFFFFF; --switch-off: #6B7488; --switch-on: #4D70EE; --shadow: rgba(0, 0, 0, 0.55);
-  --sans: "IBM Plex Sans", system-ui, sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, monospace;
-  --radius: 10px; --radius-sm: 8px; --head-w: 600;
-  --edge: var(--line); --shadow-card: none; --shadow-btn: none; --shadow-inset: none; --shadow-rail: none;
-  --hover: #1D2128; --btn-edge: var(--control);
-  --shade: rgba(0, 0, 0, 0.5); --backdrop: rgba(0, 0, 0, 0.6);
-}
-
-/* Ink: white, near-black text, a black accent, borders only. */
-[data-theme-preview="ink"],
-:root[data-theme="ink"] {
+/* Ocean: blue. */
+[data-theme-preview="ocean"],
+:root[data-theme="ocean"] {
   color-scheme: light;
-  --bg: #FFFFFF; --surface: #FFFFFF; --ink: #0A0A0A; --text-2: #3F3F46; --muted: #5C5C5C; --faint: #8A8A8A;
-  --line: #E8E8E8; --line-soft: #F0F0F0; --control: #C8C8C8; --field: #858585;
-  --accent: #0A0A0A; --accent-ink: #000000; --accent-soft: #F2F2F2;
-  --ok: #166534; --ok-bg: #F0FDF4; --ok-dot: #1F8A54;
-  --warn: #92400E; --warn-bg: #FFFBEB; --warn-bar: #B45309;
-  --bad: #B91C1C; --bad-bg: #FEF2F2;
-  --off: #3F3F46; --off-bg: #F2F2F2;
-  --on-accent: #FFFFFF; --knob: #FFFFFF; --switch-off: #858585; --switch-on: #0A0A0A; --shadow: rgba(10, 10, 10, 0.18);
-  --sans: "Inter", system-ui, sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, monospace;
-  --radius: 10px; --radius-sm: 8px; --head-w: 600;
-  --edge: var(--line); --shadow-card: none; --shadow-btn: none; --shadow-inset: none; --shadow-rail: none;
-  --hover: #F5F5F5; --btn-edge: var(--control);
-  --shade: rgba(10, 10, 10, 0.12); --backdrop: rgba(10, 10, 10, 0.4);
+  --bg: #F0F5FB; --surface: #FFFFFF; --inset: #EEF3FA; --ink: #131A23; --text-2: #3D4856; --muted: #4E5A69; --faint: #7B8898;
+  --edge: #BCCADB; --line: #D3DDE9; --line-soft: #DDE5EE; --control: #BCCADB; --field: #6C7A8B;
+  --brand: #1F62C9; --on-accent: #FFFFFF; --accent: #174FA6; --accent-ink: #0F3B80; --accent-soft: #E3EEFC;
+  --ok: #0F7430; --ok-bg: #D0FCCE; --ok-dot: #1F8A54; --warn: #7A4A00; --warn-bg: #FFE8BF; --warn-bar: #A66A00;
+  --bad: #BA1A1A; --bad-bg: #FFDAD6; --off: #3D4856; --off-bg: #E3EBF5;
+  --strong: #0C2038; --on-strong: #FFFFFF; --knob: #FFFFFF; --switch-off: #6C7A8B; --switch-on: #1F62C9;
+  --side: #0C2038; --on-side: #FFFFFF; --side-muted: #B3C8E0; --side-hover: #18324F; --side-on: #1F62C9; --on-side-on: #FFFFFF; --hero: #1C539E; --hero-muted: #C9DCF3;
+  --side-ok: #72DC98; --side-warn: #FFD48A; --side-bad: #FF9D94;
+  --area-blue: #1A4FAE; --area-blue-soft: #DBE8FF; --area-amber: #7A4A00; --area-amber-soft: #FFE8BF; --area-green: #0B5A26; --area-green-soft: #D0F4D5; --area-teal: #0B5A5E; --area-teal-soft: #D0F1F1; --area-violet: #5A35B0; --area-violet-soft: #EBE1FF; --area-rose: #9B1F4D; --area-rose-soft: #FFE0EA;
+  --shadow: rgba(12, 24, 40, 0.18); --shade: rgba(12, 24, 40, 0.12); --backdrop: rgba(12, 24, 40, 0.55);
+}
+
+/* Forest: green. */
+[data-theme-preview="forest"],
+:root[data-theme="forest"] {
+  color-scheme: light;
+  --bg: #F1F7EF; --surface: #FFFFFF; --inset: #F0F5EB; --ink: #171D17; --text-2: #3F4A3D; --muted: #4C584A; --faint: #7D897A;
+  --edge: #BECABA; --line: #D5DED2; --line-soft: #DFE6DC; --control: #BECABA; --field: #6F7A6C;
+  --brand: #138636; --on-accent: #FFFFFF; --accent: #006B27; --accent-ink: #00501C; --accent-soft: #E2F5E0;
+  --ok: #0F7430; --ok-bg: #D0FCCE; --ok-dot: #1F8A54; --warn: #7A4A00; --warn-bg: #FFE8BF; --warn-bar: #A66A00;
+  --bad: #BA1A1A; --bad-bg: #FFDAD6; --off: #3F4A3D; --off-bg: #E4EADF;
+  --strong: #0B2213; --on-strong: #FFFFFF; --knob: #FFFFFF; --switch-off: #6F7A6C; --switch-on: #138636;
+  --side: #0B2213; --on-side: #FFFFFF; --side-muted: #B0CFB2; --side-hover: #17351F; --side-on: #138636; --on-side-on: #FFFFFF; --hero: #1B6536; --hero-muted: #C5E4C3;
+  --side-ok: #72DC98; --side-warn: #FFD48A; --side-bad: #FF9D94;
+  --area-blue: #1A4FAE; --area-blue-soft: #DBE8FF; --area-amber: #7A4A00; --area-amber-soft: #FFE8BF; --area-green: #0B5A26; --area-green-soft: #D0F4D5; --area-teal: #0B5A5E; --area-teal-soft: #D0F1F1; --area-violet: #5A35B0; --area-violet-soft: #EBE1FF; --area-rose: #9B1F4D; --area-rose-soft: #FFE0EA;
+  --shadow: rgba(12, 24, 40, 0.18); --shade: rgba(12, 24, 40, 0.12); --backdrop: rgba(12, 24, 40, 0.55);
+}
+
+/* Night: the dark theme, the same logo colours on dark brown. Amber is the accent here. */
+[data-theme-preview="night"],
+:root[data-theme="night"] {
+  color-scheme: dark;
+  --bg: #19110A; --surface: #241910; --inset: #2F2217; --ink: #F7ECD9; --text-2: #DCCBB2; --muted: #C4B196; --faint: #94816A;
+  --edge: #4D3A28; --line: #3D2D1F; --line-soft: #352719; --control: #5E4833; --field: #8F7960;
+  --brand: #F2B544; --on-accent: #2B1B0D; --accent: #F2B544; --accent-ink: #F8DB83; --accent-soft: #443016;
+  --ok: #7FDC9C; --ok-bg: #17432A; --ok-dot: #4CC97A; --warn: #FFD48A; --warn-bg: #533A0C; --warn-bar: #D9A441;
+  --bad: #FF9D94; --bad-bg: #4F1A19; --off: #DCCBB2; --off-bg: #3A2B1D;
+  --strong: #7C5127; --on-strong: #FFFFFF; --knob: #FFFFFF; --switch-off: #8F7960; --switch-on: #2E9AA8;
+  --side: #100A05; --on-side: #FFFFFF; --side-muted: #CDB898; --side-hover: #2B1D11; --side-on: #F2B544; --on-side-on: #2B1B0D; --hero: #7C5127; --hero-muted: #FFF3D6;
+  --side-ok: #8BE0A4; --side-warn: #F8DB83; --side-bad: #FFA79F;
+  --area-blue: #B5D0FF; --area-blue-soft: #1D3560; --area-amber: #FFD48A; --area-amber-soft: #533A0C; --area-green: #A6ECB8; --area-green-soft: #17432A; --area-teal: #9FE3E5; --area-teal-soft: #14444A; --area-violet: #D3C1FF; --area-violet-soft: #3D2B6B; --area-rose: #FFB8CF; --area-rose-soft: #5B1F38;
+  --shadow: rgba(0, 0, 0, 0.55); --shade: rgba(0, 0, 0, 0.5); --backdrop: rgba(0, 0, 0, 0.6);
+}
+
+/* Type, shape and space, the same in every theme. Three families with fixed jobs: --head for titles, names and big
+   numbers; --sans for the rest; --mono for ids, times and codes. Use the sizes below, never a free one. */
+:root {
+  --head: "Wix Madefor Display", system-ui, sans-serif;
+  --sans: "Radio Canada Big", system-ui, sans-serif;
+  --mono: "Spline Sans Mono", ui-monospace, monospace;
+  --fs-badge: 10px; --fs-sm: 11px; --fs-md: 13px; --fs-lg: 14px; --fs-title: 16px; --fs-head: 20px; --fs-phone: 22px;
+  --fs-touch: 16px; /* fields on a phone: below 16px, Safari zooms the page when a field gets the focus */
+  --radius-xs: 6px; --radius-sm: 12px; --radius: 16px; --head-w: 700;
+  --hover: var(--inset); --btn-edge: var(--control);
 }
 
 /* Motion tokens, the same in every theme. Feedback is fast (hover, press), state changes take a little longer
@@ -148,28 +126,31 @@
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html, body { margin: 0; }
-body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+body { background: var(--bg); color: var(--ink); font: var(--fs-md)/1.45 var(--sans); -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 a { color: var(--accent); text-decoration: none; font-weight: 500; }
 a:hover { color: var(--accent-ink); text-decoration: underline; }
 
-h1 { margin: 0; font-size: 28px; line-height: 1.2; font-weight: var(--head-w); letter-spacing: -0.01em; }
-h2 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: var(--head-w); }
-h3 { margin: 0; font-size: 16px; font-weight: var(--head-w); }
+h1, h2, h3 { font-family: var(--head); }
+h1 { margin: 0; font-size: var(--fs-head); line-height: 1.25; font-weight: var(--head-w); letter-spacing: -0.01em; }
+h2 { margin: 0; font-size: var(--fs-title); line-height: 1.3; font-weight: 600; }
+h3 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
 p { margin: 0; }
 ul { margin: 0; padding-left: 20px; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 b, strong { font-weight: 700; }
 
 code, kbd, samp, pre, .mono { font-family: var(--mono); }
-code { font-size: max(13px, 0.9em); background: var(--off-bg); color: var(--ink); padding: 1px 6px; border-radius: 5px; overflow-wrap: anywhere; }
-kbd { font-size: 13px; border: 1px solid var(--control); border-radius: 5px; padding: 0 6px; color: var(--text-2); background: var(--surface); }
+code { font-size: max(11px, 0.9em); background: var(--inset); color: var(--ink); padding: 1px 6px; border-radius: var(--radius-xs); overflow-wrap: anywhere; }
+kbd { font-size: var(--fs-sm); border: 1px solid var(--control); border-radius: var(--radius-xs); padding: 0 6px; color: var(--text-2); background: var(--surface); }
 
 .muted { color: var(--muted); }
-.small { font-size: 13px; }
-.num { font-variant-numeric: tabular-nums; }
+.small { font-size: var(--fs-sm); }
+/* Numbers that line up. They use the title font: the tabular figures of the text font also widen the space and the
+   full stop ("0 %", "1.84 s"). So tabular-nums always comes with --head. */
+.num { font-family: var(--head); font-variant-numeric: tabular-nums; }
 .err { color: var(--bad); }
 .badtext { color: var(--bad); font-weight: 700; }
 .danger-text { color: var(--bad) !important; }

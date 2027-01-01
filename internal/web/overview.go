@@ -37,6 +37,8 @@ type kpiView struct {
 	Value string // "" when there is no value: the card shows a dash
 	Sub   string // one line: what the number reads from
 	Class string // ok, warn, bad or ""
+	Icon  string // a name for the "icon" template
+	Area  string // the colour of the part of the dashboard that the number belongs to (.part in components.css)
 }
 
 // overviewExtra is what the overview reads besides the fleet: the stored last hour, and, while it has no
@@ -57,7 +59,12 @@ func buildOverview(states []fleet.State, now time.Time, x overviewExtra) overvie
 	v := buildFleet(states, now)
 	v.Attention = withErrorOps(v.Attention, x.Strip)
 	v.Health = healthOf(v)
-	return overviewView{V: v, KPIs: []kpiView{healthKPI(v), rateKPI(v, x.Strip), errorKPI(v), latencyKPI(v, x)}}
+	kpis := []kpiView{healthKPI(v), rateKPI(v, x.Strip), errorKPI(v), latencyKPI(v, x)}
+	// The icon and its colour say where a number comes from: the kernels, Operations, Logs (failed calls), Metrics.
+	for i, a := range [][2]string{{"fleet", "blue"}, {"operations", "teal"}, {"logs", "amber"}, {"metrics", "green"}} {
+		kpis[i].Icon, kpis[i].Area = a[0], a[1]
+	}
+	return overviewView{V: v, KPIs: kpis}
 }
 
 // lastSpan is "last hour" or "last 14 minutes", for a sentence.

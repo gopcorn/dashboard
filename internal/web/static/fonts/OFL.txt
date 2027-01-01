@@ -1,8 +1,6 @@
-Copyright 2016 The Nunito Sans Project Authors (https://github.com/Fonthausen/NunitoSans)
-Copyright 2019 IBM Corp. All rights reserved. (IBM Plex Sans, IBM Plex Mono)
-Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
-Copyright 2020 The DM Mono Project Authors (https://www.github.com/googlefonts/dm-mono)
-Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+Copyright 2023 The Wix Madefor Project Authors (https://github.com/wix/wixmadefor)
+Copyright 2022 The Radio Canada Big Project Authors (https://github.com/googlefonts/radiocanadadisplay)
+Copyright 2022 The Spline Sans Mono Project Authors (https://github.com/SorkinType/SplineSansMono)
 
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
