@@ -29,6 +29,15 @@ type Kernel struct {
 	// MetricsPath is where the kernel serves its Prometheus text (WithMetricsPath on the kernel).
 	// The dashboard reads it once a minute for the latency of each operation. Default /metrics.
 	MetricsPath string `yaml:"metrics_path"`
+	// FeatureLogs are the features processes of this kernel that serve their own log lines.
+	FeatureLogs []FeatureLog `yaml:"feature_logs"`
+}
+
+// FeatureLog is a features process that answers GET /admin/logs with its own lines.
+type FeatureLog struct {
+	URL       string `yaml:"url"`
+	Token     string `yaml:"token"`
+	TokenFile string `yaml:"token_file"`
 }
 
 // Config is everything the dashboard needs to start.
@@ -238,6 +247,23 @@ func loadKernels(getenv func(string) string) ([]Kernel, error) {
 		}
 		if k.Token == "" {
 			return nil, fmt.Errorf("kernel %s has no admin token (token_file, or DASHBOARD_KERNEL_TOKEN_<NAME>)", k.Name)
+		}
+		for j := range k.FeatureLogs {
+			fl := &k.FeatureLogs[j]
+			if !strings.HasPrefix(fl.URL, "https://") && !(k.Insecure && strings.HasPrefix(fl.URL, "http://")) {
+				return nil, fmt.Errorf("kernel %s: feature_logs: the address must start with https://", k.Name)
+			}
+			fl.URL = strings.TrimRight(fl.URL, "/")
+			if fl.TokenFile != "" {
+				b, err := os.ReadFile(fl.TokenFile)
+				if err != nil {
+					return nil, fmt.Errorf("kernel %s: feature_logs: token_file: %w", k.Name, err)
+				}
+				fl.Token = strings.TrimSpace(string(b))
+			}
+			if fl.Token == "" {
+				return nil, fmt.Errorf("kernel %s: feature_logs: %s has no token", k.Name, fl.URL)
+			}
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })

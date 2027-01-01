@@ -7,10 +7,14 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gopcorn/dashboard/internal/fleet"
 	"github.com/gopcorn/dashboard/internal/store"
@@ -62,15 +66,55 @@ type logEntry struct {
 	Subject     string   // the bold part of the line: the operation of a call, the action of an audit entry
 	Href        string   // the page of Subject, or ""
 	RequestID   string
-	Actor       string // who did it, for an audit entry
-	Message     string // the rest of the line
-	Status      int    // the HTTP status; 0 when not known
+	TraceID     string
+	Attrs       map[string]string // the attributes of a log line
+	Actor       string            // who did it, for an audit entry
+	Message     string            // the rest of the line
+	Status      int               // the HTTP status; 0 when not known
 	DurationMs  float64
 	HasDuration bool
 }
 
 // LevelWord is the level on screen.
 func (e logEntry) LevelWord() string { return strings.ToUpper(e.Level) }
+
+// Key names the entry, so that its open fields stay open when the live stream draws the list again.
+func (e logEntry) Key() string {
+	return strconv.FormatInt(e.Time.UnixNano(), 36) + "/" + e.Source + "/" + e.Kernel + "/" + e.Subject
+}
+
+// FieldsJSON is the list of [field, value] that logs.js shows when a person opens the entry.
+func (e logEntry) FieldsJSON() string {
+	out := [][2]string{{"timestamp", e.Time.UTC().Format(time.RFC3339Nano)}}
+	for _, n := range logFieldNames {
+		v := e.field(n)
+		if n == "message" {
+			v = []string{e.Subject}
+			if e.Source != srcLog { // the message of a log line is its text; its attributes have their own rows
+				v = e.field(n)
+			}
+		}
+		for _, x := range v {
+			if n == "severity" {
+				x = strings.ToUpper(x)
+			}
+			out = append(out, [2]string{n, x})
+		}
+	}
+	keys := make([]string, 0, len(e.Attrs))
+	for k, v := range e.Attrs {
+		if k == "feature" && v == e.Feature || k == "op" && v == e.Op {
+			continue // it has a row already
+		}
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		out = append(out, [2]string{"attrs." + k, e.Attrs[k]})
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
+}
 
 // LevelClass is the class of the level pill: the colour goes with the word, never alone.
 func (e logEntry) LevelClass() string {
@@ -152,8 +196,8 @@ func logLineEntries(feeds []fleet.LogFeed) []logEntry {
 			default:
 				lv = levelInfo
 			}
-			out = append(out, logEntry{Time: l.Time, Level: lv, Source: srcLog, Kernel: fd.Kernel, Subject: l.Msg,
-				RequestID: l.RequestID, Message: pairsText(l.Attrs)})
+			out = append(out, logEntry{Time: l.Time, Level: lv, Source: srcLog, Kernel: fd.Kernel, Feature: l.Attrs["feature"], Op: l.Attrs["op"], Subject: l.Msg,
+				RequestID: l.RequestID, TraceID: l.TraceID, Attrs: l.Attrs, Message: pairsText(l.Attrs)})
 		}
 	}
 	return out
@@ -166,6 +210,9 @@ func logNote(feeds []fleet.LogFeed, canRead bool) string {
 	}
 	var off, reasons, scope, failed, ok, files []string
 	for _, fd := range feeds {
+		for _, u := range fd.Missing {
+			reasons = append(reasons, fd.Kernel+": no feature log lines from "+u+".")
+		}
 		switch fd.Status {
 		case fleet.LogsOK:
 			ok = append(ok, fd.Kernel)
@@ -208,6 +255,11 @@ func logNote(feeds []fleet.LogFeed, canRead bool) string {
 		parts = append(parts, "The dashboard could not read the log lines of "+"kernel"+map[bool]string{true: "s", false: ""}[len(failed) > 1]+" "+strings.Join(failed, ", ")+".")
 	}
 	return strings.Join(parts, " ")
+}
+
+func upperFirst(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[n:]
 }
 
 // sentence ends a message of a kernel with a full stop when it has no end mark.
@@ -315,28 +367,51 @@ var logRanges = []logRange{
 	{"", "All kept", 0},
 }
 
-// logFilter is the filter of the logs page. Every part is in the URL.
+// logFilter is the filter of the logs page. Every part is in the URL. Level, Source, Kernel, Feature and Op can be
+// a list with commas: one of the values is enough.
 type logFilter struct {
-	Level   string // "", error, warn, info or audit
+	Level   string // "", error, warn, info, debug, audit or log
 	Source  string // "", call, kernel, dashboard or log
 	Kernel  string
 	Feature string
 	Op      string
 	Q       string
 	Range   string // a key of logRanges
+	Query   string // the query language of logquery.go
+	Paused  bool   // no live stream: the list stays as it is
+}
+
+// part is the list of values of a field of the panel.
+func (f *logFilter) part(key string) *string {
+	switch key {
+	case "level":
+		return &f.Level
+	case "source":
+		return &f.Source
+	case "kernel":
+		return &f.Kernel
+	case "feature":
+		return &f.Feature
+	}
+	return &f.Op
+}
+
+// known keeps the values of a list that are allowed.
+func known(list string, allowed ...string) string {
+	var out []string
+	for _, v := range strings.Split(list, ",") {
+		if contains(allowed, v) && !contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return strings.Join(out, ",")
 }
 
 func logFilterOf(q url.Values) logFilter {
 	f := logFilter{Kernel: q.Get("kernel"), Feature: strings.TrimSpace(q.Get("feature")), Op: strings.TrimSpace(q.Get("op")),
-		Q: strings.TrimSpace(q.Get("q"))}
-	switch l := q.Get("level"); l {
-	case levelError, levelAudit, levelWarn, levelInfo:
-		f.Level = l
-	}
-	switch s := q.Get("source"); s {
-	case srcCall, srcKernel, srcDashboard, srcLog:
-		f.Source = s
-	}
+		Q: strings.TrimSpace(q.Get("q")), Query: strings.TrimSpace(q.Get("query")), Paused: q.Get("live") == "off"}
+	f.Level = known(q.Get("level"), levelError, levelWarn, levelInfo, levelDebug, levelAudit, levelLog)
+	f.Source = known(q.Get("source"), srcCall, srcKernel, srcDashboard, srcLog)
 	for _, r := range logRanges {
 		if r.Key == q.Get("range") {
 			f.Range = r.Key
@@ -348,10 +423,13 @@ func logFilterOf(q url.Values) logFilter {
 // values is the filter as a query.
 func (f logFilter) values() url.Values {
 	v := url.Values{}
-	for k, x := range map[string]string{"level": f.Level, "source": f.Source, "kernel": f.Kernel, "feature": f.Feature, "op": f.Op, "q": f.Q, "range": f.Range} {
+	for k, x := range map[string]string{"level": f.Level, "source": f.Source, "kernel": f.Kernel, "feature": f.Feature, "op": f.Op, "q": f.Q, "range": f.Range, "query": f.Query} {
 		if x != "" {
 			v.Set(k, x)
 		}
+	}
+	if f.Paused {
+		v.Set("live", "off")
 	}
 	return v
 }
@@ -372,7 +450,7 @@ func (f logFilter) with(key, val string) string {
 
 // narrowed says whether a part of the filter other than the level hides entries.
 func (f logFilter) narrowed() bool {
-	return f.Source != "" || f.Kernel != "" || f.Feature != "" || f.Op != "" || f.Q != "" || f.Range != ""
+	return f.Source != "" || f.Kernel != "" || f.Feature != "" || f.Op != "" || f.Q != "" || f.Range != "" || f.Query != ""
 }
 
 func (f logFilter) span() time.Duration {
@@ -384,14 +462,15 @@ func (f logFilter) span() time.Duration {
 	return 0
 }
 
+// keep says whether the entry passes the filter. The query is not part of it: see logsData.
 func (f logFilter) keep(e logEntry, now time.Time) bool {
-	if f.Level != "" && e.Level != f.Level || f.Source != "" && e.Source != f.Source {
+	if f.Level != "" && !inList(f.Level, e.Level) || f.Source != "" && !inList(f.Source, e.Source) {
 		return false
 	}
-	if f.Kernel != "" && e.Kernel != f.Kernel && !contains(e.Kernels, f.Kernel) {
+	if f.Kernel != "" && !inList(f.Kernel, e.Kernel) && !slices.ContainsFunc(e.Kernels, func(k string) bool { return inList(f.Kernel, k) }) {
 		return false
 	}
-	if f.Feature != "" && !strings.EqualFold(e.Feature, f.Feature) || f.Op != "" && !strings.EqualFold(e.Op, f.Op) {
+	if f.Feature != "" && !inList(f.Feature, e.Feature) || f.Op != "" && !inList(f.Op, e.Op) {
 		return false
 	}
 	if d := f.span(); d > 0 && e.Time.Before(now.Add(-d)) {
@@ -634,10 +713,21 @@ func (s *Server) staleDashAudit() {
 // logsData is the data of the list part of the page, which the live stream draws again.
 func (s *Server) logsData(f logFilter, dash []store.AuditRow, dashErr error, feeds []fleet.LogFeed) map[string]any {
 	now := s.now()
-	all := mergeLogsWith(s.fleet.States(), feeds, dash, f, now)
+	every := mergeLogsWith(s.fleet.States(), feeds, dash, logFilter{}, now)
+	match, queryErr := parseLogQuery(f.Query)
+	var all []logEntry
+	if queryErr == nil {
+		for i := range every {
+			if f.keep(every[i], now) && (match == nil || match(&every[i])) {
+				all = append(all, every[i])
+			}
+		}
+	}
 	entries := head(all, logLimit)
 	var empty string
 	switch {
+	case queryErr != nil:
+		empty = "The query has an error."
 	case f.narrowed():
 		empty = "No entry matches the filter."
 	case f.Level == levelError:
@@ -653,8 +743,14 @@ func (s *Server) logsData(f logFilter, dash []store.AuditRow, dashErr error, fee
 	if len(all) > len(entries) {
 		foot = fmt.Sprintf("The newest %d of %d entries.", len(entries), len(all))
 	}
-	return map[string]any{"Entries": entries, "Hist": histOf(all, f, now), "Foot": foot, "Empty": empty,
-		"Filtered": f.narrowed() || f.Level != "", "AuditErr": dashErr != nil && f.Level != levelError && f.Source != srcCall && f.Source != srcKernel}
+	out := map[string]any{"Entries": entries, "Hist": histOf(all, f, now), "Foot": foot, "Empty": empty,
+		"Filtered": f.narrowed() || f.Level != "", "AuditErr": dashErr != nil && f.Level != levelError && f.Source != srcCall && f.Source != srcKernel, "Paused": f.Paused}
+	if queryErr != nil {
+		out["QueryErr"] = sentence(upperFirst(queryErr.Error()))
+	} else {
+		out["Facets"] = facetsOf(every, f, match, now)
+	}
+	return out
 }
 
 func (s *Server) logsPage(c *Ctx) {
@@ -669,14 +765,29 @@ func (s *Server) logsPage(c *Ctx) {
 		Current     bool
 	}
 	var levels []chip
-	for _, l := range []struct{ Key, Label string }{{"", "All"}, {levelError, "Errors"}, {levelWarn, "Warn"}, {levelInfo, "Info"}, {levelAudit, "Audit"}} {
+	for _, l := range []struct{ Key, Label string }{{"", "All"}, {levelError, "Errors"}, {levelWarn, "Warn"}, {levelInfo, "Info"}, {levelDebug, "Debug"}, {levelAudit, "Audit"}} {
 		levels = append(levels, chip{l.Label, f.with("level", l.Key), f.Level == l.Key})
 	}
 	sources := map[string]string{srcCall: "Only failed calls.", srcKernel: "Only kernel audit events.", srcDashboard: "Only dashboard entries.", srcLog: "Only kernel log lines."}
 	data["Title"], data["F"], data["Levels"], data["Ranges"], data["Kernels"] = "Logs", f, levels, logRanges, s.kernelNames()
 	data["SourceNote"], data["NoSource"], data["NoOp"] = sources[f.Source], f.with("source", ""), f.with("op", "")
 	data["LiveQuery"] = f.values().Encode()
+	data["LiveSwitch"] = f.with("live", map[bool]string{true: "", false: "off"}[f.Paused])
+	data["Examples"] = logExamples
+	if strings.Contains(f.Kernel, ",") { // more than one kernel, chosen in the panel
+		data["KernelList"] = strings.ReplaceAll(f.Kernel, ",", ", ")
+	}
 	c.Render("logs", data)
+}
+
+// logExamples are queries that a person can start from.
+var logExamples = []struct{ Query, Text string }{
+	{`severity>=WARNING`, "Warnings and errors"},
+	{`source=log AND NOT message:"digest ran"`, "Log lines, without one message"},
+	{`severity=(ERROR OR WARNING) AND feature="orders"`, "Problems of one feature"},
+	{`attrs.err:*`, "Lines that have the attribute err"},
+	{`message=~"^(circuit|alert) "`, "A regular expression"},
+	{`status>=500 AND duration_ms>1000`, "Slow failed calls"},
 }
 
 func (s *Server) liveLogs(c *Ctx) {

@@ -764,6 +764,38 @@ figcaption b { font-size: var(--fs-md); }
 .log-msg { white-space: normal; overflow-wrap: anywhere; min-width: 24ch; }
 .log-msg .op-link { white-space: normal; }
 .req-link { color: var(--muted); }
+/* The query, the fields panel with its numbers, and the fields of an open entry (logs.js). */
+.card.log-filters form.filters:not(.inline) .log-query { flex: 1 1 100%; }
+.card.log-filters form.filters:not(.inline) .log-query input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { width: 100%; }
+.log-help > summary { cursor: pointer; width: fit-content; color: var(--accent); font-size: var(--fs-sm); font-weight: 600; }
+.log-help ul { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 6px; }
+.log-help li a { overflow-wrap: anywhere; margin-right: 8px; }
+.log-live { margin-left: auto; }
+.log-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.log-main { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.log-facets { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px 20px; align-content: start; padding: 0 16px; }
+.log-facets h3 { margin: 0 8px 4px; font-size: var(--fs-sm); color: var(--text-2); }
+.log-facets ul { list-style: none; margin: 0; padding: 0; }
+.log-facets a { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 30px; padding: 2px 8px; border-radius: 6px; color: var(--ink); font-size: var(--fs-sm); }
+.log-facets a:hover { background: var(--inset); text-decoration: none; }
+.log-facets a[aria-current="true"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.log-facet-name { overflow-wrap: anywhere; min-width: 0; }
+.log-facets .num { color: var(--muted); }
+@media (min-width: 1200px) {
+  .log-grid:has(> .log-facets) { grid-template-columns: 212px minmax(0, 1fr); }
+  .log-facets { grid-template-columns: minmax(0, 1fr); padding: 0 8px 16px 12px; }
+}
+.logs-table .log-x { width: 32px; padding-right: 0; }
+.log-open { display: none; vertical-align: top; width: 28px; height: 28px; margin: -8px 0 -4px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.has-logs-js .log-open { display: inline-grid; place-items: center; }
+.log-open::before { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.log-open[aria-expanded="true"]::before { transform: rotate(45deg); }
+.log-open:hover { background: var(--inset); color: var(--ink); }
+.log-detail > td { background: var(--inset); }
+.log-fields > div { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 4px 16px; padding: 4px 0; }
+.log-field { color: var(--muted); overflow-wrap: anywhere; }
+.log-value { white-space: pre-wrap; overflow-wrap: anywhere; }
+.log-links { display: flex; gap: 14px; font-size: var(--fs-sm); white-space: nowrap; }
 .latest-logs .list-main .mono { overflow-wrap: anywhere; }
 
 /* Odds and ends from the pages. */
@@ -869,9 +901,10 @@ button.theme-card[aria-pressed="true"] { border-color: var(--accent); box-shadow
   th:first-child, td:first-child { padding-left: 16px; }
   th:last-child, td:last-child { padding-right: 16px; }
   /* A log line keeps a readable width, so a row is not ten lines high; the table scrolls in its box. */
-  .logs-table td:nth-child(4) { min-width: 34ch; }
+  .logs-table td:nth-child(5) { min-width: 34ch; }
 }
 @media (max-width: 559px) {
+  .log-fields > div { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 6px 0; }
   /* The name, the switch and the numbers fit; the count of operations is in the drawer. */
   .features-table .matrix :is(th, td):nth-child(2), .features-table .fcell .bar { display: none; }
   .features-table .matrix td { min-width: 0; }

@@ -10,7 +10,7 @@ renders its pages on the server. It needs kernel **v1.7.0 or later**.
 
 - **Fleet**: a health banner, tiles with trends, the kernels table (kernels that run another version or config are marked), a "Needs attention" list, the latest changes and a metrics strip.
 - **Kernel page**: status, version, config, tiles, a history card, features, failed calls and audit events of one kernel.
-- **Logs**: one list, newest first, of failed calls, kernel and dashboard audit entries, and the log lines of the kernels (debug, info, warn, error). Filter by level, kernel, time and text. Kernel log lines are for operators and admins. The dashboard reads them only while someone views the page, keeps them 3 seconds in memory and never stores them. A dev kernel serves them from a memory buffer. A production kernel serves the end of its log file when it writes one.
+- **Logs**: one list, newest first, of failed calls, kernel and dashboard audit entries, and the log lines of the kernels (debug, info, warn, error). Filter by level, kernel, feature, time and text, with the numbers in the fields panel, or with a query such as `severity>=WARNING AND feature="orders"` (see [Log queries](#log-queries)). Open an entry to see its fields, and show or hide the entries that match one. **Pause** stops the live stream. Kernel log lines are for operators and admins. The dashboard reads them only while someone views the page, keeps them 3 seconds in memory and never stores them. A dev kernel serves them from a memory buffer. A production kernel serves the end of its log file when it writes one.
 - **Live**: the kernels send their numbers over a server-sent events stream every second, and the
   dashboard sends HTML to your browser over a second stream. There is no page to reload.
 - **Features and operations**: switch a feature on or off, set a share of callers, give a tenant its own switch, and switch an operation, on the kernels that you tick. You see each kernel's answer. Each kernel records **your name** in its audit log. The Operations pages show calls, errors, latency, checks and callers of each operation.
@@ -72,6 +72,31 @@ at port 8080 with the development admin token.
    ```
 
    See [Admin tokens file](https://gopcorn.github.io/operate/admin-api/#admin-tokens-file).
+
+## Log queries
+
+The **Query** field of the Logs page takes a small version of the Logging query language of Google Cloud:
+
+| Write | To find |
+| --- | --- |
+| `severity>=WARNING` | Warnings and errors. The order is DEBUG, INFO, WARNING, ERROR. |
+| `feature="orders"`, `kernel!=eu-2` | The whole value. Upper and lower case are the same. |
+| `message:"timeout"`, `attrs.err:*` | A part of the value. `:*` finds entries that have the field. |
+| `message=~"^ledger"`, `!~` | A regular expression (RE2). |
+| `status>=500 AND duration_ms>1000` | Numbers, and `timestamp>="2027-01-31T15:04:05Z"`. |
+| `severity=(ERROR OR WARNING)` | One of the values. |
+| `NOT source=log`, `-source=log` | Everything else. |
+| `"ledger down"` | Text anywhere in the entry. |
+
+`AND`, `OR` and `NOT` are in capitals, and `OR` binds before `AND`. The fields are `severity`, `source` (`log`, `call`, `kernel`,
+`dashboard`), `kernel`, `feature`, `op`, `message`, `request_id`, `trace_id`, `actor`, `status`, `duration_ms`, `timestamp` and
+`attrs.NAME`. A query searches what the dashboard has: the newest 200 log lines of each process, not the whole log file.
+
+### Log lines of a features process
+
+Features that run in their own process do not send their log lines to the kernel. Serve them on `GET /admin/logs` of that
+process (the shop example has the code: `internal/featurelog`), and name the address under `feature_logs` in the kernels file,
+as in `kernels.example.yaml`. Use HTTPS. When a process does not answer, the page says so.
 
 ## The secure channel to the kernels
 

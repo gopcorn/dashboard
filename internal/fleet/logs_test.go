@@ -130,3 +130,37 @@ func TestLogsSourceAndReason(t *testing.T) {
 		}
 	}
 }
+
+// The lines of the features processes come with the lines of the kernel. One that does not answer is named, and
+// the other lines still show.
+func TestLogsOfFeaturesProcesses(t *testing.T) {
+	line := func(msg string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(`{"lines":[{"seq":1,"time":"2026-12-20T14:47:45Z","level":"INFO","msg":"` + msg + `","attrs":{"feature":"orders"}}]}`))
+		}
+	}
+	k, kHits := logNode(t, line("kernel"))
+	f1, fHits := logNode(t, line("feature"))
+	down, _ := logNode(t, func(w http.ResponseWriter, r *http.Request) { http.Error(w, `{"error":"no"}`, 401) })
+	k.AddFeatureLogs(f1)
+	k.AddFeatureLogs(down)
+	for range 2 {
+		f := k.Logs(context.Background())
+		if f.Status != LogsOK || len(f.Lines) != 2 || f.Lines[0].Msg != "kernel" || f.Lines[1].Msg != "feature" || f.Lines[1].Attrs["feature"] != "orders" {
+			t.Fatalf("feed: %+v", f)
+		}
+		if len(f.Missing) != 1 || f.Missing[0] != down.URL {
+			t.Errorf("missing: %v", f.Missing)
+		}
+	}
+	if kHits.Load() != 1 || fHits.Load() != 1 {
+		t.Errorf("%d and %d reads within 3 seconds, want 1 each", kHits.Load(), fHits.Load())
+	}
+
+	// A kernel that serves no lines does not hide the lines of its features.
+	off, _ := logNode(t, func(w http.ResponseWriter, r *http.Request) { http.Error(w, `{"error":"no log file"}`, 404) })
+	off.AddFeatureLogs(f1)
+	if f := off.Logs(context.Background()); f.Status != LogsOff || len(f.Lines) != 1 || f.Reason != "no log file" {
+		t.Errorf("feed of a kernel with no lines: %+v", f)
+	}
+}

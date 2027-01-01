@@ -97,6 +97,18 @@ func serve(log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
+		for _, k := range cfg.Kernels {
+			if k.Name != r.Name {
+				continue
+			}
+			for _, p := range k.FeatureLogs {
+				pn, err := fleet.New(fleet.Options{Name: r.Name, URL: p.URL, Token: p.Token, CAFile: r.CAFile, Cert: r.Cert, Key: r.Key, Insecure: r.Insecure})
+				if err != nil {
+					return err
+				}
+				n.AddFeatureLogs(pn)
+			}
+		}
 		fl.Add(n)
 	}
 	if len(rows) == 0 {

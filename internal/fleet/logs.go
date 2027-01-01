@@ -48,12 +48,13 @@ type LogLine struct {
 
 // LogFeed is the log lines of one kernel, newest first, or the reason that there are none.
 type LogFeed struct {
-	Kernel string
-	Status LogStatus
-	Source string // LogSourceBuffer or LogSourceFile, for LogsOK
-	Lines  []LogLine
-	Err    string // for LogsFailed
-	Reason string // for LogsOff: the message of the kernel, or "" when it sent none
+	Kernel  string
+	Status  LogStatus
+	Source  string // LogSourceBuffer or LogSourceFile, for LogsOK
+	Lines   []LogLine
+	Err     string   // for LogsFailed
+	Reason  string   // for LogsOff: the message of the kernel, or "" when it sent none
+	Missing []string // the features processes that did not give their lines
 }
 
 type logCache struct {
@@ -70,7 +71,22 @@ func (n *Node) Logs(ctx context.Context) LogFeed {
 	if !c.at.IsZero() && time.Since(c.at) < logCacheTTL {
 		return c.feed
 	}
-	c.feed, c.at = n.readLogs(ctx), time.Now()
+	feeds := make([]LogFeed, len(n.feature)+1)
+	var wg sync.WaitGroup
+	for i, p := range append([]*Node{n}, n.feature...) {
+		wg.Add(1)
+		go func() { defer wg.Done(); feeds[i] = p.readLogs(ctx) }()
+	}
+	wg.Wait()
+	feed := feeds[0]
+	for i, f := range feeds[1:] {
+		if f.Status != LogsOK {
+			feed.Missing = append(feed.Missing, n.feature[i].URL)
+			continue
+		}
+		feed.Lines = append(feed.Lines, f.Lines...)
+	}
+	c.feed, c.at = feed, time.Now()
 	return c.feed
 }
 

@@ -130,8 +130,12 @@ type Node struct {
 	mu sync.RWMutex
 	st State
 
-	logs logCache // the log lines, read on demand (logs.go)
+	logs    logCache // the log lines, read on demand (logs.go)
+	feature []*Node  // the features processes that serve their own log lines
 }
+
+// AddFeatureLogs makes Logs read the log lines of a features process too.
+func (n *Node) AddFeatureLogs(p *Node) { n.feature = append(n.feature, p) }
 
 // Options say how to reach a kernel.
 type Options struct {

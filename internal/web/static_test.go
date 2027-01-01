@@ -72,7 +72,7 @@ func TestStylesheetsAndFontsAreServed(t *testing.T) {
 // loaded with defer, and use no eval, no inline HTML and no dialog boxes of the browser.
 func TestScriptsAreFilesWithNoEval(t *testing.T) {
 	h := bareServer(t)
-	for _, name := range []string{"palette.js", "toast.js", "prefs.js", "live.js", "keys.js", "motion.js"} {
+	for _, name := range []string{"palette.js", "toast.js", "prefs.js", "live.js", "keys.js", "motion.js", "logs.js"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", "/static/"+name, nil))
 		if rec.Code != 200 || !strings.Contains(rec.Header().Get("Content-Type"), "javascript") || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
