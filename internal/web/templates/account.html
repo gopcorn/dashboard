@@ -1,23 +1,20 @@
 {{define "content"}}
 <h1>Account</h1>
-<div class="cols">
-  <section class="card" aria-labelledby="acc-profile">
-    <h2 id="acc-profile">Profile</h2>
+<div class="sets">
+  <section class="card set" aria-labelledby="acc-profile">
+    <div class="set-about"><h2 id="acc-profile">Profile</h2><p class="hint">An admin gives the role. A viewer reads, an operator also sends changes, an admin also manages users.</p></div>
     <dl class="kv">
       <dt>User name</dt><dd><b>{{.User.Username}}</b></dd>
       <dt>Role</dt><dd><span class="pill role" data-role="{{.User.Role}}">{{.User.Role}}</span></dd>
     </dl>
-    <p class="hint">An admin gives the role. A viewer reads, an operator also sends changes, an admin also manages users.</p>
   </section>
-  <section class="card" aria-labelledby="acc-password">
-    <h2 id="acc-password">Password</h2>
-    <p class="hint">Change your password at any time. After the change, other browsers are signed out.</p>
+  <section class="card set" aria-labelledby="acc-password">
+    <div class="set-about"><h2 id="acc-password">Password</h2><p class="hint">Change your password at any time. After the change, other browsers are signed out.</p></div>
     <p><a class="btn" href="/account/password">Change password</a></p>
   </section>
-</div>
-<section class="card" aria-labelledby="acc-passkeys">
-  <div class="card-head"><h2 id="acc-passkeys">Passkeys</h2></div>
-  <p class="hint">A passkey signs you in with your device: a fingerprint, your face, a PIN or a security key. Your password still works.</p>
+<section class="card set" aria-labelledby="acc-passkeys">
+  <div class="set-about"><h2 id="acc-passkeys">Passkeys</h2><p class="hint">A passkey signs you in with your device: a fingerprint, your face, a PIN or a security key. Your password still works.</p></div>
+  <div class="set-body">
   {{if .Passkeys}}
   <div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the passkeys"><table><thead><tr><th scope="col">Name</th><th scope="col">Added (UTC)</th><th scope="col">Last used (UTC)</th><th scope="col"><span class="sr-only">Remove</span></th></tr></thead><tbody>
   {{range .Passkeys}}<tr><td><b>{{.Name}}</b></td><td>{{ts .CreatedAt}}</td><td>{{if .LastUsed}}{{ts .LastUsed}}{{else}}<span class="muted">never</span>{{end}}</td>
@@ -29,10 +26,11 @@
     <button id="passkey-add" class="btn primary" type="button" aria-describedby="passkey-msg">{{template "icon" "passkey"}}Add a passkey</button>
   </form>
   <p id="passkey-msg" class="err" role="alert"></p>
+  </div>
 </section>
-<section class="card" aria-labelledby="acc-sessions">
-  <h2 id="acc-sessions">Sessions</h2>
-  <p class="hint">Sign out on all other browsers and devices. This browser stays signed in.</p>
+<section class="card set" aria-labelledby="acc-sessions">
+  <div class="set-about"><h2 id="acc-sessions">Sessions</h2><p class="hint">Sign out on all other browsers and devices. This browser stays signed in.</p></div>
   <form method="post" action="/account/sessions/end"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn">Sign out all other browsers</button></form>
 </section>
+</div>
 {{end}}

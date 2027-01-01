@@ -38,18 +38,21 @@ func TestThemeAndDensityCookies(t *testing.T) {
 		cookies []*http.Cookie
 		want    string
 	}{
-		{nil, `<html lang="en" data-theme="neumorphic">`},
-		{[]*http.Cookie{{Name: "theme", Value: "graphite"}}, `<html lang="en" data-theme="graphite">`},
-		{[]*http.Cookie{{Name: "theme", Value: "ink"}, {Name: "density", Value: "compact"}}, `<html lang="en" data-theme="ink" data-density="compact">`},
-		{[]*http.Cookie{{Name: "theme", Value: "neumorphic"}}, `<html lang="en" data-theme="neumorphic">`},
-		// The first version saved dark and light. They move to graphite and ink.
-		{[]*http.Cookie{{Name: "theme", Value: "dark"}}, `<html lang="en" data-theme="graphite">`},
-		{[]*http.Cookie{{Name: "theme", Value: "light"}}, `<html lang="en" data-theme="ink">`},
-		{[]*http.Cookie{{Name: "density", Value: "compact"}}, `<html lang="en" data-theme="neumorphic" data-density="compact">`},
+		{nil, `<html lang="en" data-theme="gopcorn">`},
+		{[]*http.Cookie{{Name: "theme", Value: "night"}}, `<html lang="en" data-theme="night">`},
+		{[]*http.Cookie{{Name: "theme", Value: "ocean"}, {Name: "density", Value: "compact"}}, `<html lang="en" data-theme="ocean" data-density="compact">`},
+		{[]*http.Cookie{{Name: "theme", Value: "forest"}}, `<html lang="en" data-theme="forest">`},
+		// Older versions had other themes. The dark ones move to night, the light ones to the default.
+		{[]*http.Cookie{{Name: "theme", Value: "graphite"}}, `<html lang="en" data-theme="night">`},
+		{[]*http.Cookie{{Name: "theme", Value: "neumorphic"}}, `<html lang="en" data-theme="gopcorn">`},
+		{[]*http.Cookie{{Name: "theme", Value: "ink"}}, `<html lang="en" data-theme="gopcorn">`},
+		{[]*http.Cookie{{Name: "theme", Value: "dark"}}, `<html lang="en" data-theme="night">`},
+		{[]*http.Cookie{{Name: "theme", Value: "light"}}, `<html lang="en" data-theme="gopcorn">`},
+		{[]*http.Cookie{{Name: "density", Value: "compact"}}, `<html lang="en" data-theme="gopcorn" data-density="compact">`},
 		// Anything else gives the default.
-		{[]*http.Cookie{{Name: "theme", Value: "Graphite"}, {Name: "density", Value: "comfortable"}}, `<html lang="en" data-theme="neumorphic">`},
-		{[]*http.Cookie{{Name: "theme", Value: "blue"}, {Name: "density", Value: "compact2"}}, `<html lang="en" data-theme="neumorphic">`},
-		{[]*http.Cookie{{Name: "theme", Value: `ink" onload="x`}}, `<html lang="en" data-theme="neumorphic">`},
+		{[]*http.Cookie{{Name: "theme", Value: "Night"}, {Name: "density", Value: "comfortable"}}, `<html lang="en" data-theme="gopcorn">`},
+		{[]*http.Cookie{{Name: "theme", Value: "blue"}, {Name: "density", Value: "compact2"}}, `<html lang="en" data-theme="gopcorn">`},
+		{[]*http.Cookie{{Name: "theme", Value: `night" onload="x`}}, `<html lang="en" data-theme="gopcorn">`},
 	} {
 		req := httptest.NewRequest("GET", "/login", nil)
 		for _, c := range tc.cookies {
@@ -221,7 +224,7 @@ func TestRailNumbersFromTheFleet(t *testing.T) {
 		t.Fatalf("sign-in: %d", res.StatusCode)
 	}
 	u, _ := url.Parse(ts.URL)
-	c.Jar.SetCookies(u, []*http.Cookie{{Name: "theme", Value: "graphite"}, {Name: "density", Value: "compact"}})
+	c.Jar.SetCookies(u, []*http.Cookie{{Name: "theme", Value: "night"}, {Name: "density", Value: "compact"}})
 
 	// k1 and k2 are up (alerts 2 + 1, features off 1 + 2), k3 cannot be reached.
 	res, frag := get(c, ts.URL, "/fragments/rail")
@@ -245,7 +248,7 @@ func TestRailNumbersFromTheFleet(t *testing.T) {
 	// The first paint has the same numbers (not out of band), the choices of the person, and the marks of the rail.
 	_, page := get(c, ts.URL, "/")
 	for _, want := range []string{
-		`<html lang="en" data-theme="graphite" data-density="compact">`,
+		`<html lang="en" data-theme="night" data-density="compact">`,
 		`<span>3 kernels</span><span class="sub">1 down</span>`,
 		`<span>Overview</span> <span class="badge bad" id="badge-alerts">3<span class="sr-only"> firing</span></span></a>`,
 		`<span>Features</span> <span class="badge" id="badge-features">3<span class="sr-only"> off</span></span></a>`,
@@ -295,7 +298,7 @@ func TestAppearancePage(t *testing.T) {
 	u, _ := url.Parse(ts.URL)
 	for _, tc := range []struct {
 		cookie, pressed string
-	}{{"", "neumorphic"}, {"graphite", "graphite"}, {"light", "ink"}} {
+	}{{"", "gopcorn"}, {"graphite", "night"}, {"forest", "forest"}} {
 		cookies := []*http.Cookie{{Name: "theme", Value: tc.cookie, MaxAge: -1}}
 		if tc.cookie != "" {
 			cookies = []*http.Cookie{{Name: "theme", Value: tc.cookie}}
@@ -305,7 +308,7 @@ func TestAppearancePage(t *testing.T) {
 		if res.StatusCode != 200 {
 			t.Fatalf("appearance: %d", res.StatusCode)
 		}
-		for _, k := range []string{"neumorphic", "graphite", "ink"} {
+		for _, k := range []string{"gopcorn", "ocean", "forest", "night"} {
 			want := `data-pref="theme" data-value="` + k + `" aria-pressed="` + map[bool]string{true: "true", false: "false"}[k == tc.pressed] + `"`
 			if !strings.Contains(page, want) {
 				t.Errorf("cookie %q: no %s", tc.cookie, want)

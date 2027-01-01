@@ -3,7 +3,7 @@
 // Also the menu button of small screens (at the end).
 (function () {
   "use strict";
-  var allowed = { theme: ["neumorphic", "graphite", "ink"], density: ["", "compact"] };
+  var allowed = { theme: ["gopcorn", "ocean", "forest", "night"], density: ["", "compact"] };
   var root = document.documentElement;
 
   function save(name, value) {
@@ -27,6 +27,8 @@
     var name = b.getAttribute("data-pref"), value = b.getAttribute("data-value") || "";
     if (!Object.prototype.hasOwnProperty.call(allowed, name) || allowed[name].indexOf(value) < 0) return;
     save(name, value);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (name === "theme" && meta) meta.setAttribute("content", b.getAttribute("data-color"));
     // A theme change cross-fades (the View Transition API). With no support, or with reduced motion, it is instant.
     if (name === "theme" && document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       document.startViewTransition(function () { show(name, value); });

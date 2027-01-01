@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"selfRequestsOnly":true}'>
+<meta name="theme-color" content="{{themeColor .Theme}}">
 <title>{{.Title}} · Dashboard</title>
+<link rel="icon" type="image/png" href="{{asset "logo.png"}}">
 <link rel="stylesheet" href="{{asset "base.css"}}">
 <link rel="stylesheet" href="{{asset "shell.css"}}">
 <link rel="stylesheet" href="{{asset "components.css"}}">
@@ -23,7 +25,7 @@
 <a class="skip" href="#main">Skip to the main content</a>
 {{if and .User (not .User.MustChange)}}
 <aside class="rail" aria-label="Dashboard">
-  <div class="rail-top"><a class="brand" href="/"><span class="logo" aria-hidden="true">D</span>Dashboard</a></div>
+  <div class="rail-top"><a class="brand" href="/"><img class="logo" src="{{asset "logo.png"}}" alt="" width="32" height="32">Dashboard</a></div>
   {{/* The checkbox comes after the brand, so the keyboard reaches the brand first. Its name comes from the label "Menu". */}}
   <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-controls="rail-body">
   <label for="nav-toggle" class="menu-btn"><span class="when-closed">{{template "icon" "menu"}}</span><span class="when-open">{{template "icon" "close"}}</span>Menu</label>
@@ -74,12 +76,14 @@
        status of a kernel). The live parts themselves are not live regions: they change every second. */}}
   <p class="sr-only" id="live-status" role="status"></p>
 </div>
+{{/* Small screens: the five sections again, as a bar at the bottom. The menu at the top has the rest. */}}
+<nav class="tabbar" aria-label="Main sections">{{range .Nav.Items}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon" .Icon}}{{.Label}}</a>{{end}}</nav>
 {{template "palette"}}
 {{else}}
 {{/* Signed out, or signed in with a one-time password: one card in the middle, no rail. */}}
 <main class="plain" id="main" tabindex="-1">
   <div class="auth">
-    <p class="brand auth-brand"><span class="logo" aria-hidden="true">D</span>Dashboard</p>
+    <p class="brand auth-brand"><img class="logo" src="{{asset "logo.png"}}" alt="" width="32" height="32">Dashboard</p>
 {{template "content" .}}
     <footer class="auth-foot">
       {{- if .User}}<span>Signed in as <b>{{.User.Username}}</b>.</span>

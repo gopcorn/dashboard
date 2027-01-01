@@ -19,14 +19,15 @@
     <form method="post" action="/users/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="link danger-text">Delete<span class="sr-only"> {{.Username}}</span></button></form>
   </td></tr>{{end}}</tbody></table></div>
 </section>
-<section class="card" aria-labelledby="add-user">
-  <h2 id="add-user">Add a user</h2>
-  <form method="post" action="/users" class="fields">
+<section class="card set" aria-labelledby="add-user">
+  <div class="set-about"><h2 id="add-user">Add a user</h2><p class="hint" id="add-user-hint">At the first sign-in, the person must choose a new password. A <b>viewer</b> reads. An <b>operator</b> also switches features and sends actions. An <b>admin</b> also manages users, tokens, keys and limits.</p></div>
+  <form method="post" action="/users" class="fields set-body">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <label>User name <input name="username" required maxlength="64" autocomplete="off"></label>
-    <label>Role <select name="role"><option>viewer</option><option>operator</option><option>admin</option></select></label>
-    <label>First password <input name="password" type="password" autocomplete="new-password" placeholder="Leave empty to make one" aria-describedby="add-user-hint"></label>
-    <p class="hint" id="add-user-hint">At the first sign-in, the person must choose a new password. A <b>viewer</b> reads. An <b>operator</b> also switches features and sends actions. An <b>admin</b> also manages users, tokens, keys and limits.</p>
+    <div class="set-fields">
+      <label>User name <input name="username" required maxlength="64" autocomplete="off"></label>
+      <label>Role <select name="role"><option>viewer</option><option>operator</option><option>admin</option></select></label>
+      <label>First password <input name="password" type="password" autocomplete="new-password" placeholder="Leave empty to make one" aria-describedby="add-user-hint"></label>
+    </div>
     <button class="btn primary">Add user</button>
   </form>
 </section>

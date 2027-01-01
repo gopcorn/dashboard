@@ -46,18 +46,13 @@ func TestContentSecurityPolicy(t *testing.T) {
 func TestStylesheetsAndFontsAreServed(t *testing.T) {
 	h := bareServer(t)
 	for path, ctype := range map[string]string{
-		"/static/base.css":                      "text/css",
-		"/static/shell.css":                     "text/css",
-		"/static/components.css":                "text/css",
-		"/static/fonts/nunito-sans.woff2":       "font/woff2",
-		"/static/fonts/ibm-plex-sans.woff2":     "font/woff2",
-		"/static/fonts/inter.woff2":             "font/woff2",
-		"/static/fonts/jetbrains-mono.woff2":    "font/woff2",
-		"/static/fonts/dm-mono-400.woff2":       "font/woff2",
-		"/static/fonts/dm-mono-500.woff2":       "font/woff2",
-		"/static/fonts/ibm-plex-mono-400.woff2": "font/woff2",
-		"/static/fonts/ibm-plex-mono-500.woff2": "font/woff2",
-		"/static/fonts/OFL.txt":                 "text/plain",
+		"/static/base.css":                        "text/css",
+		"/static/shell.css":                       "text/css",
+		"/static/components.css":                  "text/css",
+		"/static/fonts/wix-madefor-display.woff2": "font/woff2",
+		"/static/fonts/radio-canada-big.woff2":    "font/woff2",
+		"/static/fonts/spline-sans-mono.woff2":    "font/woff2",
+		"/static/fonts/OFL.txt":                   "text/plain",
 	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
@@ -66,7 +61,7 @@ func TestStylesheetsAndFontsAreServed(t *testing.T) {
 		}
 	}
 	css, _ := fs.ReadFile(staticFS, "static/base.css")
-	for _, f := range []string{"/static/fonts/nunito-sans.woff2", "/static/fonts/ibm-plex-sans.woff2", "/static/fonts/inter.woff2", "/static/fonts/jetbrains-mono.woff2", "/static/fonts/dm-mono-400.woff2", "/static/fonts/dm-mono-500.woff2", "/static/fonts/ibm-plex-mono-400.woff2", "/static/fonts/ibm-plex-mono-500.woff2"} {
+	for _, f := range []string{"/static/fonts/wix-madefor-display.woff2", "/static/fonts/radio-canada-big.woff2", "/static/fonts/spline-sans-mono.woff2"} {
 		if !strings.Contains(string(css), f) {
 			t.Errorf("base.css does not use %s", f)
 		}
@@ -451,16 +446,20 @@ func contrast(a, b string) float64 {
 func TestThemeContrast(t *testing.T) {
 	css := mustRead(t, "static/base.css")
 	themes := map[string]map[string]string{
-		"neumorphic": themeTokens(t, css, ":root"),
-		"graphite":   themeTokens(t, css, `:root[data-theme="graphite"]`),
-		"ink":        themeTokens(t, css, `:root[data-theme="ink"]`),
+		"gopcorn": themeTokens(t, css, ":root"),
+		"ocean":   themeTokens(t, css, `:root[data-theme="ocean"]`),
+		"forest":  themeTokens(t, css, `:root[data-theme="forest"]`),
+		"night":   themeTokens(t, css, `:root[data-theme="night"]`),
 	}
 	// Every theme sets the same tokens, so a component never meets a missing one.
 	for name, th := range themes {
-		for k := range themes["neumorphic"] {
+		for k := range themes["gopcorn"] {
 			if th[k] == "" {
 				t.Errorf("%s has no --%s", name, k)
 			}
+		}
+		if got := strings.ToUpper(themeColor(name)); got != th["side"] {
+			t.Errorf("%s: the theme-color is %s, but --side is %s", name, got, th["side"])
 		}
 	}
 	text := [][2]string{
@@ -469,17 +468,26 @@ func TestThemeContrast(t *testing.T) {
 		{"text-2", "bg"}, {"text-2", "surface"}, {"text-2", "accent-soft"}, {"text-2", "bad-bg"}, {"text-2", "warn-bg"},
 		{"muted", "bg"}, {"muted", "surface"}, {"muted", "accent-soft"}, {"muted", "bad-bg"}, {"muted", "warn-bg"},
 		{"accent", "bg"}, {"accent", "surface"}, {"accent", "accent-soft"}, {"accent", "bad-bg"},
-		{"accent-ink", "surface"}, {"accent-ink", "accent-soft"}, // a plain pill; in a selected row it has the --surface colour
+		{"accent-ink", "surface"}, {"accent-ink", "accent-soft"}, // the hover of a link, the current tab
+		// a tinted part of a card and the head of a table; a plain pill
+		{"ink", "inset"}, {"text-2", "inset"}, {"muted", "inset"}, {"accent", "inset"}, {"ink", "off-bg"},
+		{"ink", "ok-bg"}, {"accent", "ok-bg"}, {"accent", "warn-bg"}, // banners and the links in them
+		// the rail, the dark tile and the sign-in page
+		{"on-side", "side"}, {"on-side-on", "side-on"}, {"on-side", "side-hover"}, {"on-side", "hero"}, {"side-muted", "side"}, {"side-muted", "side-hover"}, {"hero-muted", "side"}, {"hero-muted", "hero"},
+		// the round icons
+		{"area-blue", "area-blue-soft"}, {"area-amber", "area-amber-soft"}, {"area-green", "area-green-soft"},
+		{"area-teal", "area-teal-soft"}, {"area-violet", "area-violet-soft"}, {"area-rose", "area-rose-soft"},
 		// status words: pills, badges, error lines, the live mark
 		{"ok", "ok-bg"}, {"ok", "surface"}, {"ok", "bg"}, {"warn", "warn-bg"}, {"warn", "surface"},
 		{"bad", "bad-bg"}, {"bad", "surface"}, {"bad", "bg"}, {"off", "off-bg"}, {"off", "surface"},
 		// filled controls: primary and danger buttons, the current chip, the toast
-		{"on-accent", "accent"}, {"on-accent", "bad"}, {"surface", "ink"},
+		{"on-accent", "brand"}, {"on-accent", "accent"}, {"on-accent", "bad"}, {"on-strong", "strong"}, {"surface", "ink"},
 	}
 	ui := [][2]string{
 		{"accent", "surface"}, {"accent", "bg"}, {"field", "surface"}, {"field", "bg"},
 		{"switch-off", "surface"}, {"switch-on", "surface"}, {"warn-bar", "surface"},
 		{"switch-off", "accent-soft"}, {"switch-on", "accent-soft"}, // the switches in a selected row
+		{"brand", "surface"}, {"side-ok", "side-hover"}, {"side-warn", "side-hover"}, {"side-bad", "side-hover"}, // chart marks, the dot of the fleet line
 		{"accent", "accent-soft"}, // the focus ring in a selected row, and the ring of a plain pill in a selected row
 	}
 	for name, th := range themes {
