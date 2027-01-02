@@ -43,7 +43,7 @@ func TestShiftPoints(t *testing.T) {
 	}
 }
 
-// The grey line: the points of 24 hours ago, at the time of day of today; a gap breaks it; points
+// The pale line: the points of 24 hours ago, at the time of day of today; a gap breaks it; points
 // outside the range and points with no value are left out; no points give no line.
 func TestGhostOf(t *testing.T) {
 	now := time.Date(2026, 12, 20, 12, 0, 30, 0, time.UTC)
@@ -66,12 +66,12 @@ func TestGhostOf(t *testing.T) {
 		XLabel: [3]string{"a", "b", "now"}, Ghost: g}))
 	gi, ai := strings.Index(svg, `<polyline class="line ghost"`), strings.Index(svg, `<polygon class="area"`)
 	if gi < 0 || ai < 0 || gi > ai || strings.Count(svg, `class="line ghost"`) != 2 || !strings.Contains(svg, `<text class="dlab ghost"`) || !strings.Contains(svg, `>yesterday</text>`) {
-		t.Errorf("the chart has no grey line behind it\n%s", svg)
+		t.Errorf("the chart has no pale line behind it\n%s", svg)
 	}
 	svg = string(drawLines(linesInput{X: []float64{0.5}, Break: []bool{false}, Series: []lineSeries{{Class: "p95", Name: "p95", V: []float64{1}, Has: []bool{true}}},
 		Top: 2, Fmt: fmtDur, Ghost: g}))
 	if strings.Index(svg, `class="line ghost"`) > strings.Index(svg, `class="line p95"`) || !strings.Contains(svg, `<text class="dlab ghost"`) || strings.Contains(svg, `<circle class="last ghost"`) {
-		t.Errorf("lines with a grey line\n%s", svg)
+		t.Errorf("lines with a pale line\n%s", svg)
 	}
 }
 
@@ -115,7 +115,7 @@ func TestDeltas(t *testing.T) {
 	}{
 		{0, 0, "No data 24 hours ago. The tiles and the charts have nothing to compare with."},
 		{500, time.Hour, ""}, {500, 59 * time.Minute, ""},
-		{500, 5*time.Hour + 10*time.Minute, "The data of 24 hours ago covers only 5 hours 10 minutes of 6 hours. The grey lines have gaps, and the tiles compare with that part only."},
+		{500, 5*time.Hour + 10*time.Minute, "The data of 24 hours ago covers only 5 hours 10 minutes of 6 hours. The pale lines have gaps, and the tiles compare with that part only."},
 	} {
 		d := time.Hour
 		if tc.span > time.Hour {
@@ -287,26 +287,26 @@ func TestMetricsCompare(t *testing.T) {
 		want  []string
 		not   []string
 	}{
-		// No comparison: three chips, the first current; no deltas, no grey line.
+		// No comparison: three chips, the first current; no deltas, no pale line.
 		{"kernel=ck1", []string{`<nav class="chips compare-chips" aria-label="Compare">`, `<a class="chip" href="/metrics?kernel=ck1&amp;range=1h" aria-current="true">No comparison</a>`,
 			`<a class="chip" href="/metrics?compare=yesterday&amp;kernel=ck1&amp;range=1h">Compare with 24 hours ago</a>`,
 			`<a class="chip" href="/metrics?compare=kernels&amp;kernel=all&amp;range=1h">Compare kernels</a>`,
 			`<a class="btn" href="/metrics.csv?kernel=ck1&amp;range=1h" download>`, `Download CSV</a>`},
 			[]string{`class="sub delta"`, `class="line ghost"`}},
-		// 24 hours ago: the tiles say the change in words, the charts have grey lines with a direct label.
+		// 24 hours ago: the tiles say the change in words, the charts have pale lines with a direct label.
 		{"kernel=ck1&compare=yesterday", []string{`<a class="chip" href="/metrics?compare=yesterday&amp;kernel=ck1&amp;range=1h" aria-current="true">Compare with 24 hours ago</a>`,
 			`<span class="delta-arrow" aria-hidden="true">↑</span> 100% more calls. 24 hours ago: 1.0`,
 			`<span class="delta-arrow" aria-hidden="true">↑</span> More errors. 24 hours ago: 1.7 %.`,
 			`101% slower. 24 hours ago: ≈ 24`, `A slower bucket. 24 hours ago: 10 ms to 25 ms.`,
-			`<polyline class="line ghost"`, `<text class="dlab ghost"`, `>yesterday</text>`, `A grey dashed line shows p95 24 hours ago, highest`,
-			`yesterday, a thin grey dashed line`, `<input type="hidden" name="compare" value="yesterday">`,
+			`<polyline class="line ghost"`, `<text class="dlab ghost"`, `>yesterday</text>`, `A pale dashed line shows p95 24 hours ago, highest`,
+			`yesterday, a thin pale dashed line`, `<input type="hidden" name="compare" value="yesterday">`,
 			`href="/metrics?compare=yesterday&amp;kernel=ck1&amp;range=6h"`, // the range chips keep the comparison
 			`The comparison reads the same range 24 hours earlier`}, nil},
 		// ck2 has nothing 24 hours ago: no fake zeros.
 		{"kernel=ck2&compare=yesterday", []string{`No data 24 hours ago.`, `No data 24 hours ago. The tiles and the charts have nothing to compare with.`, `There is no data 24 hours ago.`},
 			[]string{`class="line ghost"`, `more calls`}},
 		// 6 hours: 24 hours ago covers only 90 minutes of the range.
-		{"kernel=ck1&compare=yesterday&range=6h", []string{`The data of 24 hours ago covers only 1 hour `, ` of 6 hours. The grey lines have gaps`, `<polyline class="line ghost"`}, nil},
+		{"kernel=ck1&compare=yesterday&range=6h", []string{`The data of 24 hours ago covers only 1 hour `, ` of 6 hours. The pale lines have gaps`, `<polyline class="line ghost"`}, nil},
 		// The kernels side by side.
 		{"compare=kernels", []string{`<h2 id="kcompare-title">Kernels side by side</h2>`, `<h2 id="metrics-title">All kernels</h2>`,
 			`<polyline class="line k0"`, `<polyline class="line k1"`, `<polyline class="line k2"`, `<text class="dlab k1"`,

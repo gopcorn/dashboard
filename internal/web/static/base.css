@@ -1,5 +1,5 @@
 /* base.css: fonts, themes, reset and type.
-   Four themes: gopcorn (the default, the :root block), ocean, forest and night. The server sets data-theme on the html
+   Two themes: gopcorn (Butter, the default, the :root block) and night (Dark roast). The server sets data-theme on the html
    element from the "theme" cookie. Every theme sets the same colour tokens, so a component never knows which theme it
    is in, and no component has a colour of its own. Status colours always come with a text label. Text keeps at least
    4.5:1 on its ground, and TestThemeContrast checks every theme. */
@@ -30,76 +30,52 @@
 }
 
 /* What a token is for.
-   --bg the tinted page; --surface a card; --inset a tinted part inside a card, and the head of a table.
-   --edge the border of a card; --line and --line-soft the lines in it; --control the border of a button; --field the
-   border of a field (3:1, because it shows where to type).
-   --brand filled controls and chart marks; --accent links, the focus ring and the current tab; --accent-ink their hover.
-   --strong the dark fill of a pressed chip. --side* the rail, with --side-on the current section in it; --hero the light end of the dark tile and of the sign-in page.
-   --area-* one colour for each part of the dashboard, only for the round icon (.part). Red is not one: it is an alert. */
+   --bg the page, and the ground of fields and plain buttons; --surface a card; --inset a tinted part inside a card, and
+   the head of a table.
+   --edge the border of a box that is not a card; --card-edge the border of a card (the colour of the card: a card has no
+   line of its own); --line and --line-soft the lines in it; --control the border of a button; --field the border of a
+   field (3:1, because it shows where to type).
+   --brand filled controls and bars; --accent links, the focus ring and the current tab; --accent-ink their hover.
+   --chart the line of a chart, --chart-area the ground under it, --chart-2 every second line when a chart compares.
+   --strong the dark fill of a pressed chip. --side* the rail, with --side-on the current section in it, and the sign-in page.
+   --lead the first key number of the overview while all is well.
+   --solid-* the filled labels: ok is up, warn differs or is stale, bad is down or an error.
+   The only colours are those of the logo: amber, cream, butter, brown and teal, in lighter and darker steps. There is no
+   red and no green, so a problem is a filled label with a word. TestThemeColours keeps it so. */
 
-/* Gopcorn (the default): the colours of the logo. Brown #5B3A1E is the rail and the text, amber #F2B544 the current
-   section, teal #1F7F8C the actions and the charts, cream #FFF3D6 the page. Amber is too light to carry text or a mark
-   on white, so it stays on the brown. */
+/* Butter (the default, key "gopcorn"): the rail has the amber of the logo, #F2B544, so the logo melts into it. Cream
+   #FFF3D6 cards on warm white, brown #5B3A1E for problems, teal #1F7F8C for actions. Amber is too light to carry text on
+   cream, so text on amber is brown. */
 [data-theme-preview="gopcorn"],
 :root {
   color-scheme: light;
-  --bg: #FDF7E9; --surface: #FFFFFF; --inset: #FBF3E0; --ink: #2B1B0D; --text-2: #54402D; --muted: #665240; --faint: #96826D;
-  --edge: #E0CFB0; --line: #EBDFC8; --line-soft: #F2E9D7; --control: #DCC9A7; --field: #8A745C;
-  --brand: #1F7F8C; --on-accent: #FFFFFF; --accent: #14626D; --accent-ink: #0D4A53; --accent-soft: #E0F1F2;
-  --ok: #0F6B2D; --ok-bg: #D5F5D2; --ok-dot: #1F8A54; --warn: #7A4A00; --warn-bg: #FFE6B3; --warn-bar: #A66A00;
-  --bad: #B3191B; --bad-bg: #FFDCD6; --off: #54402D; --off-bg: #F3E8D2;
-  --strong: #5B3A1E; --on-strong: #FFFFFF; --knob: #FFFFFF; --switch-off: #8A745C; --switch-on: #1F7F8C;
-  --side: #3A2412; --on-side: #FFFFFF; --side-muted: #E3CDA9; --side-hover: #523419; --side-on: #F2B544; --on-side-on: #3A2412; --hero: #7C5127; --hero-muted: #FFF3D6;
-  --side-ok: #8BE0A4; --side-warn: #F8DB83; --side-bad: #FFA79F;
-  --area-blue: #1A4FAE; --area-blue-soft: #DBE8FF; --area-amber: #7A4A00; --area-amber-soft: #FFE6B3; --area-green: #0B5A26; --area-green-soft: #D0F4D5; --area-teal: #0B5A5E; --area-teal-soft: #D0F1F1; --area-violet: #5A35B0; --area-violet-soft: #EBE1FF; --area-rose: #9B1F4D; --area-rose-soft: #FFE0EA;
+  --bg: #FFFCF3; --surface: #FFF3D6; --inset: #FBE8BC; --ink: #2B1B0D; --text-2: #54371E; --muted: #6B4A2C; --faint: #96764F;
+  --edge: #EBCF94; --card-edge: #FFF3D6; --line: #F0D595; --line-soft: #F5E1B0; --control: #CFA765; --field: #9A7344;
+  --brand: #1F7F8C; --on-accent: #FFFFFF; --accent: #14626D; --accent-ink: #0D4A53; --accent-soft: #D9E9DD;
+  --chart: #5B3A1E; --chart-area: #F2B544; --chart-2: #14626D;
+  --ok: #14626D; --ok-bg: #D9E9DD; --ok-dot: #1F7F8C; --warn: #6E4812; --warn-bg: #F8DB83; --warn-bar: #A8701F;
+  --bad: #5B3A1E; --bad-bg: #F8D08A; --off: #5B3A1E; --off-bg: #F6E2B2;
+  --solid-ok: #14626D; --on-solid-ok: #FFFFFF; --solid-warn: #F2B544; --on-solid-warn: #2B1B0D; --solid-bad: #5B3A1E; --on-solid-bad: #FFF3D6;
+  --strong: #5B3A1E; --on-strong: #FFF3D6; --knob: #FFFFFF; --switch-off: #9A7344; --switch-on: #1F7F8C;
+  --side: #F2B544; --on-side: #2B1B0D; --side-muted: #4A2F17; --side-hover: #F8DB83; --side-on: #5B3A1E; --on-side-on: #FFF3D6;
+  --side-ok: #1F7F8C; --side-warn: #A8701F; --side-bad: #5B3A1E; --lead: #F2B544; --on-lead: #2B1B0D;
   --shadow: rgba(58, 36, 18, 0.18); --shade: rgba(58, 36, 18, 0.12); --backdrop: rgba(43, 27, 13, 0.55);
 }
 
-/* Ocean: blue. */
-[data-theme-preview="ocean"],
-:root[data-theme="ocean"] {
-  color-scheme: light;
-  --bg: #F0F5FB; --surface: #FFFFFF; --inset: #EEF3FA; --ink: #131A23; --text-2: #3D4856; --muted: #4E5A69; --faint: #7B8898;
-  --edge: #BCCADB; --line: #D3DDE9; --line-soft: #DDE5EE; --control: #BCCADB; --field: #6C7A8B;
-  --brand: #1F62C9; --on-accent: #FFFFFF; --accent: #174FA6; --accent-ink: #0F3B80; --accent-soft: #E3EEFC;
-  --ok: #0F7430; --ok-bg: #D0FCCE; --ok-dot: #1F8A54; --warn: #7A4A00; --warn-bg: #FFE8BF; --warn-bar: #A66A00;
-  --bad: #BA1A1A; --bad-bg: #FFDAD6; --off: #3D4856; --off-bg: #E3EBF5;
-  --strong: #0C2038; --on-strong: #FFFFFF; --knob: #FFFFFF; --switch-off: #6C7A8B; --switch-on: #1F62C9;
-  --side: #0C2038; --on-side: #FFFFFF; --side-muted: #B3C8E0; --side-hover: #18324F; --side-on: #1F62C9; --on-side-on: #FFFFFF; --hero: #1C539E; --hero-muted: #C9DCF3;
-  --side-ok: #72DC98; --side-warn: #FFD48A; --side-bad: #FF9D94;
-  --area-blue: #1A4FAE; --area-blue-soft: #DBE8FF; --area-amber: #7A4A00; --area-amber-soft: #FFE8BF; --area-green: #0B5A26; --area-green-soft: #D0F4D5; --area-teal: #0B5A5E; --area-teal-soft: #D0F1F1; --area-violet: #5A35B0; --area-violet-soft: #EBE1FF; --area-rose: #9B1F4D; --area-rose-soft: #FFE0EA;
-  --shadow: rgba(12, 24, 40, 0.18); --shade: rgba(12, 24, 40, 0.12); --backdrop: rgba(12, 24, 40, 0.55);
-}
-
-/* Forest: green. */
-[data-theme-preview="forest"],
-:root[data-theme="forest"] {
-  color-scheme: light;
-  --bg: #F1F7EF; --surface: #FFFFFF; --inset: #F0F5EB; --ink: #171D17; --text-2: #3F4A3D; --muted: #4C584A; --faint: #7D897A;
-  --edge: #BECABA; --line: #D5DED2; --line-soft: #DFE6DC; --control: #BECABA; --field: #6F7A6C;
-  --brand: #138636; --on-accent: #FFFFFF; --accent: #006B27; --accent-ink: #00501C; --accent-soft: #E2F5E0;
-  --ok: #0F7430; --ok-bg: #D0FCCE; --ok-dot: #1F8A54; --warn: #7A4A00; --warn-bg: #FFE8BF; --warn-bar: #A66A00;
-  --bad: #BA1A1A; --bad-bg: #FFDAD6; --off: #3F4A3D; --off-bg: #E4EADF;
-  --strong: #0B2213; --on-strong: #FFFFFF; --knob: #FFFFFF; --switch-off: #6F7A6C; --switch-on: #138636;
-  --side: #0B2213; --on-side: #FFFFFF; --side-muted: #B0CFB2; --side-hover: #17351F; --side-on: #138636; --on-side-on: #FFFFFF; --hero: #1B6536; --hero-muted: #C5E4C3;
-  --side-ok: #72DC98; --side-warn: #FFD48A; --side-bad: #FF9D94;
-  --area-blue: #1A4FAE; --area-blue-soft: #DBE8FF; --area-amber: #7A4A00; --area-amber-soft: #FFE8BF; --area-green: #0B5A26; --area-green-soft: #D0F4D5; --area-teal: #0B5A5E; --area-teal-soft: #D0F1F1; --area-violet: #5A35B0; --area-violet-soft: #EBE1FF; --area-rose: #9B1F4D; --area-rose-soft: #FFE0EA;
-  --shadow: rgba(12, 24, 40, 0.18); --shade: rgba(12, 24, 40, 0.12); --backdrop: rgba(12, 24, 40, 0.55);
-}
-
-/* Night: the dark theme, the same logo colours on dark brown. Amber is the accent here. */
+/* Dark roast (the dark theme, key "night"): the same colours on dark brown. Amber is the accent and the alarm here. */
 [data-theme-preview="night"],
 :root[data-theme="night"] {
   color-scheme: dark;
-  --bg: #19110A; --surface: #241910; --inset: #2F2217; --ink: #F7ECD9; --text-2: #DCCBB2; --muted: #C4B196; --faint: #94816A;
-  --edge: #4D3A28; --line: #3D2D1F; --line-soft: #352719; --control: #5E4833; --field: #8F7960;
-  --brand: #F2B544; --on-accent: #2B1B0D; --accent: #F2B544; --accent-ink: #F8DB83; --accent-soft: #443016;
-  --ok: #7FDC9C; --ok-bg: #17432A; --ok-dot: #4CC97A; --warn: #FFD48A; --warn-bg: #533A0C; --warn-bar: #D9A441;
-  --bad: #FF9D94; --bad-bg: #4F1A19; --off: #DCCBB2; --off-bg: #3A2B1D;
-  --strong: #7C5127; --on-strong: #FFFFFF; --knob: #FFFFFF; --switch-off: #8F7960; --switch-on: #2E9AA8;
-  --side: #100A05; --on-side: #FFFFFF; --side-muted: #CDB898; --side-hover: #2B1D11; --side-on: #F2B544; --on-side-on: #2B1B0D; --hero: #7C5127; --hero-muted: #FFF3D6;
-  --side-ok: #8BE0A4; --side-warn: #F8DB83; --side-bad: #FFA79F;
-  --area-blue: #B5D0FF; --area-blue-soft: #1D3560; --area-amber: #FFD48A; --area-amber-soft: #533A0C; --area-green: #A6ECB8; --area-green-soft: #17432A; --area-teal: #9FE3E5; --area-teal-soft: #14444A; --area-violet: #D3C1FF; --area-violet-soft: #3D2B6B; --area-rose: #FFB8CF; --area-rose-soft: #5B1F38;
+  --bg: #2B1B0D; --surface: #382411; --inset: #432C16; --ink: #FFF3D6; --text-2: #F0DDB4; --muted: #DDBF8C; --faint: #A98755;
+  --edge: #5A3D20; --card-edge: #382411; --line: #553A1E; --line-soft: #4A3018; --control: #7A5830; --field: #A98250;
+  --brand: #F2B544; --on-accent: #2B1B0D; --accent: #F2B544; --accent-ink: #F8DB83; --accent-soft: #54391A;
+  --chart: #F2B544; --chart-area: #5E4119; --chart-2: #6BBBC6;
+  --ok: #8CCBD2; --ok-bg: #1A4A50; --ok-dot: #4FA9B5; --warn: #F8DB83; --warn-bg: #5B3F14; --warn-bar: #E8A33D;
+  --bad: #F2B544; --bad-bg: #614012; --off: #DDBF8C; --off-bg: #4D341B;
+  --solid-ok: #1F7F8C; --on-solid-ok: #FFFFFF; --solid-warn: #5B3F14; --on-solid-warn: #F8DB83; --solid-bad: #F2B544; --on-solid-bad: #2B1B0D;
+  --strong: #F2B544; --on-strong: #2B1B0D; --knob: #FFFFFF; --switch-off: #A98755; --switch-on: #3E9AA7;
+  --side: #1C1108; --on-side: #FFF3D6; --side-muted: #DDBF8C; --side-hover: #382411; --side-on: #F2B544; --on-side-on: #2B1B0D;
+  --side-ok: #6BBBC6; --side-warn: #F8DB83; --side-bad: #F2B544; --lead: #5B3A1E; --on-lead: #FFF3D6;
   --shadow: rgba(0, 0, 0, 0.55); --shade: rgba(0, 0, 0, 0.5); --backdrop: rgba(0, 0, 0, 0.6);
 }
 
@@ -109,9 +85,9 @@
   --head: "Wix Madefor Display", system-ui, sans-serif;
   --sans: "Radio Canada Big", system-ui, sans-serif;
   --mono: "Spline Sans Mono", ui-monospace, monospace;
-  --fs-badge: 10px; --fs-sm: 11px; --fs-md: 13px; --fs-lg: 14px; --fs-title: 16px; --fs-head: 20px; --fs-phone: 22px;
+  --fs-badge: 12px; --fs-sm: 12px; --fs-md: 14px; --fs-lg: 15px; --fs-title: 18px; --fs-head: 26px; --fs-num: 21px; --fs-kpi: 38px; --fs-phone: 24px;
   --fs-touch: 16px; /* fields on a phone: below 16px, Safari zooms the page when a field gets the focus */
-  --radius-xs: 6px; --radius-sm: 12px; --radius: 16px; --head-w: 700;
+  --radius-xs: 6px; --radius-sm: 12px; --radius: 18px; --head-w: 800;
   --hover: var(--inset); --btn-edge: var(--control);
 }
 
@@ -135,7 +111,7 @@ a:hover { color: var(--accent-ink); text-decoration: underline; }
 
 h1, h2, h3 { font-family: var(--head); }
 h1 { margin: 0; font-size: var(--fs-head); line-height: 1.25; font-weight: var(--head-w); letter-spacing: -0.01em; }
-h2 { margin: 0; font-size: var(--fs-title); line-height: 1.3; font-weight: 600; }
+h2 { margin: 0; font-size: var(--fs-title); line-height: 1.3; font-weight: 700; }
 h3 { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
 p { margin: 0; }
 ul { margin: 0; padding-left: 20px; }
@@ -152,7 +128,8 @@ kbd { font-size: var(--fs-sm); border: 1px solid var(--control); border-radius: 
    full stop ("0 %", "1.84 s"). So tabular-nums always comes with --head. */
 .num { font-family: var(--head); font-variant-numeric: tabular-nums; }
 .err { color: var(--bad); }
-.badtext { color: var(--bad); font-weight: 700; }
+/* A number or a word that is a problem: a filled label, because no colour of the logo says "error" alone. */
+.badtext { padding: 1px 7px; border-radius: 999px; background: var(--solid-bad); color: var(--on-solid-bad); font-weight: 700; }
 .danger-text { color: var(--bad) !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 

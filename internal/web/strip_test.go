@@ -101,7 +101,7 @@ func TestBusiestFragment(t *testing.T) {
 	_, frag = get(c, ts.URL, "/fragments/busiest")
 	for _, want := range []string{`<h2 id="busiest-title">Busiest operations</h2><a href="/operations">All operations</a>`,
 		`<th scope="col" class="num">Calls/s</th>`,
-		`<tr><td><a class="mono" href="/operations/shop/buy">shop.buy</a></td><td class="num">1.0`, `</td><td class="num badtext">5 %</td>`, // 60 calls a minute, 3 server errors
+		`<tr><td><a class="mono" href="/operations/shop/buy">shop.buy</a></td><td class="num">1.0`, `</td><td class="num"><span class="badtext">5 %</span></td>`, // 60 calls a minute, 3 server errors
 		`<a class="mono" href="/operations/shop/report">shop.report</a></td><td class="num">0.5`, `</td><td class="num">0 %</td>`,
 		`<a class="mono" href="/operations/x/y">x.y</a>`,
 		`From the stored minutes of the last hour, all kernels.`} {

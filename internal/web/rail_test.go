@@ -40,9 +40,9 @@ func TestThemeAndDensityCookies(t *testing.T) {
 	}{
 		{nil, `<html lang="en" data-theme="gopcorn">`},
 		{[]*http.Cookie{{Name: "theme", Value: "night"}}, `<html lang="en" data-theme="night">`},
-		{[]*http.Cookie{{Name: "theme", Value: "ocean"}, {Name: "density", Value: "compact"}}, `<html lang="en" data-theme="ocean" data-density="compact">`},
-		{[]*http.Cookie{{Name: "theme", Value: "forest"}}, `<html lang="en" data-theme="forest">`},
-		// Older versions had other themes. The dark ones move to night, the light ones to the default.
+		{[]*http.Cookie{{Name: "theme", Value: "ocean"}, {Name: "density", Value: "compact"}}, `<html lang="en" data-theme="gopcorn" data-density="compact">`},
+		{[]*http.Cookie{{Name: "theme", Value: "forest"}}, `<html lang="en" data-theme="gopcorn">`},
+		// Older versions had other themes (ocean and forest too). The dark ones move to night, the light ones to the default.
 		{[]*http.Cookie{{Name: "theme", Value: "graphite"}}, `<html lang="en" data-theme="night">`},
 		{[]*http.Cookie{{Name: "theme", Value: "neumorphic"}}, `<html lang="en" data-theme="gopcorn">`},
 		{[]*http.Cookie{{Name: "theme", Value: "ink"}}, `<html lang="en" data-theme="gopcorn">`},
@@ -298,7 +298,7 @@ func TestAppearancePage(t *testing.T) {
 	u, _ := url.Parse(ts.URL)
 	for _, tc := range []struct {
 		cookie, pressed string
-	}{{"", "gopcorn"}, {"graphite", "night"}, {"forest", "forest"}} {
+	}{{"", "gopcorn"}, {"graphite", "night"}, {"forest", "gopcorn"}} {
 		cookies := []*http.Cookie{{Name: "theme", Value: tc.cookie, MaxAge: -1}}
 		if tc.cookie != "" {
 			cookies = []*http.Cookie{{Name: "theme", Value: tc.cookie}}
@@ -308,7 +308,7 @@ func TestAppearancePage(t *testing.T) {
 		if res.StatusCode != 200 {
 			t.Fatalf("appearance: %d", res.StatusCode)
 		}
-		for _, k := range []string{"gopcorn", "ocean", "forest", "night"} {
+		for _, k := range []string{"gopcorn", "night"} {
 			want := `data-pref="theme" data-value="` + k + `" aria-pressed="` + map[bool]string{true: "true", false: "false"}[k == tc.pressed] + `"`
 			if !strings.Contains(page, want) {
 				t.Errorf("cookie %q: no %s", tc.cookie, want)
@@ -316,6 +316,9 @@ func TestAppearancePage(t *testing.T) {
 		}
 		if strings.Contains(page, `data-pref="theme" data-value=""`) || strings.Contains(page, `id="pref-theme"`) {
 			t.Error("the old theme chips are still in the page")
+		}
+		if strings.Contains(page, `data-value="ocean"`) || strings.Contains(page, `data-value="forest"`) {
+			t.Error("a theme that is gone is still in the page")
 		}
 	}
 }

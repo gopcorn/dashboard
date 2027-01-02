@@ -66,7 +66,7 @@
     <li><svg class="legend-key line p99" width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><line x1="2" y1="6" x2="24" y2="6"/></svg>p99, a dotted line</li>
     <li><svg class="legend-key line c5" width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><line x1="2" y1="6" x2="24" y2="6"/></svg>5xx, a solid line</li>
     <li><svg class="legend-key line c4" width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><line x1="2" y1="6" x2="24" y2="6"/></svg>4xx, a dashed line</li>
-    {{if eq .Compare "yesterday"}}<li><svg class="legend-key line ghost" width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><line x1="2" y1="6" x2="24" y2="6"/></svg>yesterday, a thin grey dashed line: the same time of day 24 hours ago (p95, calls, 5xx)</li>{{end}}
+    {{if eq .Compare "yesterday"}}<li><svg class="legend-key line ghost" width="26" height="12" viewBox="0 0 26 12" aria-hidden="true"><line x1="2" y1="6" x2="24" y2="6"/></svg>yesterday, a thin pale dashed line: the same time of day 24 hours ago (p95, calls, 5xx)</li>{{end}}
     <li><svg class="legend-key mark" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><polygon points="2,13 14,13 8,3"/></svg>A kernel restart. The list under the charts names each one.</li>
   </ul>
   {{template "restarts" .}}
