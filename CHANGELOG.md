@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/gopcorn/dashboard/compare/v1.3.0...v1.4.0) (2027-01-02)
+
+
+### Features
+
+* **web:** use only the gopcorn colors, with the themes Butter and Dark roast ([#15](https://github.com/gopcorn/dashboard/issues/15)) ([b3cb272](https://github.com/gopcorn/dashboard/commit/b3cb2722286ee00262df4f817c1b7f1fcebf70ea))
+
 ## [1.3.0](https://github.com/gopcorn/dashboard/compare/v1.2.0...v1.3.0) (2027-01-01)
 
 
