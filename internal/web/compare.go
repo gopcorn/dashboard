@@ -51,7 +51,7 @@ func shiftPoints(pts []store.OpPoint, d time.Duration) []store.OpPoint {
 	return out
 }
 
-// ghostLine is a thin grey dashed line behind a chart: the same value 24 hours ago. It has a direct
+// ghostLine is a thin pale dashed line behind a chart: the same value 24 hours ago. It has a direct
 // label, so the pattern and the word tell it apart, not the colour.
 type ghostLine struct {
 	Name  string    // the direct label: "yesterday"
@@ -59,7 +59,7 @@ type ghostLine struct {
 	Break []bool    // Break[i]: a gap comes before point i
 }
 
-// ghostOf makes the grey line of the points of 24 hours ago, already shifted by 24 hours, with the
+// ghostOf makes the pale line of the points of 24 hours ago, already shifted by 24 hours, with the
 // value pick. It returns nil when there are no points.
 func ghostOf(prev []store.OpPoint, from, now time.Time, step time.Duration, pick func(store.OpPoint) (float64, bool)) *ghostLine {
 	span := now.Sub(from)
@@ -83,10 +83,10 @@ func ghostOf(prev []store.OpPoint, from, now time.Time, step time.Duration, pick
 	return g
 }
 
-// ghostEnd is where the grey line ends, for its label.
+// ghostEnd is where the pale line ends, for its label.
 type ghostEnd struct{ x, y float64 }
 
-// drawGhost writes the grey line inside the plot of a chart, and returns its newest point (nil when
+// drawGhost writes the pale line inside the plot of a chart, and returns its newest point (nil when
 // there is no line). y maps a value to the plot.
 func drawGhost(b *strings.Builder, g *ghostLine, y func(float64) float64) *ghostEnd {
 	if g == nil || len(g.X) == 0 {
@@ -110,7 +110,7 @@ func drawGhost(b *strings.Builder, g *ghostLine, y func(float64) float64) *ghost
 	return &ghostEnd{x: g.X[n], y: y(g.V[n])}
 }
 
-// ghostMax is the highest value of a grey line, for the scale; 0 for none.
+// ghostMax is the highest value of a pale line, for the scale; 0 for none.
 func ghostMax(g *ghostLine) float64 {
 	hi := 0.0
 	if g != nil {

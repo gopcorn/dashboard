@@ -212,7 +212,7 @@ type chartInput struct {
 	XLabel [3]string
 	Last   string // the time of the newest point, for its hover text
 	Marks  []chartMark
-	Ghost  *ghostLine // a thin grey line behind the chart (24 hours ago), or nil
+	Ghost  *ghostLine // a thin pale line behind the chart (24 hours ago), or nil
 }
 
 // The chart in pixels. The SVG has no viewBox, so a text stays 13px at every width. The line sits in an
@@ -269,7 +269,7 @@ func drawChart(c chartInput) template.HTML {
 		fmt.Fprintf(&b, `<circle class="last" cx="%.2f%%" cy="%.1f" r="4.5"><title>%s: %s at %s UTC</title></circle>`, c.X[n-1]*100, curY, esc(c.Title), fmtRate(c.V[n-1]), esc(c.Last))
 	}
 	if ghostEnd != nil {
-		// The label of the grey line goes above its newest point, or below it when the newest point of
+		// The label of the pale line goes above its newest point, or below it when the newest point of
 		// the chart is near.
 		ly := math.Max(ghostEnd.y-8, 13)
 		if !math.IsNaN(curY) && math.Abs(ly-curY) < 14 {

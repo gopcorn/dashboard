@@ -558,7 +558,7 @@ func stepWords(d time.Duration) string {
 	return plural(int(d/time.Second), "second", "seconds")
 }
 
-// logHist is the small chart over the list: one bar for each time bucket, the errors in red at its foot.
+// logHist is the small chart over the list: one bar for each time bucket, the errors in the colour of a problem at its foot.
 type logHist struct {
 	SVG      template.HTML
 	From, To string // the times at the two ends, UTC

@@ -425,7 +425,7 @@ type linesInput struct {
 	Last   string // the time of the newest point
 	Fmt    func(float64) string
 	Marks  []chartMark
-	Ghost  *ghostLine // a thin grey line behind the others (24 hours ago), or nil
+	Ghost  *ghostLine // a thin pale line behind the others (24 hours ago), or nil
 	Shapes bool       // the newest point of each series has its own shape (shapeOf), not a circle
 }
 
@@ -491,7 +491,7 @@ func drawLines(c linesInput) template.HTML {
 	}
 	for _, e := range ends {
 		switch {
-		case e.ghost: // the grey line has a label and no point
+		case e.ghost: // the pale line has a label and no point
 		case c.Shapes:
 			fmt.Fprintf(&b, `<svg class="last %s" x="%.2f%%" y="%.1f" overflow="visible"><title>%s: %s at %s UTC</title>%s</svg>`, esc(e.class), e.x*100, e.y, esc(e.name), esc(c.Fmt(e.v)), esc(c.Last), shapeOf(e.k))
 		default:
@@ -907,7 +907,7 @@ func (s *Server) metricsView(ctx context.Context, q url.Values) (metricsView, er
 }
 
 // metricsCharts draws the four charts: latency, calls, errors and alerts.
-// prev are the points of 24 hours ago, shifted by 24 hours, for the grey lines; nil for none.
+// prev are the points of 24 hours ago, shifted by 24 hours, for the pale lines; nil for none.
 func metricsCharts(pts, prev []store.OpPoint, ksamples []store.KernelSample, restarts []restartRow, from, now time.Time, step time.Duration, rng metricsRange, scope, op string) []historyChart {
 	span := now.Sub(from)
 	frac := func(t time.Time) float64 { return math.Min(1, math.Max(0, float64(t.Sub(from))/float64(span))) }
@@ -1028,14 +1028,14 @@ func metricsCharts(pts, prev []store.OpPoint, ksamples []store.KernelSample, res
 		})
 	}
 	if prev != nil {
-		// The accessible names say what the grey lines show.
+		// The accessible names say what the pale lines show.
 		for _, c := range []struct {
 			ch    *historyChart
 			g     *ghostLine
 			what  string
 			value func(float64) string
 		}{{&latChart, latGhost, "p95", fmtDur}, {&callsChart, callsGhost, "calls a second", fmtRate}, {&errChart, errGhost, "server errors a second", fmtRate}} {
-			txt := " A grey dashed line shows " + c.what + " 24 hours ago"
+			txt := " A pale dashed line shows " + c.what + " 24 hours ago"
 			if c.g == nil {
 				txt = " There is no data 24 hours ago."
 			} else {
@@ -1079,7 +1079,7 @@ func prevNote(calls int64, span, d time.Duration) string {
 	case calls <= 0:
 		return "No data 24 hours ago. The tiles and the charts have nothing to compare with."
 	case span < d-2*time.Minute:
-		return "The data of 24 hours ago covers only " + fmtSpan(span) + " of " + fmtSpan(d) + ". The grey lines have gaps, and the tiles compare with that part only."
+		return "The data of 24 hours ago covers only " + fmtSpan(span) + " of " + fmtSpan(d) + ". The pale lines have gaps, and the tiles compare with that part only."
 	}
 	return ""
 }

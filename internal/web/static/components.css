@@ -713,7 +713,7 @@ figcaption b { font-size: var(--fs-md); }
 .errbar .bar .bar-bg { fill: var(--line); }
 .errbar .bar .bar-fill { fill: var(--bad); }
 
-/* Compare with 24 hours ago: a thin grey dashed line behind the others, with the direct label "yesterday",
+/* Compare with 24 hours ago: a thin pale dashed line behind the others, with the direct label "yesterday",
    and a line of words under each tile. */
 .compare-chips { margin-top: -4px; }
 .hchart .line.ghost, .legend-key.ghost line { stroke: var(--faint); stroke-width: 1.5; stroke-dasharray: 3 3; }
