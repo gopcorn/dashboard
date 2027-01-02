@@ -3,7 +3,7 @@
 // Also the menu button of small screens (at the end).
 (function () {
   "use strict";
-  var allowed = { theme: ["gopcorn", "ocean", "forest", "night"], density: ["", "compact"] };
+  var allowed = { theme: ["gopcorn", "night"], density: ["", "compact"] };
   var root = document.documentElement;
 
   function save(name, value) {

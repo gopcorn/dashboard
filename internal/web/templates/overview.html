@@ -10,7 +10,6 @@
 {{with .V.Health}}<div class="banner{{with .Class}} {{.}}{{end}} health">{{template "icon" .Icon}}<p><b class="banner-title" data-announce="fleet">{{.Title}}</b>{{if .Href}} <a href="{{.Href}}">{{.Link}}</a>{{end}}</p></div>{{end}}
 <section class="tiles kpis" aria-label="Key numbers">{{range .KPIs}}
   <div class="tile{{with .Class}} {{.}}{{end}}">
-    <span class="part {{.Area}}">{{template "icon" .Icon}}</span>
     <span class="label">{{.Label}}</span>
     <span class="value">{{if .Value}}{{nbsp .Value}}{{else}}{{template "none" "no value"}}{{end}}</span>
     <span class="sub">{{.Sub}}</span>
@@ -39,10 +38,10 @@
   <td>{{if .S.Hello.Version}}{{.S.Hello.Version}}{{else}}{{template "none" "not known"}}{{end}}{{if .VersionDrift}} <span class="pill warn" title="Most kernels run another version">differs</span>{{end}}</td>
   <td>{{if .S.Hello.ConfigHash}}<code>{{short .S.Hello.ConfigHash}}</code>{{else}}{{template "none" "not known"}}{{end}}{{if .ConfigDrift}} <span class="pill warn" title="Most kernels run another config">differs</span>{{end}}</td>
   <td class="num">{{rate .S.Total.Calls}}</td>
-  <td class="num {{if gt .S.Total.C5 0.0}}badtext{{end}}">{{rate .S.Total.C5}}</td>
+  <td class="num">{{if gt .S.Total.C5 0.0}}<span class="badtext">{{rate .S.Total.C5}}</span>{{else}}{{rate .S.Total.C5}}{{end}}</td>
   <td class="num">{{.S.Snap.InFlight}}</td>
   <td class="num">{{.FeaturesOn}} / {{.FeaturesTotal}}</td>
-  <td class="num {{if .S.Snap.Firing}}badtext{{end}}">{{.S.Snap.Firing}}</td>
+  <td class="num">{{if .S.Snap.Firing}}<span class="badtext">{{.S.Snap.Firing}}</span>{{else}}0{{end}}</td>
   <td>{{if eq .Status "down"}}{{template "none" "down"}}{{else}}{{uptime .S.Snap.UptimeSeconds}}{{end}}</td>
 </tr>
 {{end}}
@@ -69,7 +68,7 @@
 {{with .B}}{{if .Rows}}<div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the busiest operations"><table class="compact">
 <thead><tr><th scope="col">Operation</th><th scope="col" class="num">{{.CallsHead}}</th><th scope="col" class="num"><abbr title="Server errors">5xx</abbr></th><th scope="col" class="num">p95</th></tr></thead>
 <tbody>{{range .Rows}}
-<tr><td><a class="mono" href="{{.Href}}">{{.Label}}</a></td><td class="num">{{.Calls}}</td><td class="num{{if .High}} badtext{{end}}">{{.Err}}</td><td class="num" title="{{.P95Note}}">{{nbsp .P95}}</td></tr>{{end}}
+<tr><td><a class="mono" href="{{.Href}}">{{.Label}}</a></td><td class="num">{{.Calls}}</td><td class="num">{{if .High}}<span class="badtext">{{.Err}}</span>{{else}}{{.Err}}{{end}}</td><td class="num" title="{{.P95Note}}">{{nbsp .P95}}</td></tr>{{end}}
 </tbody></table></div>
 <div class="card-foot">{{.Foot}}</div>
 {{else}}<p class="empty">{{.Empty}}</p>{{end}}{{end}}

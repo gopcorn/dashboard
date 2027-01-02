@@ -69,7 +69,7 @@
   <td>{{if .T.Circuit}}<span class="pill c" data-c="{{.T.Circuit}}">{{.T.Circuit}}</span>{{else}}<span class="muted" aria-hidden="true">–</span><span class="sr-only">not known</span>{{end}}</td>
   <td class="num">{{rate .Rate.Calls}}</td>
   <td class="num">{{rate .Rate.C4}}</td>
-  <td class="num{{if gt .Rate.C5 0.0}} badtext{{end}}">{{rate .Rate.C5}}</td>
+  <td class="num">{{if gt .Rate.C5 0.0}}<span class="badtext">{{rate .Rate.C5}}</span>{{else}}{{rate .Rate.C5}}{{end}}</td>
   <td class="num">{{num .T.Calls}}</td>
   <td class="link-cell"><a href="/?kernel={{$.Name}}&amp;feature={{.T.Name}}&amp;range=1h">History<span class="sr-only"> of {{.T.Name}}</span></a></td>
 </tr>{{end}}
@@ -79,7 +79,7 @@
 <section class="card kernel-failures" aria-labelledby="failures-title">
   <div class="card-head"><h2 id="failures-title">Latest failed calls</h2><a href="/logs?level=error&amp;kernel={{$.Name}}">All failures</a></div>
 {{if .Failures}}<div class="scroll hscroll" tabindex="0" role="region" aria-label="Table of the failed calls"><table><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Operation</th><th scope="col" class="num">Status</th><th scope="col">Code</th><th scope="col" class="num">Took</th><th scope="col">Caller</th><th scope="col">Request</th></tr></thead><tbody>
-{{range .Failures}}<tr><td>{{ts .Time}}</td><td>{{.Feature}}.{{.Op}}</td><td class="num badtext">{{.Status}}</td><td>{{.Code}}</td><td class="num">{{ms .DurationMs}}</td><td>{{.Caller}}</td><td><code>{{.RequestID}}</code></td></tr>{{end}}</tbody></table></div>
+{{range .Failures}}<tr><td>{{ts .Time}}</td><td>{{.Feature}}.{{.Op}}</td><td class="num"><span class="badtext">{{.Status}}</span></td><td>{{.Code}}</td><td class="num">{{ms .DurationMs}}</td><td>{{.Caller}}</td><td><code>{{.RequestID}}</code></td></tr>{{end}}</tbody></table></div>
 {{else}}<p class="empty">No failed calls since the dashboard connected. A failed call has status 500 or more.</p>{{end}}
 </section>
 <section class="card kernel-audit" aria-labelledby="audit-title">

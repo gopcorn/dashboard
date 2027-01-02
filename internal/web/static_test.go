@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -447,8 +448,6 @@ func TestThemeContrast(t *testing.T) {
 	css := mustRead(t, "static/base.css")
 	themes := map[string]map[string]string{
 		"gopcorn": themeTokens(t, css, ":root"),
-		"ocean":   themeTokens(t, css, `:root[data-theme="ocean"]`),
-		"forest":  themeTokens(t, css, `:root[data-theme="forest"]`),
 		"night":   themeTokens(t, css, `:root[data-theme="night"]`),
 	}
 	// Every theme sets the same tokens, so a component never meets a missing one.
@@ -472,11 +471,10 @@ func TestThemeContrast(t *testing.T) {
 		// a tinted part of a card and the head of a table; a plain pill
 		{"ink", "inset"}, {"text-2", "inset"}, {"muted", "inset"}, {"accent", "inset"}, {"ink", "off-bg"},
 		{"ink", "ok-bg"}, {"accent", "ok-bg"}, {"accent", "warn-bg"}, // banners and the links in them
-		// the rail, the dark tile and the sign-in page
-		{"on-side", "side"}, {"on-side-on", "side-on"}, {"on-side", "side-hover"}, {"on-side", "hero"}, {"side-muted", "side"}, {"side-muted", "side-hover"}, {"hero-muted", "side"}, {"hero-muted", "hero"},
-		// the round icons
-		{"area-blue", "area-blue-soft"}, {"area-amber", "area-amber-soft"}, {"area-green", "area-green-soft"},
-		{"area-teal", "area-teal-soft"}, {"area-violet", "area-violet-soft"}, {"area-rose", "area-rose-soft"},
+		// the rail, the first key number and the sign-in page
+		{"on-side", "side"}, {"on-side-on", "side-on"}, {"on-side", "side-hover"}, {"side-muted", "side"}, {"side-muted", "side-hover"}, {"on-lead", "lead"},
+		// the filled labels, and the names at the end of the lines of a chart
+		{"on-solid-ok", "solid-ok"}, {"on-solid-warn", "solid-warn"}, {"on-solid-bad", "solid-bad"}, {"chart", "surface"}, {"chart-2", "surface"},
 		// status words: pills, badges, error lines, the live mark
 		{"ok", "ok-bg"}, {"ok", "surface"}, {"ok", "bg"}, {"warn", "warn-bg"}, {"warn", "surface"},
 		{"bad", "bad-bg"}, {"bad", "surface"}, {"bad", "bg"}, {"off", "off-bg"}, {"off", "surface"},
@@ -511,6 +509,47 @@ func TestThemeContrast(t *testing.T) {
 	for _, line := range strings.Split(comp, "\n") {
 		if strings.Contains(line, `[data-density="compact"]`) && regexp.MustCompile(`(^|[;{\s])(color|background|font-size)\s*:`).MatchString(line) {
 			t.Errorf("a compact rule changes a colour or the text size: %s", strings.TrimSpace(line))
+		}
+	}
+}
+
+// The themes have the colours of the logo only: amber, cream, butter and brown (one warm hue), teal, and white. A red,
+// a green, a blue or a violet fails here. The same goes for a colour that is written outside the tokens.
+func TestThemeColours(t *testing.T) {
+	css := mustRead(t, "static/base.css")
+	hue := func(h string) (deg, sat float64) {
+		n, err := strconv.ParseUint(h[1:], 16, 32)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, g, b := float64(n>>16), float64(n>>8&255), float64(n&255)
+		hi, lo := max(r, g, b), min(r, g, b)
+		if hi == lo {
+			return 0, 0
+		}
+		switch hi {
+		case r:
+			deg = 60 * (g - b) / (hi - lo)
+		case g:
+			deg = 120 + 60*(b-r)/(hi-lo)
+		default:
+			deg = 240 + 60*(r-g)/(hi-lo)
+		}
+		return deg, (hi - lo) / hi
+	}
+	for _, sel := range []string{":root", `:root[data-theme="night"]`} {
+		for name, c := range themeTokens(t, css, sel) {
+			deg, sat := hue(c)
+			warm, teal := deg >= 20 && deg <= 50, deg >= 180 && deg <= 195
+			tint := sat < 0.1 // a teal so light that it is nearly white (--accent-soft)
+			if sat != 0 && !warm && !teal && !tint {
+				t.Errorf("%s: --%s %s is not a colour of the logo (hue %.0f)", sel, name, c, deg)
+			}
+		}
+	}
+	for _, f := range []string{"static/components.css", "static/shell.css", "static/motion.css"} {
+		if m := regexp.MustCompile(`:[^;{}]*#[0-9A-Fa-f]{3,8}\b`).FindString(mustRead(t, f)); m != "" {
+			t.Errorf("%s has a colour outside the tokens: %s", f, m)
 		}
 	}
 }

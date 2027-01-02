@@ -19,10 +19,8 @@ type themeChoice struct {
 }
 
 var themeChoices = []themeChoice{
-	{"gopcorn", "Gopcorn", "The colors of the logo: brown, amber and teal on cream.", "#3A2412"},
-	{"ocean", "Ocean", "Blue on a cool, light ground.", "#0C2038"},
-	{"forest", "Forest", "Green on a soft, light ground.", "#0B2213"},
-	{"night", "Night", "The dark theme: amber on dark brown.", "#100A05"},
+	{"gopcorn", "Butter", "The light theme: an amber rail and cream cards.", "#F2B544"},
+	{"night", "Dark roast", "The dark theme: amber on dark brown.", "#1C1108"},
 }
 
 // themeColor is the rail colour of a theme, for the theme-color meta element.
@@ -38,12 +36,12 @@ func themeColor(key string) string {
 // prefs reads the theme and density cookies. Only the exact allowed values count. A theme that is not allowed gives
 // the default theme; the density gives "" (comfortable). Older versions of the dashboard had
 // other themes. The dark ones ("dark", "graphite") move to night, so a person who chose a dark page keeps a dark page;
-// the light ones give the default.
+// the light ones, and "ocean" and "forest" of version 1.3, give the default.
 func prefs(r *http.Request) (theme, density string) {
 	theme = defaultTheme
 	if c, err := r.Cookie("theme"); err == nil {
 		switch c.Value {
-		case "gopcorn", "ocean", "forest", "night":
+		case "gopcorn", "night":
 			theme = c.Value
 		case "dark", "graphite":
 			theme = "night"

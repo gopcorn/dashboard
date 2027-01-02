@@ -18,7 +18,7 @@ renders its pages on the server. It needs kernel **v1.7.0 or later**.
 - **Settings › Runtime**: the log level, the policy and the rate limits of the kernels, with typed forms. A change to the limits shows a review first.
 - **Failed calls, alerts and silences, kernel audit events, storage, events, workflows, tokens, keys, security** and the other admin views of every kernel, side by side. The events, workflows, tokens and keys pages have the forms for their changes.
 - **Sign-in** with a user name and password, and with passkeys. Roles: viewer, operator, admin.
-- **Look**: four themes to choose in Settings › Appearance (Gopcorn, Ocean, Forest and the dark Night, saved in the browser), short animations for buttons, switches, menus and live values (none with reduced motion), a left rail (on a small screen a bar at the bottom), a compact density, a command palette (Ctrl K), toasts, and small-screen and keyboard support. The page rules of the strict Content-Security-Policy hold: no inline script or style.
+- **Look**: two themes in the colors of the gopcorn logo to choose in Settings › Appearance (the light Butter and the dark Dark roast, saved in the browser), short animations for buttons, switches, menus and live values (none with reduced motion), a left rail (on a small screen a bar at the bottom), a compact density, a command palette (Ctrl K), toasts, and small-screen and keyboard support. The page rules of the strict Content-Security-Policy hold: no inline script or style.
 
 ## Try it
 
